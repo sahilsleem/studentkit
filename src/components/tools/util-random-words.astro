@@ -1,0 +1,466 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-util-random data-slug={slug}>
+  <div data-ur-root class="space-y-4"></div>
+</div>
+
+<script>
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-words">${esc(value)}</div>
+    </div>`;
+  }
+
+  function cryptoInt(min: number, max: number): number {
+    const lo = Math.ceil(Math.min(min, max));
+    const hi = Math.floor(Math.max(min, max));
+    const range = hi - lo + 1;
+    if (range <= 1) return lo;
+    const arr = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / range) * range;
+    let r = 0;
+    do {
+      crypto.getRandomValues(arr);
+      r = arr[0];
+    } while (r >= limit);
+    return lo + (r % range);
+  }
+
+  const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const SCALES = ['', 'thousand', 'million', 'billion', 'trillion', 'quadrillion', 'quintillion'];
+
+  function threeDigitsToWords(n: number): string {
+    const h = Math.floor(n / 100);
+    const rem = n % 100;
+    const parts: string[] = [];
+    if (h) parts.push(`${ONES[h]} hundred`);
+    if (rem) {
+      if (rem < 20) parts.push(ONES[rem]);
+      else {
+        const t = Math.floor(rem / 10);
+        const o = rem % 10;
+        parts.push(o ? `${TENS[t]}-${ONES[o]}` : TENS[t]);
+      }
+    }
+    return parts.join(' ');
+  }
+
+  function intToWordsWestern(numStr: string): string {
+    const clean = numStr.replace(/^0+/, '') || '0';
+    if (clean === '0') return 'zero';
+    const chunks: number[] = [];
+    for (let i = clean.length; i > 0; i -= 3) {
+      chunks.push(Number(clean.slice(Math.max(0, i - 3), i)));
+    }
+    const words: string[] = [];
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      if (chunks[i] === 0) continue;
+      const chunkWord = threeDigitsToWords(chunks[i]);
+      const scale = SCALES[i] || '';
+      words.push(scale ? `${chunkWord} ${scale}` : chunkWord);
+    }
+    return words.join(' ');
+  }
+
+  function intToWordsIndian(numStr: string): string {
+    const clean = numStr.replace(/^0+/, '') || '0';
+    if (clean === '0') return 'zero';
+    const len = clean.length;
+    if (len <= 3) return threeDigitsToWords(Number(clean));
+    const last3 = Number(clean.slice(-3));
+    const rest = clean.slice(0, -3);
+    const pairs: { scale: string; val: number }[] = [];
+    const indianScales = ['thousand', 'lakh', 'crore', 'arab', 'kharab'];
+    let idx = 0;
+    for (let i = rest.length; i > 0; i -= 2) {
+      const val = Number(rest.slice(Math.max(0, i - 2), i));
+      if (val) pairs.unshift({ scale: indianScales[idx] || '', val });
+      idx++;
+    }
+    const out = pairs.map((p) => `${threeDigitsToWords(p.val)} ${p.scale}`.trim());
+    if (last3) out.push(threeDigitsToWords(last3));
+    return out.join(' ');
+  }
+
+  function toRoman(n: number): string {
+    if (!Number.isInteger(n) || n < 1 || n > 3999) return '';
+    const map: [number, string][] = [
+      [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+      [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+      [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+    ];
+    let rem = n, out = '';
+    for (const [v, s] of map) {
+      while (rem >= v) { out += s; rem -= v; }
+    }
+    return out;
+  }
+
+  function fromRoman(str: string): number | null {
+    const s = str.trim().toUpperCase();
+    if (!s || !/^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(s)) return null;
+    const vals: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let sum = 0;
+    for (let i = 0; i < s.length; i++) {
+      const cur = vals[s[i]];
+      const next = vals[s[i + 1]] || 0;
+      sum += cur < next ? -cur : cur;
+    }
+    return sum;
+  }
+
+  function initUtilRandom() {
+    document.querySelectorAll<HTMLElement>('[data-util-random]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ur-root]')!;
+
+      // 1. RANDOM NUMBER
+      if (slug === 'random-number') {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Minimum</span>
+              <input type="number" value="1" data-rn-min class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Maximum</span>
+              <input type="number" value="100" data-rn-max class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Quantity</span>
+              <input type="number" min="1" max="100" value="5" data-rn-cnt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="flex items-center gap-2 pb-2 text-xs font-medium text-ink cursor-pointer">
+              <input type="checkbox" checked data-rn-uniq class="rounded border-line" /> Unique only
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-rn-go class="sk-btn-primary px-5 py-2 text-xs sm:text-sm rounded-lg font-semibold">Generate Numbers</button>
+          </div>
+          <div class="flex flex-wrap gap-2" data-rn-out></div>
+        `;
+        const gen = () => {
+          const min = Math.round(Number(container.querySelector<HTMLInputElement>('[data-rn-min]')!.value));
+          const max = Math.round(Number(container.querySelector<HTMLInputElement>('[data-rn-max]')!.value));
+          const cnt = Math.max(1, Math.min(100, Math.round(Number(container.querySelector<HTMLInputElement>('[data-rn-cnt]')!.value))));
+          const uniq = container.querySelector<HTMLInputElement>('[data-rn-uniq]')!.checked;
+          const lo = Math.min(min, max);
+          const hi = Math.max(min, max);
+          const span = hi - lo + 1;
+          const nums: number[] = [];
+          if (uniq && cnt <= span) {
+            const set = new Set<number>();
+            while (set.size < cnt) set.add(cryptoInt(lo, hi));
+            nums.push(...set);
+          } else {
+            for (let i = 0; i < cnt; i++) nums.push(cryptoInt(lo, hi));
+          }
+          container.querySelector<HTMLElement>('[data-rn-out]')!.innerHTML = nums
+            .map((n) => `<span class="px-4 py-2 rounded-xl border border-accent/40 bg-accent/5 text-accent font-mono text-lg font-bold">${n}</span>`)
+            .join('');
+        };
+        container.querySelector('[data-rn-go]')!.addEventListener('click', gen);
+        gen();
+        return;
+      }
+
+      // 2. RANDOM COLOR
+      if (slug === 'random-color') {
+        const swatches = Array.from({ length: 5 }, () => ({ hex: '#D97706', locked: false }));
+        const randHex = () => '#' + Array.from({ length: 3 }, () => cryptoInt(0, 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+        const hexToRgbHsl = (hex: string) => {
+          const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+          const rn = r / 255, gn = g / 255, bn = b / 255;
+          const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+          let h = 0, s = 0;
+          const l = (max + min) / 2;
+          if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0) : max === gn ? (bn - rn) / d + 2 : (rn - gn) / d + 4;
+            h *= 60;
+          }
+          return { rgb: `rgb(${r}, ${g}, ${b})`, hsl: `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)` };
+        };
+        swatches.forEach((s) => (s.hex = randHex()));
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-ink-muted">Click any swatch to copy HEX, or lock colors you want to keep.</span>
+            <button type="button" data-col-gen class="sk-btn-primary px-4 py-2 text-xs sm:text-sm rounded-lg font-semibold">Generate Palette</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-3" data-col-grid></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-col-grid]')!;
+        const render = (copiedIdx = -1) => {
+          gridEl.innerHTML = swatches.map((sw, i) => {
+            const info = hexToRgbHsl(sw.hex);
+            return `<div class="rounded-xl border border-line overflow-hidden bg-surface-raised/60">
+              <button type="button" data-col-copy="${i}" style="background:${sw.hex}" class="w-full h-28 flex items-end justify-end p-2 cursor-pointer">
+                <span class="px-2 py-0.5 rounded bg-black/55 text-white text-[10px] font-mono">${copiedIdx === i ? 'Copied!' : 'Copy'}</span>
+              </button>
+              <div class="p-2.5 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-xs font-bold text-ink">${sw.hex}</span>
+                  <button type="button" data-col-lock="${i}" class="text-[11px] px-1.5 py-0.5 rounded border border-line">${sw.locked ? 'Locked' : 'Lock'}</button>
+                </div>
+                <div class="text-[10px] font-mono text-ink-muted">${info.rgb}</div>
+                <div class="text-[10px] font-mono text-ink-muted">${info.hsl}</div>
+              </div>
+            </div>`;
+          }).join('');
+        };
+        container.querySelector('[data-col-gen]')!.addEventListener('click', () => {
+          swatches.forEach((s) => { if (!s.locked) s.hex = randHex(); });
+          render();
+        });
+        gridEl.addEventListener('click', async (e) => {
+          const lockBtn = (e.target as HTMLElement).closest<HTMLElement>('[data-col-lock]');
+          if (lockBtn) {
+            const idx = +lockBtn.dataset.colLock!;
+            swatches[idx].locked = !swatches[idx].locked;
+            render();
+            return;
+          }
+          const copyBtn = (e.target as HTMLElement).closest<HTMLElement>('[data-col-copy]');
+          if (copyBtn) {
+            const idx = +copyBtn.dataset.colCopy!;
+            await navigator.clipboard?.writeText(swatches[idx].hex).catch(() => {});
+            render(idx);
+          }
+        });
+        render();
+        return;
+      }
+
+      // 3. RANDOM NAME
+      if (slug === 'random-name') {
+        const FIRST = ['Aarav', 'Maya', 'Liam', 'Sophia', 'Noah', 'Zara', 'Ethan', 'Elena', 'Kenji', 'Nadia', 'Lucas', 'Priya', 'Mateo', 'Chloe', 'Omar', 'Hana', 'Oliver', 'Leila', 'Daniel', 'Sana'];
+        const LAST = ['Patel', 'Rivera', 'Kim', 'Bennett', 'Nakamura', 'Sharma', 'Carter', 'Silva', 'Hassan', 'Nguyen', 'Brooks', 'Alvarez', 'Wright', 'Kapoor', 'Meyer', 'Okafor', 'Chen', 'Moreau', 'Singh', 'Hayes'];
+        container.innerHTML = `
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>How Many Names?</span>
+              <input type="number" min="1" max="30" value="8" data-rnm-cnt class="w-28 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <button type="button" data-rnm-go class="sk-btn-primary px-4 py-2 text-xs sm:text-sm rounded-lg font-semibold">Generate Names</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5" data-rnm-out></div>
+        `;
+        const gen = () => {
+          const cnt = Math.max(1, Math.min(30, Math.round(Number(container.querySelector<HTMLInputElement>('[data-rnm-cnt]')!.value))));
+          const names = Array.from({ length: cnt }, () => `${FIRST[cryptoInt(0, FIRST.length - 1)]} ${LAST[cryptoInt(0, LAST.length - 1)]}`);
+          container.querySelector<HTMLElement>('[data-rnm-out]')!.innerHTML = names.map((n, i) => card(`#${i + 1}`, n, i === 0)).join('');
+        };
+        container.querySelector('[data-rnm-go]')!.addEventListener('click', gen);
+        gen();
+        return;
+      }
+
+      // 4. RANDOM PICKER
+      if (slug === 'random-picker') {
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Options / Participants (one per line)</span>
+            <textarea rows="5" data-pk-list class="w-full rounded-lg border border-line bg-surface p-3 text-sm text-ink">Alice\nBob\nCharlie\nDiana\nEvan\nFarah</textarea>
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-1.5 text-xs font-medium text-ink"><span>Pick count:</span>
+              <input type="number" min="1" max="20" value="1" data-pk-cnt class="w-16 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-mono" />
+            </label>
+            <button type="button" data-pk-pick class="sk-btn-primary px-4 py-2 text-xs sm:text-sm rounded-lg font-semibold">Pick Winner(s)</button>
+            <button type="button" data-pk-shuf class="sk-btn px-4 py-2 text-xs sm:text-sm rounded-lg">Shuffle List</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-pk-out></div>
+        `;
+        const listEl = container.querySelector<HTMLTextAreaElement>('[data-pk-list]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-pk-out]')!;
+        const shuffle = (arr: string[]) => {
+          const copy = [...arr];
+          for (let i = copy.length - 1; i > 0; i--) {
+            const j = cryptoInt(0, i);
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+          }
+          return copy;
+        };
+        container.querySelector('[data-pk-pick]')!.addEventListener('click', () => {
+          const items = listEl.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          if (!items.length) return;
+          const cnt = Math.min(items.length, Math.max(1, Math.round(Number(container.querySelector<HTMLInputElement>('[data-pk-cnt]')!.value))));
+          const winners = shuffle(items).slice(0, cnt);
+          outEl.innerHTML = winners.map((w, i) => card(cnt === 1 ? 'Selected Winner' : `Winner #${i + 1}`, w, true)).join('');
+        });
+        container.querySelector('[data-pk-shuf]')!.addEventListener('click', () => {
+          const items = listEl.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          const mixed = shuffle(items);
+          listEl.value = mixed.join('\n');
+          outEl.innerHTML = card('Shuffled Order', mixed.join(' → '), false);
+        });
+        container.querySelector<HTMLButtonElement>('[data-pk-pick]')!.click();
+        return;
+      }
+
+      // 5. DICE ROLLER
+      if (slug === 'dice-roller') {
+        const sides = [4, 6, 8, 10, 12, 20, 100];
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Number of Dice</span>
+              <input type="number" min="1" max="20" value="2" data-dc-qty class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Modifier (+/-)</span>
+              <input type="number" min="-100" max="100" value="0" data-dc-mod class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-2" data-dc-btns>
+            ${sides.map((s) => `<button type="button" data-dc-s="${s}" class="sk-btn-primary px-3.5 py-2 text-xs sm:text-sm rounded-lg font-mono font-semibold">Roll d${s}</button>`).join('')}
+            <button type="button" data-dc-coin class="sk-btn px-3.5 py-2 text-xs sm:text-sm rounded-lg font-semibold">Flip Coin</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-dc-out></div>
+        `;
+        const outEl = container.querySelector<HTMLElement>('[data-dc-out]')!;
+        const roll = (die: number) => {
+          const qty = Math.max(1, Math.min(20, Math.round(Number(container.querySelector<HTMLInputElement>('[data-dc-qty]')!.value))));
+          const mod = Math.round(Number(container.querySelector<HTMLInputElement>('[data-dc-mod]')!.value)) || 0;
+          const rolls = Array.from({ length: qty }, () => cryptoInt(1, die));
+          const sum = rolls.reduce((a, b) => a + b, 0) + mod;
+          outEl.innerHTML = [
+            card(`Total (${qty}d${die}${mod ? (mod > 0 ? `+${mod}` : mod) : ''})`, String(sum), true),
+            card('Individual Rolls', rolls.join(', ')),
+            card('Average Roll', (rolls.reduce((a, b) => a + b, 0) / qty).toFixed(1))
+          ].join('');
+        };
+        container.querySelectorAll<HTMLElement>('[data-dc-s]').forEach((b) => {
+          b.addEventListener('click', () => roll(Number(b.dataset.dcS)));
+        });
+        container.querySelector('[data-dc-coin]')!.addEventListener('click', () => {
+          outEl.innerHTML = card('Coin Toss', cryptoInt(0, 1) === 0 ? 'Heads' : 'Tails', true);
+        });
+        roll(6);
+        return;
+      }
+
+      // 6. ROMAN NUMERALS
+      if (slug === 'roman-numerals') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Arabic Number (1 – 3,999)</span>
+              <input type="number" min="1" max="3999" value="2026" data-rm-num class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base font-mono font-bold text-ink" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Roman Numeral</span>
+              <input type="text" value="MMXXVI" data-rm-str class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base font-mono font-bold text-accent uppercase" />
+            </label>
+          </div>
+          <div class="text-xs text-ink-muted" data-rm-msg>Valid range: 1 (I) through 3999 (MMMCMXCIX).</div>
+        `;
+        const numEl = container.querySelector<HTMLInputElement>('[data-rm-num]')!;
+        const strEl = container.querySelector<HTMLInputElement>('[data-rm-str]')!;
+        const msgEl = container.querySelector<HTMLElement>('[data-rm-msg]')!;
+        numEl.addEventListener('input', () => {
+          const n = Math.floor(Number(numEl.value));
+          const r = toRoman(n);
+          if (r) {
+            strEl.value = r;
+            msgEl.textContent = `${n} = ${r}`;
+          } else {
+            strEl.value = '';
+            msgEl.textContent = 'Enter a whole number between 1 and 3999.';
+          }
+        });
+        strEl.addEventListener('input', () => {
+          const v = fromRoman(strEl.value);
+          if (v !== null) {
+            numEl.value = String(v);
+            msgEl.textContent = `${strEl.value.toUpperCase()} = ${v}`;
+          } else {
+            msgEl.textContent = 'Invalid Roman numeral syntax.';
+          }
+        });
+        return;
+      }
+
+      // 7. NUMBER TO WORDS & AMOUNT IN WORDS
+      if (slug === 'number-to-words' || slug === 'amount-in-words') {
+        const isMoney = slug === 'amount-in-words';
+        const CURRENCIES: Record<string, { major: string; minor: string; indian?: boolean }> = {
+          USD: { major: 'Dollars', minor: 'Cents' },
+          INR: { major: 'Rupees', minor: 'Paise', indian: true },
+          EUR: { major: 'Euros', minor: 'Cents' },
+          GBP: { major: 'Pounds', minor: 'Pence' }
+        };
+        const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 ${isMoney ? 'sm:grid-cols-3' : ''} gap-3">
+            <label class="${isMoney ? 'sm:col-span-2' : ''} block space-y-1 text-xs font-medium text-ink">
+              <span>${isMoney ? 'Monetary Amount' : 'Number (supports large integers & decimals)'}</span>
+              <input type="text" value="${isMoney ? '12450.75' : '987654321.42'}" data-nw-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base font-mono text-ink" />
+            </label>
+            ${isMoney ? `<label class="block space-y-1 text-xs font-medium text-ink"><span>Currency</span>
+              <select data-nw-cur class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+                <option value="USD" selected>USD ($ Dollars / Cents)</option>
+                <option value="INR">INR (₹ Rupees / Paise)</option>
+                <option value="EUR">EUR (€ Euros / Cents)</option>
+                <option value="GBP">GBP (£ Pounds / Pence)</option>
+              </select>
+            </label>` : ''}
+          </div>
+          <div class="space-y-3" data-nw-out></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-nw-in]')!;
+        const curEl = container.querySelector<HTMLSelectElement>('[data-nw-cur]');
+        const outEl = container.querySelector<HTMLElement>('[data-nw-out]')!;
+
+        const render = () => {
+          const raw = inEl.value.replace(/,/g, '').trim();
+          const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(raw);
+          if (!m) {
+            outEl.innerHTML = card('Status', 'Enter a valid numeric value', true);
+            return;
+          }
+          const neg = m[1] === '-' ? 'minus ' : '';
+          const intPart = m[2];
+          const decPart = m[3] || '';
+
+          if (isMoney) {
+            const cur = CURRENCIES[curEl?.value || 'USD'] || CURRENCIES.USD;
+            const centsNum = Number((decPart + '00').slice(0, 2));
+            const intWords = cur.indian ? intToWordsIndian(intPart) : intToWordsWestern(intPart);
+            const centWords = centsNum ? ` and ${threeDigitsToWords(centsNum)} ${cur.minor.toLowerCase()}` : '';
+            const full = `${neg}${intWords} ${cur.major.toLowerCase()}${centWords} only`;
+            outEl.innerHTML = [
+              card(`Cheque Format (${curEl?.value || 'USD'})`, titleCase(full), true),
+              card('Sentence Case', full.charAt(0).toUpperCase() + full.slice(1))
+            ].join('');
+          } else {
+            const western = `${neg}${intToWordsWestern(intPart)}` + (decPart ? ` point ${decPart.split('').map((d) => d === '0' ? 'zero' : ONES[Number(d)]).join(' ')}` : '');
+            const indian = `${neg}${intToWordsIndian(intPart)}` + (decPart ? ` point ${decPart.split('').map((d) => d === '0' ? 'zero' : ONES[Number(d)]).join(' ')}` : '');
+            outEl.innerHTML = [
+              card('Western Scale (Million / Billion)', western.charAt(0).toUpperCase() + western.slice(1), true),
+              card('Title Case', titleCase(western)),
+              card('Indian Numbering (Lakh / Crore)', indian.charAt(0).toUpperCase() + indian.slice(1))
+            ].join('');
+          }
+        };
+        inEl.addEventListener('input', render);
+        curEl?.addEventListener('change', render);
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initUtilRandom);
+  if (document.readyState !== 'loading') initUtilRandom();
+</script>

@@ -30,10 +30,10 @@ export interface Props {
         </div>
 
         <div class="flex flex-wrap gap-2.5 pt-1">
-          <button id="cgpa-calc-btn" type="button" class="flex-1 px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all cursor-pointer has-ripple magnetic transition-transform duration-300">
+          <button id="cgpa-calc-btn" type="button" class="flex-1 px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
             Calculate
           </button>
-          <button id="cgpa-reset-btn" type="button" class="px-3.5 py-2.5 border border-border-line hover:bg-page text-ink font-medium text-sm rounded-xl transition-all cursor-pointer has-ripple">
+          <button id="cgpa-reset-btn" type="button" class="px-3.5 py-2.5 border border-border-line hover:bg-page text-ink font-medium text-sm rounded-xl transition-all cursor-pointer">
             Reset
           </button>
         </div>
@@ -56,74 +56,80 @@ export interface Props {
 </div>
 
 <script>
-  const scaleSelect = document.getElementById('cgpa-scale') as HTMLSelectElement;
-  const valInput = document.getElementById('cgpa-val') as HTMLInputElement;
-  const customBox = document.getElementById('cgpa-custom-box');
-  const multiplierInput = document.getElementById('cgpa-multiplier') as HTMLInputElement;
-  const calcBtn = document.getElementById('cgpa-calc-btn');
-  const resetBtn = document.getElementById('cgpa-reset-btn');
-  const resultEl = document.getElementById('cgpa-result');
-  const formulaEl = document.getElementById('cgpa-formula-note');
-  const divisionEl = document.getElementById('cgpa-division');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('cgpa-scale');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const scale = scaleSelect?.value || 'cbse';
-    const cgpa = parseFloat(valInput?.value || '');
-    if (isNaN(cgpa)) {
-      valInput?.focus();
-      return;
-    }
-    let percentage = 0;
-    let formula = '';
-
-    if (scale === 'cbse') {
-      percentage = cgpa * 9.5;
-      formula = 'Formula: ' + cgpa + ' × 9.5';
-    } else if (scale === 'direct') {
-      percentage = cgpa * 10;
-      formula = 'Formula: ' + cgpa + ' × 10';
-    } else if (scale === 'us4') {
-      percentage = (cgpa / 4) * 100;
-      formula = 'Formula: (' + cgpa + ' / 4.0) × 100';
-    } else if (scale === 'mumbai') {
-      percentage = (7.1 * cgpa) + 12;
-      formula = 'Formula: 7.1 × ' + cgpa + ' + 12';
-    } else {
-      const mult = parseFloat(multiplierInput?.value || '10');
-      percentage = cgpa * mult;
-      formula = 'Formula: ' + cgpa + ' × ' + mult;
-    }
-
-    if (resultEl) resultEl.textContent = Math.min(percentage, 100).toFixed(2) + '%';
-    if (formulaEl) formulaEl.textContent = formula;
-
-    let div = 'Pass';
-    if (percentage >= 75) div = 'First Division with Distinction';
-    else if (percentage >= 60) div = 'First Division';
-    else if (percentage >= 50) div = 'Second Division';
-    else if (percentage >= 40) div = 'Third Division / Pass';
-    else div = 'Fail / Reappear';
-
-    if (divisionEl) divisionEl.textContent = div;
-  }
-
-  function reset() {
-    if (valInput) valInput.value = '';
-    if (multiplierInput) multiplierInput.value = '';
-    if (resultEl) resultEl.textContent = '--';
-    if (formulaEl) formulaEl.textContent = '';
-    if (divisionEl) divisionEl.textContent = '--';
-    if (valInput) valInput.focus();
-  }
-
-  scaleSelect?.addEventListener('change', () => {
-    if (scaleSelect.value === 'custom') {
-      customBox?.classList.remove('hidden');
-    } else {
-      customBox?.classList.add('hidden');
-    }
+    const scaleSelect = document.getElementById('cgpa-scale') as HTMLSelectElement;
+      const valInput = document.getElementById('cgpa-val') as HTMLInputElement;
+      const customBox = document.getElementById('cgpa-custom-box');
+      const multiplierInput = document.getElementById('cgpa-multiplier') as HTMLInputElement;
+      const calcBtn = document.getElementById('cgpa-calc-btn');
+      const resetBtn = document.getElementById('cgpa-reset-btn');
+      const resultEl = document.getElementById('cgpa-result');
+      const formulaEl = document.getElementById('cgpa-formula-note');
+      const divisionEl = document.getElementById('cgpa-division');
+    
+      function calculate() {
+        const scale = scaleSelect?.value || 'cbse';
+        const cgpa = parseFloat(valInput?.value || '');
+        if (isNaN(cgpa)) {
+          valInput?.focus();
+          return;
+        }
+        let percentage = 0;
+        let formula = '';
+    
+        if (scale === 'cbse') {
+          percentage = cgpa * 9.5;
+          formula = 'Formula: ' + cgpa + ' × 9.5';
+        } else if (scale === 'direct') {
+          percentage = cgpa * 10;
+          formula = 'Formula: ' + cgpa + ' × 10';
+        } else if (scale === 'us4') {
+          percentage = (cgpa / 4) * 100;
+          formula = 'Formula: (' + cgpa + ' / 4.0) × 100';
+        } else if (scale === 'mumbai') {
+          percentage = (7.1 * cgpa) + 12;
+          formula = 'Formula: 7.1 × ' + cgpa + ' + 12';
+        } else {
+          const mult = parseFloat(multiplierInput?.value || '10');
+          percentage = cgpa * mult;
+          formula = 'Formula: ' + cgpa + ' × ' + mult;
+        }
+    
+        if (resultEl) resultEl.textContent = Math.min(percentage, 100).toFixed(2) + '%';
+        if (formulaEl) formulaEl.textContent = formula;
+    
+        let div = 'Pass';
+        if (percentage >= 75) div = 'First Division with Distinction';
+        else if (percentage >= 60) div = 'First Division';
+        else if (percentage >= 50) div = 'Second Division';
+        else if (percentage >= 40) div = 'Third Division / Pass';
+        else div = 'Fail / Reappear';
+    
+        if (divisionEl) divisionEl.textContent = div;
+      }
+    
+      function reset() {
+        if (valInput) valInput.value = '';
+        if (multiplierInput) multiplierInput.value = '';
+        if (resultEl) resultEl.textContent = '--';
+        if (formulaEl) formulaEl.textContent = '';
+        if (divisionEl) divisionEl.textContent = '--';
+        if (valInput) valInput.focus();
+      }
+    
+      scaleSelect?.addEventListener('change', () => {
+        if (scaleSelect.value === 'custom') {
+          customBox?.classList.remove('hidden');
+        } else {
+          customBox?.classList.add('hidden');
+        }
+      });
+    
+      calcBtn?.addEventListener('click', calculate);
+      resetBtn?.addEventListener('click', reset);
   });
-
-  calcBtn?.addEventListener('click', calculate);
-  resetBtn?.addEventListener('click', reset);
 </script>

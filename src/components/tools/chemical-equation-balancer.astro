@@ -11,7 +11,7 @@ export interface Props {
         <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Unbalanced Chemical Equation</label>
         <div class="flex flex-wrap gap-2">
           <input type="text" id="ceb-input" placeholder="e.g. C6H12O6 + O2 -> CO2 + H2O" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent font-mono" />
-          <button id="ceb-calc-btn" type="button" class="px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all shrink-0 has-ripple magnetic transition-transform duration-300">
+          <button id="ceb-calc-btn" type="button" class="px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all shrink-0">
             Balance
           </button>
         </div>
@@ -28,18 +28,32 @@ export interface Props {
 <script>
   import { balanceEquation } from '../../utils/equationBalancer';
 
-  function calculate() {
-    const input = (document.getElementById('ceb-input') as HTMLInputElement)?.value || '';
+  function initChemicalBalancer() {
+    const inputEl = document.getElementById('ceb-input') as HTMLInputElement | null;
     const outEl = document.getElementById('ceb-output');
+    const btn = document.getElementById('ceb-calc-btn');
+    if (!inputEl || !outEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    try {
-      const balanced = balanceEquation(input);
-      if (outEl) outEl.textContent = balanced;
-    } catch {
-      if (outEl) outEl.textContent = 'Could not balance equation. Please check formula syntax.';
+    function calculate() {
+      const input = (inputEl!.value || '').trim();
+      if (!input) {
+        outEl!.textContent = 'Enter a chemical equation (e.g. Fe + O2 -> Fe2O3)';
+        return;
+      }
+      const res = balanceEquation(input);
+      if (res && res.isBalanced) {
+        outEl!.textContent = res.balanced;
+      } else {
+        outEl!.textContent = 'Could not balance equation. Use format like: H2 + O2 -> H2O';
+      }
     }
+
+    btn.addEventListener('click', calculate);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') calculate();
+    });
   }
 
-
-  document.getElementById('ceb-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initChemicalBalancer);
 </script>

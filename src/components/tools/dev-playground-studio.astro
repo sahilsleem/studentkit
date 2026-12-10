@@ -1,0 +1,129 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-dev-playground data-slug={slug}>
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+    <span class="font-semibold text-slate-muted">Runs inside an isolated client-side browser sandbox</span>
+    <div class="flex items-center gap-2">
+      <button type="button" data-pg-reset class="sk-btn py-1 px-3 text-xs">Reset Sample</button>
+      <button type="button" data-pg-run class="sk-btn-primary py-1 px-3.5 text-xs">Run Code</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+    <div class="space-y-3" data-pg-editors></div>
+
+    <div class="space-y-3">
+      <div class="text-xs font-semibold text-slate-muted" data-pg-out-title>Live Output</div>
+      <iframe
+        data-pg-frame
+        sandbox="allow-scripts"
+        class="w-full h-72 rounded-xl border border-border-line bg-white"
+        title="Sandboxed code preview"
+      ></iframe>
+      <div data-pg-console-wrap class="rounded-xl border border-border-line bg-page/55 p-3 space-y-1.5 text-xs font-mono">
+        <div class="font-semibold text-slate-muted">Console Output</div>
+        <pre data-pg-console class="whitespace-pre-wrap text-ink max-h-40 overflow-auto"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const initPlayground = () => {
+    document.querySelectorAll<HTMLElement>('[data-dev-playground]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'html-playground';
+      const editorsEl = root.querySelector<HTMLElement>('[data-pg-editors]')!;
+      const frame = root.querySelector<HTMLIFrameElement>('[data-pg-frame]')!;
+      const consoleEl = root.querySelector<HTMLElement>('[data-pg-console]')!;
+      const consoleWrap = root.querySelector<HTMLElement>('[data-pg-console-wrap]')!;
+      const runBtn = root.querySelector<HTMLButtonElement>('[data-pg-run]')!;
+      const resetBtn = root.querySelector<HTMLButtonElement>('[data-pg-reset]')!;
+
+      let htmlIn: HTMLTextAreaElement | null = null;
+      let cssIn: HTMLTextAreaElement | null = null;
+      let jsIn: HTMLTextAreaElement | null = null;
+
+      const addBox = (label: string, rows: number) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'block';
+        const s = document.createElement('span');
+        s.className = 'block text-xs font-semibold text-slate-muted mb-1';
+        s.textContent = label;
+        const ta = document.createElement('textarea');
+        ta.rows = rows;
+        ta.className = 'w-full p-3 rounded-xl border border-border-line font-mono text-xs focus:outline-hidden focus:border-brand';
+        wrap.append(s, ta);
+        editorsEl.appendChild(wrap);
+        return ta;
+      };
+
+      if (slug === 'javascript-playground') {
+        frame.classList.add('hidden');
+        jsIn = addBox('JavaScript (no network access)', 14);
+      } else if (slug === 'css-playground') {
+        htmlIn = addBox('HTML Markup', 6);
+        cssIn = addBox('CSS Rules', 8);
+      } else {
+        htmlIn = addBox('HTML', 5);
+        cssIn = addBox('CSS', 4);
+        jsIn = addBox('JavaScript', 4);
+      }
+
+      const loadSample = () => {
+        if (htmlIn) htmlIn.value = '<div class="box">\n  <h2>Hello StudentKit</h2>\n  <p>Edit code on the left to preview live.</p>\n  <button id="btn">Click me</button>\n</div>';
+        if (cssIn) cssIn.value = 'body { font-family: system-ui, sans-serif; padding: 20px; background: #faf6ef; color: #221f1b; }\n.box { border: 2px solid #a9692e; border-radius: 12px; padding: 16px; background: #fff; }\nbutton { background: #a9692e; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; }';
+        if (jsIn) {
+          jsIn.value =
+            slug === 'javascript-playground'
+              ? 'const scores = [88, 92, 95, 79, 84];\nconst avg = scores.reduce((a, b) => a + b, 0) / scores.length;\nconsole.log("Scores:", scores);\nconsole.log("Average GPA proxy:", avg.toFixed(2));'
+              : 'console.log("Playground ready");\ndocument.getElementById("btn")?.addEventListener("click", () => console.log("Button clicked!"));';
+        }
+        run();
+      };
+
+      const run = () => {
+        consoleEl.textContent = '';
+        if (slug === 'javascript-playground' && jsIn) {
+          const logs: string[] = [];
+          const mockConsole = {
+            log: (...args: unknown[]) => logs.push(args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')),
+            warn: (...args: unknown[]) => logs.push('[warn] ' + args.map(String).join(' ')),
+            error: (...args: unknown[]) => logs.push('[error] ' + args.map(String).join(' '))
+          };
+          try {
+            const fn = new Function('console', 'fetch', 'XMLHttpRequest', jsIn.value);
+            const result = fn(mockConsole, undefined, undefined);
+            if (result !== undefined) logs.push('=> ' + String(result));
+            consoleEl.textContent = logs.join('\n') || '(Executed with no console output)';
+          } catch (e) {
+            consoleEl.textContent = `Runtime Error: ${e instanceof Error ? e.message : String(e)}`;
+          }
+          return;
+        }
+
+        consoleWrap.classList.add('hidden');
+        const h = htmlIn?.value || '';
+        const c = cssIn?.value || '';
+        const j = jsIn?.value || '';
+        frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${c}</style></head><body>${h}<script>${j}<\/script></body></html>`;
+      };
+
+      [htmlIn, cssIn, jsIn].forEach((el) => el?.addEventListener('input', run));
+      runBtn.addEventListener('click', run);
+      resetBtn.addEventListener('click', loadSample);
+      loadSample();
+    });
+  };
+
+  initPlayground();
+  document.addEventListener('astro:page-load', initPlayground);
+</script>

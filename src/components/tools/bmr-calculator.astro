@@ -43,7 +43,7 @@ export interface Props {
           </select>
         </div>
 
-        <button id="bmr-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="bmr-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Daily Caloric Needs
         </button>
       </div>
@@ -57,7 +57,7 @@ export interface Props {
 
         <div class="pt-3 border-t border-border-line/80 mt-4 text-xs text-slate-muted">
           <span>Basal Metabolic Rate (BMR): </span>
-          <strong id="bmr-base" class="text-ink font-mono break-words">1,689 kcal/day</strong>
+          <strong id="bmr-base" class="text-ink font-mono break-words">--</strong>
         </div>
       </div>
     </div>
@@ -65,21 +65,27 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const g = (document.getElementById('bmr-gender') as HTMLSelectElement)?.value || 'male';
-    const age = parseFloat((document.getElementById('bmr-age') as HTMLInputElement)?.value || '20');
-    const w = parseFloat((document.getElementById('bmr-weight') as HTMLInputElement)?.value || '70');
-    const h = parseFloat((document.getElementById('bmr-height') as HTMLInputElement)?.value || '175');
-    const act = parseFloat((document.getElementById('bmr-act') as HTMLSelectElement)?.value || '1.375');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('bmr-gender');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    // Mifflin-St Jeor Formula
-    let bmr = 10 * w + 6.25 * h - 5 * age + (g === 'male' ? 5 : -161);
-    let tdee = bmr * act;
-
-    document.getElementById('bmr-base')!.textContent = Math.round(bmr).toLocaleString() + ' kcal/day';
-    document.getElementById('bmr-tdee')!.textContent = Math.round(tdee).toLocaleString() + ' kcal';
-  }
-
-
-  document.getElementById('bmr-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const g = (document.getElementById('bmr-gender') as HTMLSelectElement)?.value || 'male';
+        const age = parseFloat((document.getElementById('bmr-age') as HTMLInputElement)?.value || '20');
+        const w = parseFloat((document.getElementById('bmr-weight') as HTMLInputElement)?.value || '70');
+        const h = parseFloat((document.getElementById('bmr-height') as HTMLInputElement)?.value || '175');
+        const act = parseFloat((document.getElementById('bmr-act') as HTMLSelectElement)?.value || '1.375');
+    
+        // Mifflin-St Jeor Formula
+        let bmr = 10 * w + 6.25 * h - 5 * age + (g === 'male' ? 5 : -161);
+        let tdee = bmr * act;
+    
+        document.getElementById('bmr-base')!.textContent = Math.round(bmr).toLocaleString() + ' kcal/day';
+        document.getElementById('bmr-tdee')!.textContent = Math.round(tdee).toLocaleString() + ' kcal';
+      }
+    
+    
+      document.getElementById('bmr-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

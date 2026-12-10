@@ -1,0 +1,462 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-type-layout data-slug={slug}>
+  <!-- Dynamic tool body rendered cleanly per mode -->
+  <div data-tl-controls class="space-y-4"></div>
+  <div data-tl-preview class="space-y-4"></div>
+  <div data-tl-code-wrap class="space-y-1.5 hidden">
+    <div class="flex items-center justify-between text-xs">
+      <span class="font-semibold text-slate-muted">CSS / Output</span>
+      <button type="button" data-tl-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy CSS</button>
+    </div>
+    <textarea data-tl-code rows="6" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+  </div>
+</div>
+
+<script>
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function gcd(a: number, b: number): number {
+    let x = Math.abs(Math.round(a));
+    let y = Math.abs(Math.round(b));
+    while (y) {
+      [x, y] = [y, x % y];
+    }
+    return x || 1;
+  }
+
+  const PAIRS = [
+    { name: 'Editorial Serif + Clean Sans', heading: 'Georgia, Cambria, "Times New Roman", serif', body: 'Inter, system-ui, sans-serif', tag: 'Essays & Research' },
+    { name: 'Modern Geometric', heading: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif', body: 'system-ui, -apple-system, sans-serif', tag: 'SaaS & Product' },
+    { name: 'Technical Docs', heading: 'Inter, system-ui, sans-serif', body: '"SFMono-Regular", Consolas, "Liberation Mono", monospace', tag: 'API & Code' },
+    { name: 'Classic Academic', heading: 'Palatino, "Book Antiqua", Georgia, serif', body: 'Georgia, Cambria, serif', tag: 'Journals & Theses' }
+  ];
+
+  const initTypeLayout = () => {
+    document.querySelectorAll<HTMLElement>('[data-type-layout]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'type-scale';
+      const ctrlEl = root.querySelector<HTMLElement>('[data-tl-controls]');
+      const prevEl = root.querySelector<HTMLElement>('[data-tl-preview]');
+      const codeWrap = root.querySelector<HTMLElement>('[data-tl-code-wrap]');
+      const codeEl = root.querySelector<HTMLTextAreaElement>('[data-tl-code]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-tl-copy]');
+
+      if (!ctrlEl || !prevEl || !codeWrap || !codeEl) return;
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(codeEl.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      if (slug === 'type-scale') {
+        codeWrap.classList.remove('hidden');
+        ctrlEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-ink">
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Base Size (px)</span>
+              <input type="number" data-ts-base value="16" min="10" max="28" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" />
+            </label>
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Scale Ratio</span>
+              <select data-ts-ratio class="w-full px-3 py-1.5 rounded-lg border border-border-line bg-card">
+                <option value="1.125">1.125 — Major Second</option>
+                <option value="1.2">1.200 — Minor Third</option>
+                <option value="1.25" selected>1.250 — Major Third</option>
+                <option value="1.333">1.333 — Perfect Fourth</option>
+                <option value="1.414">1.414 — Augmented Fourth</option>
+                <option value="1.5">1.500 — Perfect Fifth</option>
+                <option value="1.618">1.618 — Golden Ratio</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Sample Text</span>
+              <input type="text" data-ts-text value="Design systems start with clear hierarchy." class="w-full px-3 py-1.5 rounded-lg border border-border-line" />
+            </label>
+          </div>`;
+
+        const baseIn = ctrlEl.querySelector<HTMLInputElement>('[data-ts-base]')!;
+        const ratioSel = ctrlEl.querySelector<HTMLSelectElement>('[data-ts-ratio]')!;
+        const txtIn = ctrlEl.querySelector<HTMLInputElement>('[data-ts-text]')!;
+
+        const render = () => {
+          const base = Math.max(10, Number(baseIn.value || 16));
+          const ratio = Number(ratioSel.value || 1.25);
+          const sample = txtIn.value || 'Typography sample';
+          const steps = [
+            { name: '4xl', exp: 5 },
+            { name: '3xl', exp: 4 },
+            { name: '2xl', exp: 3 },
+            { name: 'xl', exp: 2 },
+            { name: 'lg', exp: 1 },
+            { name: 'base', exp: 0 },
+            { name: 'sm', exp: -1 },
+            { name: 'xs', exp: -2 }
+          ];
+          const rows = steps.map((s) => {
+            const px = base * Math.pow(ratio, s.exp);
+            const rem = px / 16;
+            return { ...s, px: Number(px.toFixed(1)), rem: Number(rem.toFixed(3)) };
+          });
+
+          prevEl.innerHTML = `<div class="rounded-xl border border-border-line bg-page/40 p-4 space-y-3 overflow-hidden">
+            ${rows
+              .map(
+                (r) => `<div class="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 border-b border-border-line/60 pb-2 last:border-0">
+                  <span class="shrink-0 w-36 font-mono text-[11px] text-slate-muted">--text-${r.name} · ${r.rem}rem (${r.px}px)</span>
+                  <div class="text-ink font-semibold truncate" style="font-size: ${Math.min(64, r.px)}px; line-height: 1.2">${esc(sample)}</div>
+                </div>`
+              )
+              .join('')}
+          </div>`;
+          codeEl.value = `:root {\n${rows
+            .slice()
+            .reverse()
+            .map((r) => `  --text-${r.name}: ${r.rem}rem; /* ${r.px}px */`)
+            .join('\n')}\n}`;
+        };
+        [baseIn, ratioSel, txtIn].forEach((el) => {
+          el.addEventListener('input', render);
+          el.addEventListener('change', render);
+        });
+        render();
+        return;
+      }
+
+      if (slug === 'font-pairing') {
+        codeWrap.classList.remove('hidden');
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-3 text-xs text-ink">
+            <label class="inline-flex items-center gap-2">
+              <span class="font-semibold text-slate-muted">Pairing Preset:</span>
+              <select data-fp-preset class="px-3 py-1.5 rounded-lg border border-border-line bg-card">
+                ${PAIRS.map((p, i) => `<option value="${i}">${esc(p.name)} (${esc(p.tag)})</option>`).join('')}
+              </select>
+            </label>
+          </div>`;
+        const sel = ctrlEl.querySelector<HTMLSelectElement>('[data-fp-preset]')!;
+        const render = () => {
+          const pair = PAIRS[Number(sel.value || 0)] || PAIRS[0];
+          prevEl.innerHTML = `
+            <div class="rounded-2xl border border-border-line bg-page/45 p-6 space-y-3">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand">${esc(pair.tag)}</div>
+              <h3 class="text-2xl sm:text-3xl font-bold text-ink leading-tight" style="font-family: ${esc(pair.heading)}" contenteditable="true">Clarity Precedes Persuasion</h3>
+              <p class="text-sm sm:text-base text-slate-muted leading-relaxed" style="font-family: ${esc(pair.body)}" contenteditable="true">
+                Good font pairings establish effortless contrast between headlines and long-form reading paragraphs. Click either block above to edit the specimen live.
+              </p>
+            </div>`;
+          codeEl.value = `h1, h2, h3 {\n  font-family: ${pair.heading};\n}\n\nbody, p {\n  font-family: ${pair.body};\n}`;
+        };
+        sel.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      if (slug === 'font-inspector') {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <label class="sk-btn-primary py-2 px-3.5 cursor-pointer">
+              Drop or Choose Font (.ttf, .otf, .woff2)
+              <input type="file" accept=".ttf,.otf,.woff,.woff2" data-fi-file class="hidden" />
+            </label>
+            <input type="text" data-fi-sample value="Sphinx of black quartz, judge my vow — 0123456789" class="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-border-line text-xs" />
+          </div>`;
+        const fileIn = ctrlEl.querySelector<HTMLInputElement>('[data-fi-file]')!;
+        const txtIn = ctrlEl.querySelector<HTMLInputElement>('[data-fi-sample]')!;
+        let loadedFamily = 'Inter, system-ui, sans-serif';
+        let loadedName = 'System Default (Inter)';
+
+        const render = () => {
+          const sample = txtIn.value || 'The quick brown fox jumps over the lazy dog.';
+          const sizes = [48, 32, 24, 18, 14, 12];
+          prevEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/40 p-4 space-y-3">
+              <div class="text-xs text-slate-muted">Active typeface: <strong class="text-ink">${esc(loadedName)}</strong></div>
+              ${sizes
+                .map(
+                  (sz) => `<div class="border-b border-border-line/60 pb-2 last:border-0">
+                    <span class="text-[11px] font-mono text-slate-muted">${sz}px</span>
+                    <div class="text-ink leading-snug break-words" style="font-family: ${esc(loadedFamily)}; font-size: ${sz}px">${esc(sample)}</div>
+                  </div>`
+                )
+                .join('')}
+            </div>`;
+        };
+
+        fileIn.addEventListener('change', async () => {
+          const file = fileIn.files?.[0];
+          if (!file) return;
+          const buf = await file.arrayBuffer();
+          const fam = `UploadedFont_${Date.now()}`;
+          const face = new FontFace(fam, buf);
+          await face.load();
+          document.fonts.add(face);
+          loadedFamily = `"${fam}", sans-serif`;
+          loadedName = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+          render();
+        });
+        txtIn.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      if (slug === 'spacing-calculator') {
+        codeWrap.classList.remove('hidden');
+        ctrlEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-ink">
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Root font-size (px)</span>
+              <input type="number" data-sp-root value="16" min="8" max="32" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" />
+            </label>
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Pixels (px)</span>
+              <input type="number" data-sp-px value="24" min="0" step="1" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" />
+            </label>
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">REM (rem)</span>
+              <input type="number" data-sp-rem value="1.5" min="0" step="0.0625" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" />
+            </label>
+          </div>`;
+
+        const rootIn = ctrlEl.querySelector<HTMLInputElement>('[data-sp-root]')!;
+        const pxIn = ctrlEl.querySelector<HTMLInputElement>('[data-sp-px]')!;
+        const remIn = ctrlEl.querySelector<HTMLInputElement>('[data-sp-rem]')!;
+
+        const renderTable = () => {
+          const r = Math.max(8, Number(rootIn.value || 16));
+          const steps = [4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96];
+          prevEl.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              ${steps
+                .map((px, i) => {
+                  const rem = Number((px / r).toFixed(4));
+                  return `<div class="rounded-xl border border-border-line bg-page/50 p-2.5 space-y-1.5">
+                    <div class="flex justify-between font-mono text-[11px]"><span class="text-ink font-semibold">${px}px</span><span class="text-brand">${rem}rem</span></div>
+                    <div class="h-2 rounded-full bg-brand/75" style="width: ${Math.min(100, px)}px"></div>
+                    <div class="text-[10px] font-mono text-slate-muted">--space-${i + 1}</div>
+                  </div>`;
+                })
+                .join('')}
+            </div>`;
+          codeEl.value = `:root {\n${steps.map((px, i) => `  --space-${i + 1}: ${Number((px / r).toFixed(4))}rem; /* ${px}px */`).join('\n')}\n}`;
+        };
+
+        pxIn.addEventListener('input', () => {
+          const r = Math.max(8, Number(rootIn.value || 16));
+          remIn.value = String(Number((Number(pxIn.value || 0) / r).toFixed(4)));
+        });
+        remIn.addEventListener('input', () => {
+          const r = Math.max(8, Number(rootIn.value || 16));
+          pxIn.value = String(Number((Number(remIn.value || 0) * r).toFixed(2)));
+        });
+        rootIn.addEventListener('input', () => {
+          const r = Math.max(8, Number(rootIn.value || 16));
+          remIn.value = String(Number((Number(pxIn.value || 0) / r).toFixed(4)));
+          renderTable();
+        });
+        renderTable();
+        return;
+      }
+
+      if (slug === 'responsive-font-calculator' || slug === 'clamp-generator') {
+        codeWrap.classList.remove('hidden');
+        ctrlEl.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Min Font (px)</span><input type="number" data-rf-minf value="18" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Max Font (px)</span><input type="number" data-rf-maxf value="42" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Min Viewport (px)</span><input type="number" data-rf-minw value="360" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Max Viewport (px)</span><input type="number" data-rf-maxw value="1280" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+          </div>
+          <label class="block text-xs text-ink pt-1">
+            <span class="font-semibold text-slate-muted">Test Viewport Width: <span data-rf-vw-val class="font-mono text-brand">768px</span> &rarr; Computed: <span data-rf-comp class="font-mono text-ink font-bold">28.6px</span></span>
+            <input type="range" data-rf-vw min="320" max="1600" value="768" class="w-full mt-1" />
+          </label>`;
+
+        const minF = ctrlEl.querySelector<HTMLInputElement>('[data-rf-minf]')!;
+        const maxF = ctrlEl.querySelector<HTMLInputElement>('[data-rf-maxf]')!;
+        const minW = ctrlEl.querySelector<HTMLInputElement>('[data-rf-minw]')!;
+        const maxW = ctrlEl.querySelector<HTMLInputElement>('[data-rf-maxw]')!;
+        const vwRange = ctrlEl.querySelector<HTMLInputElement>('[data-rf-vw]')!;
+        const vwLbl = ctrlEl.querySelector<HTMLElement>('[data-rf-vw-val]')!;
+        const compLbl = ctrlEl.querySelector<HTMLElement>('[data-rf-comp]')!;
+
+        const render = () => {
+          const f1 = Number(minF.value || 18);
+          const f2 = Number(maxF.value || 42);
+          const w1 = Number(minW.value || 360);
+          const w2 = Math.max(w1 + 1, Number(maxW.value || 1280));
+          const slope = (f2 - f1) / (w2 - w1);
+          const yAxis = -w1 * slope + f1;
+          const minRem = Number((f1 / 16).toFixed(4));
+          const maxRem = Number((f2 / 16).toFixed(4));
+          const yRem = Number((yAxis / 16).toFixed(4));
+          const vwCoeff = Number((slope * 100).toFixed(4));
+          const sign = yRem >= 0 ? '+' : '-';
+          const clampCss = `clamp(${minRem}rem, ${vwCoeff}vw ${sign} ${Math.abs(yRem)}rem, ${maxRem}rem)`;
+
+          const testW = Number(vwRange.value || 768);
+          const computed = Math.max(f1, Math.min(f2, yAxis + slope * testW));
+          vwLbl.textContent = `${testW}px`;
+          compLbl.textContent = `${computed.toFixed(1)}px`;
+
+          prevEl.innerHTML = `<div class="rounded-xl border border-border-line bg-page/45 p-5 font-bold text-ink leading-tight" style="font-size: ${computed.toFixed(1)}px">Fluid Responsive Heading</div>`;
+          codeEl.value = `font-size: ${clampCss};`;
+        };
+        [minF, maxF, minW, maxW, vwRange].forEach((el) => el.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      if (slug === 'aspect-ratio') {
+        codeWrap.classList.remove('hidden');
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap gap-2 text-xs">
+            ${['16:9', '4:3', '1:1', '9:16', '21:9', '3:2']
+              .map((p) => `<button type="button" data-ar-preset="${p}" class="sk-btn py-1 px-2.5 text-xs">${p}</button>`)
+              .join('')}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Width (px)</span><input type="number" data-ar-w value="1920" min="1" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Height (px)</span><input type="number" data-ar-h value="1080" min="1" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="inline-flex items-center gap-2 self-end pb-2 cursor-pointer font-medium"><input type="checkbox" data-ar-lock checked class="rounded" /> Lock aspect ratio when typing</label>
+          </div>`;
+
+        const wIn = ctrlEl.querySelector<HTMLInputElement>('[data-ar-w]')!;
+        const hIn = ctrlEl.querySelector<HTMLInputElement>('[data-ar-h]')!;
+        const lockEl = ctrlEl.querySelector<HTMLInputElement>('[data-ar-lock]')!;
+        let lockedRatio = 16 / 9;
+
+        const render = () => {
+          const w = Math.max(1, Number(wIn.value || 1920));
+          const h = Math.max(1, Number(hIn.value || 1080));
+          const d = gcd(w, h);
+          const rw = Math.round(w / d);
+          const rh = Math.round(h / d);
+          if (!lockEl.checked) lockedRatio = w / h;
+          const previewW = w >= h ? 220 : Math.max(48, Math.round((220 * w) / h));
+          const previewH = h > w ? 220 : Math.max(48, Math.round((220 * h) / w));
+
+          prevEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/45 p-5 flex flex-col items-center gap-3">
+              <div class="rounded-lg border-2 border-brand bg-brand/15 flex items-center justify-center text-xs font-mono font-bold text-ink" style="width:${previewW}px;height:${previewH}px">
+                ${rw} : ${rh}
+              </div>
+              <div class="text-xs text-slate-muted font-mono">${w} × ${h} px · Decimal ratio ${(w / h).toFixed(4)}</div>
+            </div>`;
+          codeEl.value = `aspect-ratio: ${rw} / ${rh};\nwidth: ${w}px;\nheight: ${h}px;`;
+        };
+
+        wIn.addEventListener('input', () => {
+          const w = Math.max(1, Number(wIn.value || 1));
+          if (lockEl.checked) hIn.value = String(Math.max(1, Math.round(w / lockedRatio)));
+          else lockedRatio = w / Math.max(1, Number(hIn.value || 1));
+          render();
+        });
+        hIn.addEventListener('input', () => {
+          const h = Math.max(1, Number(hIn.value || 1));
+          if (lockEl.checked) wIn.value = String(Math.max(1, Math.round(h * lockedRatio)));
+          else lockedRatio = Math.max(1, Number(wIn.value || 1)) / h;
+          render();
+        });
+        ctrlEl.querySelectorAll<HTMLButtonElement>('[data-ar-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const [pw, ph] = (btn.dataset.arPreset || '16:9').split(':').map(Number);
+            lockedRatio = pw / ph;
+            const curW = Math.max(1, Number(wIn.value || 1920));
+            hIn.value = String(Math.round(curW / lockedRatio));
+            render();
+          });
+        });
+        render();
+        return;
+      }
+
+      // DPI & Print Size Calculator
+      ctrlEl.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-ink">
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">Image Width (px)</span><input type="number" data-dp-pxw value="2480" min="1" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">Image Height (px)</span><input type="number" data-dp-pxh value="3508" min="1" class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">Target DPI / PPI</span>
+            <select data-dp-dpi class="w-full px-3 py-1.5 rounded-lg border border-border-line bg-card font-mono">
+              <option value="72">72 DPI (Web / Screen)</option>
+              <option value="96">96 DPI (Windows / CSS)</option>
+              <option value="150">150 DPI (Draft Print)</option>
+              <option value="300" selected>300 DPI (High-Quality Print)</option>
+              <option value="600">600 DPI (Archival Print)</option>
+            </select>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs pt-1">
+          <button type="button" data-dp-paper="2480x3508" class="sk-btn py-1 px-2.5 text-xs">A4 @ 300 DPI</button>
+          <button type="button" data-dp-paper="2550x3300" class="sk-btn py-1 px-2.5 text-xs">US Letter @ 300 DPI</button>
+          <button type="button" data-dp-paper="1200x1800" class="sk-btn py-1 px-2.5 text-xs">4×6" Photo</button>
+          <button type="button" data-dp-paper="2400x3000" class="sk-btn py-1 px-2.5 text-xs">8×10" Print</button>
+        </div>`;
+
+      const pwIn = ctrlEl.querySelector<HTMLInputElement>('[data-dp-pxw]')!;
+      const phIn = ctrlEl.querySelector<HTMLInputElement>('[data-dp-pxh]')!;
+      const dpiSel = ctrlEl.querySelector<HTMLSelectElement>('[data-dp-dpi]')!;
+
+      const render = () => {
+        const w = Math.max(1, Number(pwIn.value || 2480));
+        const h = Math.max(1, Number(phIn.value || 3508));
+        const dpi = Math.max(1, Number(dpiSel.value || 300));
+        const inW = w / dpi;
+        const inH = h / dpi;
+        const cmW = inW * 2.54;
+        const cmH = inH * 2.54;
+        const mp = (w * h) / 1_000_000;
+
+        prevEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Physical Size (Inches)</div>
+              <div class="text-lg font-bold font-mono text-ink mt-0.5">${inW.toFixed(2)}" × ${inH.toFixed(2)}"</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Physical Size (Centimeters)</div>
+              <div class="text-lg font-bold font-mono text-ink mt-0.5">${cmW.toFixed(2)} × ${cmH.toFixed(2)} cm</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Resolution</div>
+              <div class="text-lg font-bold font-mono text-brand mt-0.5">${mp.toFixed(2)} MP @ ${dpi} DPI</div>
+            </div>
+          </div>`;
+      };
+
+      [pwIn, phIn, dpiSel].forEach((el) => {
+        el.addEventListener('input', render);
+        el.addEventListener('change', render);
+      });
+      ctrlEl.querySelectorAll<HTMLButtonElement>('[data-dp-paper]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [w, h] = (btn.dataset.dpPaper || '2480x3508').split('x');
+          pwIn.value = w;
+          phIn.value = h;
+          dpiSel.value = '300';
+          render();
+        });
+      });
+      render();
+    });
+  };
+
+  initTypeLayout();
+  document.addEventListener('astro:page-load', initTypeLayout);
+</script>

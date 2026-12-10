@@ -17,9 +17,14 @@ export interface Props {
           </select>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Rate Constant / Parameter (k)</label>
+        <div id="ode-k-box">
+          <label id="ode-k-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Rate Constant / Parameter (k)</label>
           <input type="number" id="ode-k" placeholder="e.g. 0.5" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
+        </div>
+
+        <div id="ode-q-box" class="hidden">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Forcing Term (Q)</label>
+          <input type="number" id="ode-q" placeholder="e.g. 6" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
         <div>
@@ -27,7 +32,7 @@ export interface Props {
           <input type="number" id="ode-y0" placeholder="e.g. 10" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="ode-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="ode-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Solve Differential Equation
         </button>
       </div>
@@ -36,12 +41,12 @@ export interface Props {
         <div>
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Particular Solution y(x)</div>
           <div id="ode-sol" class="text-2xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
-          <div id="ode-method" class="text-xs text-slate-muted mt-1">Solved via Separation of Variables: ∫(1/y)dy = ∫k dx</div>
+          <div id="ode-method" class="text-xs text-slate-muted mt-1">Select ODE form and initial condition</div>
         </div>
 
         <div class="pt-3 border-t border-border-line/80 mt-4 text-xs text-slate-muted">
           <span>General Solution: </span>
-          <strong id="ode-general" class="text-ink font-mono break-words">y(x) = C · e^(0.5x)</strong>
+          <strong id="ode-general" class="text-ink font-mono break-words">--</strong>
         </div>
       </div>
     </div>
@@ -49,31 +54,73 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const type = (document.getElementById('ode-type') as HTMLSelectElement)?.value || 'growth';
-    const k = parseFloat((document.getElementById('ode-k') as HTMLInputElement)?.value || '0.5');
-    const y0 = parseFloat((document.getElementById('ode-y0') as HTMLInputElement)?.value || '10');
-
+  function initOde() {
+    const typeEl = document.getElementById('ode-type') as HTMLSelectElement | null;
+    const kBox = document.getElementById('ode-k-box');
+    const kLabel = document.getElementById('ode-k-label');
+    const kEl = document.getElementById('ode-k') as HTMLInputElement | null;
+    const qBox = document.getElementById('ode-q-box');
+    const qEl = document.getElementById('ode-q') as HTMLInputElement | null;
+    const y0El = document.getElementById('ode-y0') as HTMLInputElement | null;
     const solEl = document.getElementById('ode-sol');
     const genEl = document.getElementById('ode-general');
     const methodEl = document.getElementById('ode-method');
+    const btn = document.getElementById('ode-calc-btn');
+    if (!typeEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (type === 'growth') {
-      if (solEl) solEl.textContent = 'y(x) = ' + y0 + ' · e^(' + k + 'x)';
-      if (genEl) genEl.textContent = 'y(x) = C · e^(' + k + 'x)';
-      if (methodEl) methodEl.textContent = 'Solved via Separation of Variables: ∫(1/y)dy = ∫k dx';
-    } else if (type === 'separable') {
-      const c = y0 * y0;
-      if (solEl) solEl.textContent = 'y(x) = √(x² + ' + c + ')';
-      if (genEl) genEl.textContent = 'y² = x² + C';
-      if (methodEl) methodEl.textContent = 'Separation: ∫y dy = ∫x dx';
-    } else {
-      if (solEl) solEl.textContent = 'y(x) = (Q/P) + (y₀ - Q/P)e^(-Px)';
-      if (genEl) genEl.textContent = 'y(x) = Q/P + C · e^(-Px)';
-      if (methodEl) methodEl.textContent = 'Integrating Factor: I(x) = e^(∫P dx)';
+    function syncFields() {
+      const type = typeEl!.value || 'growth';
+      if (type === 'linear') {
+        kBox?.classList.remove('hidden');
+        qBox?.classList.remove('hidden');
+        if (kLabel) kLabel.textContent = 'Coefficient P (in dy/dx + Py = Q)';
+      } else if (type === 'separable') {
+        kBox?.classList.add('hidden');
+        qBox?.classList.add('hidden');
+      } else {
+        kBox?.classList.remove('hidden');
+        qBox?.classList.add('hidden');
+        if (kLabel) kLabel.textContent = 'Rate Constant / Parameter (k)';
+      }
     }
+
+    function calculate() {
+      const type = typeEl!.value || 'growth';
+      const k = parseFloat(kEl?.value || '0.5');
+      const q = parseFloat(qEl?.value || '6');
+      const y0 = parseFloat(y0El?.value || '10');
+
+      if (type === 'growth') {
+        if (solEl) solEl.textContent = 'y(x) = ' + y0 + ' · e^(' + k + 'x)';
+        if (genEl) genEl.textContent = 'y(x) = C · e^(' + k + 'x)';
+        if (methodEl) methodEl.textContent = 'Separation of Variables: ∫(1/y)dy = ∫k dx';
+      } else if (type === 'separable') {
+        const c = y0 * y0;
+        const sign = y0 < 0 ? '-' : '';
+        if (solEl) solEl.textContent = 'y(x) = ' + sign + '√(x² + ' + c + ')';
+        if (genEl) genEl.textContent = 'y² = x² + C';
+        if (methodEl) methodEl.textContent = 'Separation: ∫y dy = ∫x dx';
+      } else {
+        if (Math.abs(k) < 1e-12) {
+          if (solEl) solEl.textContent = 'y(x) = ' + q + 'x + ' + y0;
+          if (genEl) genEl.textContent = 'y(x) = Qx + C (since P = 0)';
+          if (methodEl) methodEl.textContent = 'Direct Integration (P = 0): y = ∫Q dx';
+        } else {
+          const steady = q / k;
+          const cVal = y0 - steady;
+          const cStr = (cVal >= 0 ? '+ ' : '- ') + Math.abs(parseFloat(cVal.toFixed(4)));
+          if (solEl) solEl.textContent = 'y(x) = ' + parseFloat(steady.toFixed(4)) + ' ' + cStr + '·e^(-' + k + 'x)';
+          if (genEl) genEl.textContent = 'y(x) = ' + parseFloat(steady.toFixed(4)) + ' + C · e^(-' + k + 'x)';
+          if (methodEl) methodEl.textContent = 'Integrating Factor: I(x) = e^(' + k + 'x)';
+        }
+      }
+    }
+
+    typeEl.addEventListener('change', syncFields);
+    btn.addEventListener('click', calculate);
+    syncFields();
   }
 
-
-  document.getElementById('ode-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initOde);
 </script>

@@ -23,7 +23,7 @@ export interface Props {
           <input type="number" id="si-time" step="0.5" min="0.1" placeholder="e.g. 3" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="si-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="si-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Interest
         </button>
       </div>
@@ -47,25 +47,31 @@ export interface Props {
 </div>
 
 <script>
-  const pIn = document.getElementById('si-principal') as HTMLInputElement;
-  const rIn = document.getElementById('si-rate') as HTMLInputElement;
-  const tIn = document.getElementById('si-time') as HTMLInputElement;
-  const iEl = document.getElementById('si-interest');
-  const aEl = document.getElementById('si-total');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('si-principal');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const P = parseFloat(pIn?.value || '0');
-    const r = parseFloat(rIn?.value || '0') / 100;
-    const t = parseFloat(tIn?.value || '0');
-
-    const I = P * r * t;
-    const A = P + I;
-
-    const fmt = (v: number) => '₹' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (iEl) iEl.textContent = fmt(I);
-    if (aEl) aEl.textContent = fmt(A);
-  }
-
-
-  document.getElementById('si-calc-btn')?.addEventListener('click', calculate);
+    const pIn = document.getElementById('si-principal') as HTMLInputElement;
+      const rIn = document.getElementById('si-rate') as HTMLInputElement;
+      const tIn = document.getElementById('si-time') as HTMLInputElement;
+      const iEl = document.getElementById('si-interest');
+      const aEl = document.getElementById('si-total');
+    
+      function calculate() {
+        const P = parseFloat(pIn?.value || '0');
+        const r = parseFloat(rIn?.value || '0') / 100;
+        const t = parseFloat(tIn?.value || '0');
+    
+        const I = P * r * t;
+        const A = P + I;
+    
+        const fmt = (v: number) => '₹' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (iEl) iEl.textContent = fmt(I);
+        if (aEl) aEl.textContent = fmt(A);
+      }
+    
+    
+      document.getElementById('si-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

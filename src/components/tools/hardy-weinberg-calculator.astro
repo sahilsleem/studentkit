@@ -14,7 +14,7 @@ export interface Props {
           <span class="text-xs text-slate-muted">e.g. 9% affected individuals</span>
         </div>
 
-        <button id="hw-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="hw-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Allele & Genotype Frequencies
         </button>
       </div>
@@ -28,11 +28,11 @@ export interface Props {
         <div class="pt-3 border-t border-border-line/80 mt-4 space-y-1 text-xs text-slate-muted">
           <div class="flex flex-wrap justify-between gap-2">
             <span>Homozygous Dominant (p²):</span>
-            <strong id="hw-p2" class="text-ink font-mono break-words">0.49 (49.0%)</strong>
+            <strong id="hw-p2" class="text-ink font-mono break-words">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Heterozygous Carriers (2pq):</span>
-            <strong id="hw-2pq" class="text-ink font-mono break-words">0.42 (42.0%)</strong>
+            <strong id="hw-2pq" class="text-ink font-mono break-words">--</strong>
           </div>
         </div>
       </div>
@@ -41,20 +41,26 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const q2 = parseFloat((document.getElementById('hw-q2') as HTMLInputElement)?.value || '0.09');
-    if (q2 < 0 || q2 > 1) return;
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('hw-q2');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const q = Math.sqrt(q2);
-    const p = 1 - q;
-    const p2 = p * p;
-    const twoPq = 2 * p * q;
-
-    document.getElementById('hw-alleles')!.textContent = 'p = ' + p.toFixed(2) + '  |  q = ' + q.toFixed(2);
-    document.getElementById('hw-p2')!.textContent = p2.toFixed(4) + ' (' + (p2 * 100).toFixed(1) + '%)';
-    document.getElementById('hw-2pq')!.textContent = twoPq.toFixed(4) + ' (' + (twoPq * 100).toFixed(1) + '%)';
-  }
-
-
-  document.getElementById('hw-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const q2 = parseFloat((document.getElementById('hw-q2') as HTMLInputElement)?.value || '0.09');
+        if (q2 < 0 || q2 > 1) return;
+    
+        const q = Math.sqrt(q2);
+        const p = 1 - q;
+        const p2 = p * p;
+        const twoPq = 2 * p * q;
+    
+        document.getElementById('hw-alleles')!.textContent = 'p = ' + p.toFixed(2) + '  |  q = ' + q.toFixed(2);
+        document.getElementById('hw-p2')!.textContent = p2.toFixed(4) + ' (' + (p2 * 100).toFixed(1) + '%)';
+        document.getElementById('hw-2pq')!.textContent = twoPq.toFixed(4) + ' (' + (twoPq * 100).toFixed(1) + '%)';
+      }
+    
+    
+      document.getElementById('hw-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

@@ -15,16 +15,22 @@ export interface Props {
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">CIDR Subnet Prefix</label>
           <select id="sub-cidr" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm font-mono">
+            <option value="8">/8 (255.0.0.0 - 16,777,214 Hosts)</option>
+            <option value="16">/16 (255.255.0.0 - 65,534 Hosts)</option>
+            <option value="20">/20 (255.255.240.0 - 4,094 Hosts)</option>
+            <option value="22">/22 (255.255.252.0 - 1,022 Hosts)</option>
             <option value="24" selected>/24 (255.255.255.0 - 254 Hosts)</option>
             <option value="25">/25 (255.255.255.128 - 126 Hosts)</option>
             <option value="26">/26 (255.255.255.192 - 62 Hosts)</option>
             <option value="27">/27 (255.255.255.224 - 30 Hosts)</option>
             <option value="28">/28 (255.255.255.240 - 14 Hosts)</option>
-            <option value="16">/16 (255.255.0.0 - 65,534 Hosts)</option>
+            <option value="29">/29 (255.255.255.248 - 6 Hosts)</option>
+            <option value="30">/30 (255.255.255.252 - 2 Hosts)</option>
+            <option value="32">/32 (255.255.255.255 - 1 Host)</option>
           </select>
         </div>
 
-        <button id="sub-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="sub-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Subnet
         </button>
       </div>
@@ -35,19 +41,19 @@ export interface Props {
         <div class="space-y-2 text-xs text-slate-muted">
           <div class="flex flex-wrap justify-between gap-2">
             <span>Network Address:</span>
-            <strong id="sub-net" class="text-brand font-mono font-bold">192.168.1.0</strong>
+            <strong id="sub-net" class="text-brand font-mono font-bold">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Broadcast Address:</span>
-            <strong id="sub-bcast" class="text-ink font-mono break-words">192.168.1.255</strong>
+            <strong id="sub-bcast" class="text-ink font-mono break-words">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Usable Host Range:</span>
-            <strong id="sub-range" class="text-ink font-mono break-words">192.168.1.1 - 192.168.1.254</strong>
+            <strong id="sub-range" class="text-ink font-mono break-words">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Total Usable Hosts:</span>
-            <strong id="sub-hosts" class="text-emerald-600 font-bold font-mono">254 hosts</strong>
+            <strong id="sub-hosts" class="text-emerald-600 font-bold font-mono">--</strong>
           </div>
         </div>
       </div>
@@ -56,32 +62,39 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const ipStr = (document.getElementById('sub-ip') as HTMLInputElement)?.value || '192.168.1.1';
-    const cidr = parseInt((document.getElementById('sub-cidr') as HTMLSelectElement)?.value || '24', 10);
+  function initSubnet() {
+    const ipEl = document.getElementById('sub-ip') as HTMLInputElement | null;
+    const cidrEl = document.getElementById('sub-cidr') as HTMLSelectElement | null;
+    const btn = document.getElementById('sub-calc-btn');
+    if (!ipEl || !cidrEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    const parts = ipStr.split('.').map(s => parseInt(s, 10));
-    if (parts.length !== 4 || parts.some(n => isNaN(n) || n < 0 || n > 255)) return;
+    function calculate() {
+      const ipStr = (ipEl!.value || '').trim() || '192.168.1.50';
+      const cidr = parseInt(cidrEl!.value || '24', 10);
 
-    const ipNum = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
-    const mask = cidr === 0 ? 0 : (~0 << (32 - cidr));
-    const netNum = ipNum & mask;
-    const bcastNum = netNum | (~mask);
+      const parts = ipStr.split('.').map(s => Number(s));
+      if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) {
+        document.getElementById('sub-net')!.textContent = 'Invalid IPv4';
+        return;
+      }
 
-    const toIp = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+      const ipNum = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+      const mask = cidr === 0 ? 0 : ((~0 << (32 - cidr)) >>> 0);
+      const netNum = (ipNum & mask) >>> 0;
+      const bcastNum = (netNum | (~mask >>> 0)) >>> 0;
 
-    const netStr = toIp(netNum);
-    const bcastStr = toIp(bcastNum);
-    const firstHost = toIp(netNum + 1);
-    const lastHost = toIp(bcastNum - 1);
-    const usable = Math.max(0, Math.pow(2, 32 - cidr) - 2);
+      const toIp = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+      const usable = cidr === 32 ? 1 : cidr === 31 ? 2 : Math.max(0, Math.pow(2, 32 - cidr) - 2);
 
-    document.getElementById('sub-net')!.textContent = netStr;
-    document.getElementById('sub-bcast')!.textContent = bcastStr;
-    document.getElementById('sub-range')!.textContent = firstHost + ' - ' + lastHost;
-    document.getElementById('sub-hosts')!.textContent = usable.toLocaleString() + ' hosts';
+      document.getElementById('sub-net')!.textContent = toIp(netNum);
+      document.getElementById('sub-bcast')!.textContent = toIp(bcastNum);
+      document.getElementById('sub-range')!.textContent = cidr >= 31 ? toIp(netNum) + ' - ' + toIp(bcastNum) : toIp(netNum + 1) + ' - ' + toIp(bcastNum - 1);
+      document.getElementById('sub-hosts')!.textContent = usable.toLocaleString() + (usable === 1 ? ' host' : ' hosts');
+    }
+
+    btn.addEventListener('click', calculate);
   }
 
-
-  document.getElementById('sub-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initSubnet);
 </script>

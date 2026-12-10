@@ -13,8 +13,12 @@ export interface Props {
           <input type="number" id="vol-val" placeholder="e.g. 5" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
           <select id="vol-from" class="px-3 py-2 bg-page border border-border-line rounded-xl text-sm">
             <option value="gal" selected>Gallons (US)</option>
+            <option value="ukgal">Gallons (UK)</option>
             <option value="l">Liters (L)</option>
             <option value="ml">Milliliters (mL)</option>
+            <option value="m3">Cubic Meters (m³)</option>
+            <option value="qt">Quarts (US qt)</option>
+            <option value="pt">Pints (US pt)</option>
             <option value="floz">Fluid Ounces (fl oz)</option>
           </select>
         </div>
@@ -27,7 +31,11 @@ export interface Props {
           <select id="vol-to" class="px-3 py-2 bg-page border border-border-line rounded-xl text-sm">
             <option value="l" selected>Liters (L)</option>
             <option value="gal">Gallons (US)</option>
+            <option value="ukgal">Gallons (UK)</option>
             <option value="ml">Milliliters (mL)</option>
+            <option value="m3">Cubic Meters (m³)</option>
+            <option value="qt">Quarts (US qt)</option>
+            <option value="pt">Pints (US pt)</option>
             <option value="floz">Fluid Ounces (fl oz)</option>
           </select>
         </div>
@@ -37,23 +45,35 @@ export interface Props {
 </div>
 
 <script>
-  const toLiters: Record<string, number> = { l: 1, ml: 0.001, gal: 3.78541, floz: 0.0295735 };
+  function initVolumeConv() {
+    const valEl = document.getElementById('vol-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('vol-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('vol-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('vol-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
 
-  function convert() {
-    const raw = (document.getElementById('vol-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('vol-res')!.textContent = '--';
-      return;
+    const toLiters: Record<string, number> = {
+      l: 1, ml: 0.001, m3: 1000, gal: 3.785411784, ukgal: 4.54609, qt: 0.946352946, pt: 0.473176473, floz: 0.0295735295625
+    };
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const res = (val * (toLiters[fromEl!.value] || 1)) / (toLiters[toEl!.value] || 1);
+      resEl!.textContent = parseFloat(res.toFixed(6)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('vol-from') as HTMLSelectElement)?.value || 'gal';
-    const to = (document.getElementById('vol-to') as HTMLSelectElement)?.value || 'l';
 
-    const l = val * (toLiters[from] || 1);
-    const res = l / (toLiters[to] || 1);
-
-    document.getElementById('vol-res')!.textContent = res.toFixed(4);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['vol-val', 'vol-from', 'vol-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initVolumeConv);
 </script>

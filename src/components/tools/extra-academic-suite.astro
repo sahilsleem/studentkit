@@ -1,0 +1,507 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-extra-acad data-slug={slug}>
+  <div data-ea-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+  import { renderLinesToPdf } from '../../utils/pdfEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function initExtraAcad() {
+    document.querySelectorAll<HTMLElement>('[data-extra-acad]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ea-root]')!;
+
+      // 1. CITATION & BIBTEX GENERATOR
+      if (slug === 'citation-generator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Source Type</span>
+              <select data-ct-type class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+                <option value="article" selected>Journal Article</option>
+                <option value="book">Book</option>
+                <option value="web">Website / Online</option>
+              </select>
+            </label>
+            <label class="block space-y-1"><span>Author(s) (Last, First)</span>
+              <input type="text" value="Smith, Jane" data-ct-auth class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" />
+            </label>
+            <label class="block space-y-1"><span>Year</span>
+              <input type="text" value="2025" data-ct-yr class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>
+            <label class="sm:col-span-2 block space-y-1"><span>Title</span>
+              <input type="text" value="Applied Signal Processing for Modern Acoustics" data-ct-ttl class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" />
+            </label>
+            <label class="block space-y-1"><span>Journal / Publisher / Site</span>
+              <input type="text" value="Journal of Computational Audio" data-ct-pub class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" />
+            </label>
+            <label class="block space-y-1"><span>Volume / Edition</span>
+              <input type="text" value="18(3)" data-ct-vol class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Pages</span>
+              <input type="text" value="112-128" data-ct-pg class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>
+            <label class="block space-y-1"><span>URL / DOI</span>
+              <input type="text" value="https://doi.org/10.1000/jca.2025.18" data-ct-url class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>
+          </div>
+          <div data-ct-out class="space-y-2.5"></div>
+        `;
+        const render = () => {
+          const typ = container.querySelector<HTMLSelectElement>('[data-ct-type]')!.value;
+          const auth = container.querySelector<HTMLInputElement>('[data-ct-auth]')!.value.trim() || 'Author, A.';
+          const yr = container.querySelector<HTMLInputElement>('[data-ct-yr]')!.value.trim() || '2026';
+          const ttl = container.querySelector<HTMLInputElement>('[data-ct-ttl]')!.value.trim() || 'Untitled Work';
+          const pub = container.querySelector<HTMLInputElement>('[data-ct-pub]')!.value.trim() || 'Publisher';
+          const vol = container.querySelector<HTMLInputElement>('[data-ct-vol]')!.value.trim();
+          const pg = container.querySelector<HTMLInputElement>('[data-ct-pg]')!.value.trim();
+          const url = container.querySelector<HTMLInputElement>('[data-ct-url]')!.value.trim();
+
+          const apa = `${auth} (${yr}). ${ttl}. ${pub}${vol ? `, ${vol}` : ''}${pg ? `, ${pg}` : ''}.${url ? ` ${url}` : ''}`;
+          const mla = `${auth}. "${ttl}." ${pub}${vol ? `, vol. ${vol}` : ''}, ${yr}${pg ? `, pp. ${pg}` : ''}.${url ? ` ${url}.` : ''}`;
+          const chi = `${auth}. "${ttl}." ${pub}${vol ? ` ${vol}` : ''} (${yr})${pg ? `: ${pg}` : ''}.${url ? ` ${url}.` : ''}`;
+          const ieee = `${auth}, "${ttl}," ${pub}${vol ? `, vol. ${vol}` : ''}${pg ? `, pp. ${pg}` : ''}, ${yr}.${url ? ` [Online]. Available: ${url}` : ''}`;
+          const key = (auth.split(',')[0] || 'ref').toLowerCase().replace(/[^a-z0-9]/g, '') + yr;
+          const bibType = typ === 'book' ? 'book' : typ === 'article' ? 'article' : 'misc';
+          const bib = `@${bibType}{${key},\n  author = {${auth}},\n  title = {${ttl}},\n  ${typ === 'article' ? 'journal' : typ === 'book' ? 'publisher' : 'howpublished'} = {${pub}},\n  year = {${yr}}${vol ? `,\n  volume = {${vol}}` : ''}${pg ? `,\n  pages = {${pg}}` : ''}${url ? `,\n  url = {${url}}` : ''}\n}`;
+
+          const styles: [string, string][] = [['APA 7th Edition', apa], ['MLA 9th Edition', mla], ['Chicago Style', chi], ['IEEE Format', ieee], ['BibTeX (.bib)', bib]];
+          container.querySelector('[data-ct-out]')!.innerHTML = styles.map(([name, val]) => `
+            <div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-ink">${esc(name)}</span>
+                <button type="button" data-ct-cp="${esc(val)}" class="sk-btn px-2.5 py-1 text-[11px] rounded">Copy</button>
+              </div>
+              <pre class="text-xs font-mono text-ink whitespace-pre-wrap break-words">${esc(val)}</pre>
+            </div>
+          `).join('');
+        };
+        container.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ct-cp]');
+          if (!b) return;
+          navigator.clipboard?.writeText(b.dataset.ctCp!);
+          b.textContent = 'Copied!';
+          setTimeout(() => (b.textContent = 'Copy'), 1200);
+        });
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 2. CORNELL NOTES & STUDY SHEET BUILDER
+      if (slug === 'cornell-notes') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Topic / Lecture Title</span><input type="text" value="Lecture 04 — Fourier Transform & Sampling" data-cn-t class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs" /></label>
+            <label class="block space-y-1"><span>Course & Date</span><input type="text" value="EE-302 · ${new Date().toISOString().slice(0, 10)}" data-cn-c class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs" /></label>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Cues & Key Questions</span>
+              <textarea rows="8" data-cn-cue class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono">Nyquist Rate?\n\nAliasing?\n\nDFT vs FFT?</textarea>
+            </label>
+            <label class="block space-y-1"><span>Detailed Lecture Notes</span>
+              <textarea rows="8" data-cn-note class="w-full rounded-xl border border-line bg-surface p-3 text-xs">Sample rate fs must be strictly greater than 2 * fmax to reconstruct a bandlimited continuous signal without distortion.\n\nWhen fs <= 2 * fmax, high-frequency components fold back into lower frequencies as false aliases.\n\nCooley-Tukey FFT reduces O(N^2) DFT complexity down to O(N log N).</textarea>
+            </label>
+          </div>
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Bottom Summary (2–3 sentences)</span>
+            <textarea rows="2" data-cn-sum class="w-full rounded-xl border border-line bg-surface p-3 text-xs">Always sample at >= 2x bandwidth and apply an anti-aliasing low-pass filter beforehand; use FFT for fast spectral analysis.</textarea>
+          </label>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-cn-pdf class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download Cornell Sheet PDF</button>
+            <button type="button" data-cn-md class="sk-btn px-4 py-2 text-xs rounded-lg">Download Markdown (.md)</button>
+          </div>
+        `;
+        container.querySelector('[data-cn-pdf]')!.addEventListener('click', async () => {
+          const t = container.querySelector<HTMLInputElement>('[data-cn-t]')!.value;
+          const c = container.querySelector<HTMLInputElement>('[data-cn-c]')!.value;
+          const cue = container.querySelector<HTMLTextAreaElement>('[data-cn-cue]')!.value;
+          const note = container.querySelector<HTMLTextAreaElement>('[data-cn-note]')!.value;
+          const sum = container.querySelector<HTMLTextAreaElement>('[data-cn-sum]')!.value;
+          const paras = [
+            { text: t, bold: true, size: 17 },
+            { text: c, size: 10.5 },
+            { text: '' },
+            { text: 'CUES & QUESTIONS', bold: true, size: 13 },
+            ...cue.split(/\r?\n/).map((l) => ({ text: l, size: 11 })),
+            { text: '' },
+            { text: 'NOTES', bold: true, size: 13 },
+            ...note.split(/\r?\n/).map((l) => ({ text: l, size: 11 })),
+            { text: '' },
+            { text: 'SUMMARY', bold: true, size: 13 },
+            ...sum.split(/\r?\n/).map((l) => ({ text: l, size: 11 }))
+          ];
+          const b = await renderLinesToPdf(paras);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([new Uint8Array(b)], { type: 'application/pdf' })); a.download = 'cornell-notes.pdf'; a.click();
+        });
+        container.querySelector('[data-cn-md]')!.addEventListener('click', () => {
+          const t = container.querySelector<HTMLInputElement>('[data-cn-t]')!.value;
+          const c = container.querySelector<HTMLInputElement>('[data-cn-c]')!.value;
+          const md = `# ${t}\n*${c}*\n\n## Cues & Questions\n${container.querySelector<HTMLTextAreaElement>('[data-cn-cue]')!.value}\n\n## Notes\n${container.querySelector<HTMLTextAreaElement>('[data-cn-note]')!.value}\n\n## Summary\n${container.querySelector<HTMLTextAreaElement>('[data-cn-sum]')!.value}\n`;
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); a.download = 'cornell-notes.md'; a.click();
+        });
+        return;
+      }
+
+      // 3. WEEKLY CLASS TIMETABLE BUILDER
+      if (slug === 'class-timetable') {
+        const classes = [
+          { day: 'Mon', start: 9, end: 10, name: 'Linear Algebra', room: 'Hall 204', color: '#B45309' },
+          { day: 'Mon', start: 11, end: 13, name: 'Physics Lab', room: 'Lab B', color: '#1E1710' },
+          { day: 'Wed', start: 10, end: 12, name: 'Algorithms', room: 'CS-101', color: '#0F766E' },
+          { day: 'Thu', start: 14, end: 16, name: 'Organic Chem', room: 'Chem 3', color: '#9A3412' },
+          { day: 'Fri', start: 9, end: 11, name: 'Linear Algebra', room: 'Hall 204', color: '#B45309' }
+        ];
+        const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs font-medium text-ink">
+            <select data-tt-day class="rounded-lg border border-line bg-surface px-2 py-2">${days.map((d) => `<option>${d}</option>`).join('')}</select>
+            <input type="number" min="7" max="20" value="10" placeholder="Start Hr" data-tt-s class="rounded-lg border border-line bg-surface px-2 py-2 font-mono" />
+            <input type="number" min="8" max="21" value="12" placeholder="End Hr" data-tt-e class="rounded-lg border border-line bg-surface px-2 py-2 font-mono" />
+            <input type="text" value="Data Structures" placeholder="Course" data-tt-n class="rounded-lg border border-line bg-surface px-2 py-2" />
+            <input type="text" value="Room 12" placeholder="Room" data-tt-r class="rounded-lg border border-line bg-surface px-2 py-2" />
+            <button type="button" data-tt-add class="sk-btn-primary px-3 py-2 rounded-lg font-semibold">+ Add Class</button>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 overflow-x-auto">
+            <canvas width="780" height="440" data-tt-canvas class="w-full min-w-[600px] h-auto rounded-lg border border-line bg-white"></canvas>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div data-tt-chips class="flex flex-wrap gap-1.5 text-xs"></div>
+            <div class="flex gap-2">
+              <button type="button" data-tt-ics class="sk-btn px-3.5 py-2 text-xs rounded-lg">Export .ICS Calendar</button>
+              <button type="button" data-tt-png class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download Timetable PNG</button>
+            </div>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-tt-canvas]')!;
+        const chipsEl = container.querySelector<HTMLElement>('[data-tt-chips]')!;
+
+        const render = () => {
+          const ctx = canvas.getContext('2d')!;
+          const w = canvas.width, h = canvas.height;
+          ctx.fillStyle = '#FFFDF9'; ctx.fillRect(0, 0, w, h);
+          const leftPad = 56, topPad = 38;
+          const colW = (w - leftPad - 12) / days.length;
+          const startHr = 8, endHr = 19;
+          const rowH = (h - topPad - 12) / (endHr - startHr);
+
+          ctx.fillStyle = '#1E1710';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          days.forEach((d, i) => ctx.fillText(d, leftPad + i * colW + colW / 2, 24));
+
+          ctx.strokeStyle = '#E5DEC9'; ctx.lineWidth = 1;
+          ctx.font = '11px monospace'; ctx.textAlign = 'right';
+          for (let hr = startHr; hr <= endHr; hr++) {
+            const y = topPad + (hr - startHr) * rowH;
+            ctx.beginPath(); ctx.moveTo(leftPad, y); ctx.lineTo(w - 12, y); ctx.stroke();
+            ctx.fillStyle = '#6B5E4F';
+            ctx.fillText(`${hr}:00`, leftPad - 8, y + 4);
+          }
+
+          classes.forEach((c) => {
+            const di = days.indexOf(c.day);
+            if (di < 0) return;
+            const x = leftPad + di * colW + 4;
+            const y = topPad + (Math.max(startHr, c.start) - startHr) * rowH + 2;
+            const ch = Math.max(24, (c.end - c.start) * rowH - 4);
+            ctx.fillStyle = c.color;
+            ctx.beginPath(); ctx.roundRect(x, y, colW - 8, ch, 6); ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.fillText(c.name, x + 7, y + 16, colW - 20);
+            ctx.font = '10px monospace';
+            ctx.fillText(`${c.room} · ${c.start}-${c.end}`, x + 7, y + 30, colW - 20);
+          });
+
+          chipsEl.innerHTML = classes.map((c, i) => `<button type="button" data-tt-rm="${i}" class="sk-btn px-2 py-1 rounded text-[11px]">${esc(c.day)} ${c.start}-${c.end} ${esc(c.name)} ✕</button>`).join('');
+        };
+
+        container.querySelector('[data-tt-add]')!.addEventListener('click', () => {
+          const palette = ['#B45309', '#1E1710', '#0F766E', '#9A3412', '#1D4ED8'];
+          const s = Number(container.querySelector<HTMLInputElement>('[data-tt-s]')!.value);
+          const e = Number(container.querySelector<HTMLInputElement>('[data-tt-e]')!.value);
+          classes.push({
+            day: container.querySelector<HTMLSelectElement>('[data-tt-day]')!.value,
+            start: s,
+            end: Math.max(s + 1, e),
+            name: container.querySelector<HTMLInputElement>('[data-tt-n]')!.value || 'Class',
+            room: container.querySelector<HTMLInputElement>('[data-tt-r]')!.value || 'Room',
+            color: palette[classes.length % palette.length]
+          });
+          render();
+        });
+        chipsEl.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tt-rm]');
+          if (b) { classes.splice(+b.dataset.ttRm!, 1); render(); }
+        });
+        container.querySelector('[data-tt-png]')!.addEventListener('click', () => {
+          const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = 'weekly-timetable.png'; a.click();
+        });
+        container.querySelector('[data-tt-ics]')!.addEventListener('click', () => {
+          const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//StudentKit//Timetable//EN'];
+          const dayMap: Record<string, string> = { Mon: 'MO', Tue: 'TU', Wed: 'WE', Thu: 'TH', Fri: 'FR', Sat: 'SA' };
+          classes.forEach((c, i) => {
+            lines.push('BEGIN:VEVENT', `UID:sk-tt-${i}@studentkit`, `SUMMARY:${c.name}`, `LOCATION:${c.room}`, `DTSTART:20260907T${String(c.start).padStart(2, '0')}0000`, `DTEND:20260907T${String(c.end).padStart(2, '0')}0000`, `RRULE:FREQ=WEEKLY;BYDAY=${dayMap[c.day] || 'MO'}`, 'END:VEVENT');
+          });
+          lines.push('END:VCALENDAR');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' })); a.download = 'timetable.ics'; a.click();
+        });
+        render();
+        return;
+      }
+
+      // 4. GPA WHAT-IF SEMESTER SIMULATOR
+      if (slug === 'gpa-what-if') {
+        const grades: Record<string, number> = { A: 4.0, 'A-': 3.7, 'B+': 3.3, B: 3.0, 'B-': 2.7, 'C+': 2.3, C: 2.0, D: 1.0, F: 0 };
+        const planned = [
+          { name: 'Algorithms', cr: 4, g: 'A' },
+          { name: 'Linear Algebra', cr: 3, g: 'A-' },
+          { name: 'Physics II', cr: 4, g: 'B+' }
+        ];
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Current Cumulative GPA</span><input type="number" step="0.01" min="0" max="4" value="3.42" data-gw-cur class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>
+            <label class="block space-y-1"><span>Completed Credits</span><input type="number" min="0" max="250" value="45" data-gw-cr class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>
+            <label class="block space-y-1"><span>Target Cumulative GPA</span><input type="number" step="0.01" min="0" max="4" value="3.55" data-gw-tgt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>
+          </div>
+          <div data-gw-rows class="space-y-2"></div>
+          <button type="button" data-gw-add class="sk-btn px-3 py-1.5 text-xs rounded-lg">+ Add Planned Course</button>
+          <div data-gw-out class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        `;
+        const rowsEl = container.querySelector<HTMLElement>('[data-gw-rows]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-gw-out]')!;
+        const calc = () => {
+          const curGpa = Number(container.querySelector<HTMLInputElement>('[data-gw-cur]')!.value) || 0;
+          const curCr = Math.max(0, Number(container.querySelector<HTMLInputElement>('[data-gw-cr]')!.value) || 0);
+          const tgtGpa = Number(container.querySelector<HTMLInputElement>('[data-gw-tgt]')!.value) || 3.5;
+          let semPts = 0, semCr = 0;
+          planned.forEach((p) => { semPts += p.cr * (grades[p.g] ?? 0); semCr += p.cr; });
+          const totCr = curCr + semCr;
+          const newGpa = totCr > 0 ? (curGpa * curCr + semPts) / totCr : 0;
+          const semGpa = semCr > 0 ? semPts / semCr : 0;
+          const delta = newGpa - curGpa;
+          const neededSem = semCr > 0 ? (tgtGpa * totCr - curGpa * curCr) / semCr : 0;
+          outEl.innerHTML = [
+            card('Projected Cumulative GPA', newGpa.toFixed(3), true),
+            card('Term GPA', semGpa.toFixed(3)),
+            card('GPA Delta', `${delta >= 0 ? '+' : ''}${delta.toFixed(3)}`),
+            card(`Needed Term GPA for ${tgtGpa.toFixed(2)}`, neededSem > 4 ? `${neededSem.toFixed(2)} (>4.0)` : Math.max(0, neededSem).toFixed(2))
+          ].join('');
+        };
+        const renderRows = () => {
+          rowsEl.innerHTML = planned.map((p, i) => `<div class="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-center text-xs">
+            <input type="text" value="${esc(p.name)}" data-gwr-n="${i}" class="rounded-lg border border-line bg-surface px-2.5 py-1.5" />
+            <input type="number" min="1" max="12" value="${p.cr}" data-gwr-c="${i}" class="rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono" />
+            <select data-gwr-g="${i}" class="rounded-lg border border-line bg-surface px-2 py-1.5 font-mono">${Object.keys(grades).map((k) => `<option ${k === p.g ? 'selected' : ''}>${k}</option>`).join('')}</select>
+            <button type="button" data-gwr-rm="${i}" class="sk-btn px-2 py-1.5 rounded">✕</button>
+          </div>`).join('');
+          calc();
+        };
+        rowsEl.addEventListener('input', (e) => {
+          const t = e.target as HTMLInputElement | HTMLSelectElement;
+          if (t.dataset.gwrN !== undefined) planned[+t.dataset.gwrN].name = t.value;
+          if (t.dataset.gwrC !== undefined) planned[+t.dataset.gwrC].cr = +t.value || 0;
+          if (t.dataset.gwrG !== undefined) planned[+t.dataset.gwrG].g = t.value;
+          calc();
+        });
+        rowsEl.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-gwr-rm]');
+          if (b && planned.length > 1) { planned.splice(+b.dataset.gwrRm!, 1); renderRows(); }
+        });
+        container.querySelector('[data-gw-add]')!.addEventListener('click', () => { planned.push({ name: `Course ${planned.length + 1}`, cr: 3, g: 'A' }); renderRows(); });
+        container.addEventListener('input', calc);
+        renderRows();
+        return;
+      }
+
+      // 5. EXAM GRADE CURVE CALCULATOR
+      if (slug === 'grade-curve-calculator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="sm:col-span-2 block space-y-1"><span>Raw Exam Scores (0–100, comma or space separated)</span>
+              <input type="text" value="52, 61, 68, 72, 74, 79, 83, 88" data-gc-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Curving Method</span>
+              <select data-gc-mode class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+                <option value="sqrt" selected>Square-Root Curve (10 × √score)</option>
+                <option value="top">Scale Highest Score to 100</option>
+                <option value="flat">Flat +10 Points (Capped at 100)</option>
+                <option value="bell">Bell Z-Score (Mean 78, SD 8)</option>
+              </select>
+            </label>
+          </div>
+          <div data-gc-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div data-gc-tbl></div>
+        `;
+        const render = () => {
+          const nums = container.querySelector<HTMLInputElement>('[data-gc-in]')!.value.split(/[\s,;]+/).map(Number).filter((x) => Number.isFinite(x));
+          if (!nums.length) return;
+          const mode = container.querySelector<HTMLSelectElement>('[data-gc-mode]')!.value;
+          const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+          const sd = Math.sqrt(nums.reduce((a, b) => a + (b - mean) ** 2, 0) / nums.length) || 1;
+          const maxScore = Math.max(...nums) || 100;
+          const curved = nums.map((x) => {
+            if (mode === 'sqrt') return Math.min(100, 10 * Math.sqrt(Math.max(0, x)));
+            if (mode === 'top') return Math.min(100, (x / maxScore) * 100);
+            if (mode === 'flat') return Math.min(100, x + 10);
+            return Math.max(0, Math.min(100, 78 + ((x - mean) / sd) * 8));
+          });
+          const cMean = curved.reduce((a, b) => a + b, 0) / curved.length;
+          container.querySelector('[data-gc-cards]')!.innerHTML = [
+            card('Curved Mean', `${cMean.toFixed(1)}% (was ${mean.toFixed(1)}%)`, true),
+            card('Raw Max → Curved', `${maxScore} → ${Math.max(...curved).toFixed(1)}`),
+            card('Raw Min → Curved', `${Math.min(...nums)} → ${Math.min(...curved).toFixed(1)}`),
+            card('Students Curved', String(nums.length))
+          ].join('');
+          container.querySelector('[data-gc-tbl]')!.innerHTML = `<div class="overflow-x-auto rounded-xl border border-line">
+            <table class="w-full text-xs text-left font-mono">
+              <thead class="bg-surface-raised text-ink-muted uppercase text-[10px]"><tr><th class="px-3 py-2">#</th><th class="px-3 py-2">Raw</th><th class="px-3 py-2">Curved</th><th class="px-3 py-2">Gain</th></tr></thead>
+              <tbody class="divide-y divide-line text-ink">${nums.map((x, i) => `<tr><td class="px-3 py-1.5">${i + 1}</td><td class="px-3 py-1.5">${x.toFixed(1)}</td><td class="px-3 py-1.5 font-bold text-accent">${curved[i].toFixed(1)}</td><td class="px-3 py-1.5">+${(curved[i] - x).toFixed(1)}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>`;
+        };
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 6. EXAM COUNTDOWN & STUDY SESSION PLANNER
+      if (slug === 'study-planner') {
+        const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Exam / Course Name</span><input type="text" value="Calculus Final Exam" data-sp-n class="w-full rounded-lg border border-line bg-surface px-2.5 py-2" /></label>
+            <label class="block space-y-1"><span>Exam Date</span><input type="date" value="${defaultDate}" data-sp-d class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Hours / Day</span><input type="number" min="0.5" max="12" step="0.5" value="2.5" data-sp-h class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+          </div>
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Chapters / Topics to Cover (one per line)</span>
+            <textarea rows="5" data-sp-t class="w-full rounded-xl border border-line bg-surface p-3 text-xs">Ch 1: Limits & Continuity\nCh 2: Differentiation Rules\nCh 3: Optimization & Related Rates\nCh 4: Definite Integrals\nCh 5: Integration by Parts\nCh 6: Taylor Series</textarea>
+          </label>
+          <div data-sp-cards class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+          <div data-sp-plan class="space-y-2 text-xs"></div>
+        `;
+        const render = () => {
+          const dt = new Date(container.querySelector<HTMLInputElement>('[data-sp-d]')!.value);
+          const hrs = Number(container.querySelector<HTMLInputElement>('[data-sp-h]')!.value) || 2;
+          const topics = container.querySelector<HTMLTextAreaElement>('[data-sp-t]')!.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          const daysLeft = Math.max(1, Math.ceil((dt.getTime() - Date.now()) / 86400000));
+          const studyDays = Math.max(1, daysLeft - (daysLeft > 2 ? 1 : 0));
+          container.querySelector('[data-sp-cards]')!.innerHTML = [
+            card('Days Remaining', `${daysLeft} day(s)`, true),
+            card('Total Study Budget', `${(daysLeft * hrs).toFixed(1)} hrs`),
+            card('Topics / Day', `${(topics.length / studyDays).toFixed(1)}`)
+          ].join('');
+          const buckets: string[][] = Array.from({ length: studyDays }, () => []);
+          topics.forEach((t, i) => buckets[i % studyDays].push(t));
+          const items = buckets.map((list, idx) => `<div class="rounded-lg border border-line bg-surface-raised/50 px-3 py-2 flex justify-between gap-3"><span class="font-bold text-ink">Day ${idx + 1} (${hrs}h)</span><span class="font-mono text-ink-muted text-right">${esc(list.join(' · ') || 'Light review')}</span></div>`);
+          if (daysLeft > studyDays) items.push(`<div class="rounded-lg border border-accent/40 bg-accent/5 px-3 py-2 flex justify-between gap-3"><span class="font-bold text-accent">Day ${daysLeft} (Eve of Exam)</span><span class="font-mono text-ink">Practice mock test + rest early</span></div>`);
+          container.querySelector('[data-sp-plan]')!.innerHTML = items.join('');
+        };
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 7. ATS RESUME & ACADEMIC CV BUILDER (PDF Export)
+      if (slug === 'resume-builder') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div class="space-y-2.5 text-xs font-medium text-ink">
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block space-y-1"><span>Full Name</span><input type="text" value="Maya Patel" data-cv-name class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5" /></label>
+                <label class="block space-y-1"><span>Role / Major</span><input type="text" value="B.S. Computer Science Candidate" data-cv-role class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5" /></label>
+                <label class="col-span-2 block space-y-1"><span>Contact Line</span><input type="text" value="maya.patel@university.edu | (555) 234-5678 | github.com/mayapatel" data-cv-cont class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono" /></label>
+              </div>
+              <label class="block space-y-1"><span>Education</span><textarea rows="2" data-cv-edu class="w-full rounded-lg border border-line bg-surface p-2 text-xs">State University — B.S. in Computer Science (Expected May 2027) · GPA: 3.86/4.0</textarea></label>
+              <label class="block space-y-1"><span>Experience & Research Projects</span><textarea rows="5" data-cv-exp class="w-full rounded-lg border border-line bg-surface p-2 text-xs">Undergraduate Research Assistant — Systems Lab (2025–Present)\n- Built WebAssembly audio DSP pipeline cutting browser latency by 42%.\n\nSoftware Engineering Intern — DataGrid Corp (Summer 2025)\n- Shipped TypeScript CSV validator and automated test suite across 40+ endpoints.</textarea></label>
+              <label class="block space-y-1"><span>Technical Skills</span><input type="text" value="TypeScript, Python, SQL, React, Astro, Git, Linux, Signal Processing" data-cv-sk class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5" /></label>
+              <button type="button" data-cv-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download ATS Resume PDF</button>
+            </div>
+            <div data-cv-prev class="rounded-xl border border-line bg-white text-[#1E1710] p-5 shadow-sm text-xs space-y-3"></div>
+          </div>
+        `;
+        const prev = container.querySelector<HTMLElement>('[data-cv-prev]')!;
+        const readFields = () => ({
+          name: container.querySelector<HTMLInputElement>('[data-cv-name]')!.value,
+          role: container.querySelector<HTMLInputElement>('[data-cv-role]')!.value,
+          cont: container.querySelector<HTMLInputElement>('[data-cv-cont]')!.value,
+          edu: container.querySelector<HTMLTextAreaElement>('[data-cv-edu]')!.value,
+          exp: container.querySelector<HTMLTextAreaElement>('[data-cv-exp]')!.value,
+          sk: container.querySelector<HTMLInputElement>('[data-cv-sk]')!.value
+        });
+        const render = () => {
+          const d = readFields();
+          prev.innerHTML = `
+            <div class="border-b border-gray-300 pb-2">
+              <div class="text-lg font-bold tracking-tight">${esc(d.name)}</div>
+              <div class="font-semibold text-amber-800">${esc(d.role)}</div>
+              <div class="text-[11px] font-mono text-gray-600 mt-0.5">${esc(d.cont)}</div>
+            </div>
+            <div><div class="font-bold uppercase tracking-wider text-[10px] text-gray-500">Education</div><p class="mt-1 whitespace-pre-wrap">${esc(d.edu)}</p></div>
+            <div><div class="font-bold uppercase tracking-wider text-[10px] text-gray-500">Experience & Projects</div><p class="mt-1 whitespace-pre-wrap leading-relaxed">${esc(d.exp)}</p></div>
+            <div><div class="font-bold uppercase tracking-wider text-[10px] text-gray-500">Skills</div><p class="mt-1">${esc(d.sk)}</p></div>
+          `;
+        };
+        container.querySelector('[data-cv-dl]')!.addEventListener('click', async () => {
+          const d = readFields();
+          const doc = await PDFDocument.create();
+          const bFont = await doc.embedFont(StandardFonts.HelveticaBold);
+          const rFont = await doc.embedFont(StandardFonts.Helvetica);
+          const p = doc.addPage([612, 792]);
+          let y = 738;
+          p.drawText(d.name, { x: 48, y, size: 20, font: bFont, color: rgb(0.12, 0.09, 0.06) }); y -= 18;
+          p.drawText(d.role, { x: 48, y, size: 12, font: bFont, color: rgb(0.71, 0.33, 0.04) }); y -= 16;
+          p.drawText(d.cont, { x: 48, y, size: 9.5, font: rFont, color: rgb(0.35, 0.3, 0.25) }); y -= 14;
+          p.drawLine({ start: { x: 48, y }, end: { x: 564, y }, thickness: 1, color: rgb(0.8, 0.78, 0.74) }); y -= 22;
+
+          const drawSec = (hdr: string, txt: string) => {
+            p.drawText(hdr, { x: 48, y, size: 10.5, font: bFont, color: rgb(0.12, 0.09, 0.06) }); y -= 15;
+            for (const line of txt.split(/\r?\n/)) {
+              if (y < 52) break;
+              p.drawText(line.slice(0, 92), { x: 48, y, size: 10, font: rFont, color: rgb(0.15, 0.12, 0.1) });
+              y -= 14;
+            }
+            y -= 10;
+          };
+          drawSec('EDUCATION', d.edu);
+          drawSec('EXPERIENCE & PROJECTS', d.exp);
+          drawSec('TECHNICAL SKILLS', d.sk);
+
+          const bytes = await doc.save();
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })); a.download = 'ats-resume.pdf'; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initExtraAcad);
+  if (document.readyState !== 'loading') initExtraAcad();
+</script>

@@ -35,7 +35,7 @@ export interface Props {
           <input type="number" id="ac-v3" placeholder="e.g. 4" step="any" class="w-full px-3 py-2 bg-page border border-border-line rounded-lg text-sm" />
         </div>
 
-        <button id="ac-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="ac-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Area
         </button>
       </div>
@@ -52,49 +52,79 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const shape = (document.getElementById('ac-shape') as HTMLSelectElement)?.value;
-    const v1 = parseFloat((document.getElementById('ac-v1') as HTMLInputElement)?.value || '0');
-    const v2 = parseFloat((document.getElementById('ac-v2') as HTMLInputElement)?.value || '0');
-    const v3 = parseFloat((document.getElementById('ac-v3') as HTMLInputElement)?.value || '0');
-
-    let area = 0;
-    let perim = 0;
-
-    if (shape === 'rectangle') {
-      area = v1 * v2;
-      perim = 2 * (v1 + v2);
-    } else if (shape === 'trapezoid') {
-      area = 0.5 * (v1 + v2) * v3;
-      perim = v1 + v2 + 2 * Math.sqrt(Math.pow((v1 - v2) / 2, 2) + v3 * v3);
-    } else if (shape === 'parallelogram') {
-      area = v1 * v2;
-      perim = 2 * (v1 + v2);
-    } else if (shape === 'ellipse') {
-      area = Math.PI * v1 * v2;
-      perim = Math.PI * (3 * (v1 + v2) - Math.sqrt((3 * v1 + v2) * (v1 + 3 * v2)));
-    } else if (shape === 'rhombus') {
-      area = 0.5 * v1 * v2;
-      perim = 4 * Math.sqrt(Math.pow(v1 / 2, 2) + Math.pow(v2 / 2, 2));
-    }
-
+  function initAreaCalc() {
+    const shapeEl = document.getElementById('ac-shape') as HTMLSelectElement | null;
+    const v1El = document.getElementById('ac-v1') as HTMLInputElement | null;
+    const v2El = document.getElementById('ac-v2') as HTMLInputElement | null;
+    const v3El = document.getElementById('ac-v3') as HTMLInputElement | null;
+    const v3Box = document.getElementById('ac-v3-box');
+    const l1 = document.getElementById('ac-l1');
+    const l2 = document.getElementById('ac-l2');
     const areaEl = document.getElementById('ac-area');
     const perimEl = document.getElementById('ac-perimeter');
+    const btn = document.getElementById('ac-calc-btn');
+    if (!shapeEl || !v1El || !v2El || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (areaEl) areaEl.textContent = area.toFixed(2);
-    if (perimEl) perimEl.textContent = 'Perimeter: ' + perim.toFixed(2) + ' units';
+    function syncLabels() {
+      const shape = shapeEl!.value;
+      if (shape === 'trapezoid') {
+        v3Box?.classList.remove('hidden');
+        if (l1) l1.textContent = 'Base 1 (a)';
+        if (l2) l2.textContent = 'Base 2 (b)';
+      } else if (shape === 'parallelogram') {
+        v3Box?.classList.add('hidden');
+        if (l1) l1.textContent = 'Base (b)';
+        if (l2) l2.textContent = 'Height (h)';
+      } else if (shape === 'ellipse') {
+        v3Box?.classList.add('hidden');
+        if (l1) l1.textContent = 'Semi-major Axis (a)';
+        if (l2) l2.textContent = 'Semi-minor Axis (b)';
+      } else if (shape === 'rhombus') {
+        v3Box?.classList.add('hidden');
+        if (l1) l1.textContent = 'Diagonal 1 (d₁)';
+        if (l2) l2.textContent = 'Diagonal 2 (d₂)';
+      } else {
+        v3Box?.classList.add('hidden');
+        if (l1) l1.textContent = 'Length (a)';
+        if (l2) l2.textContent = 'Width (b)';
+      }
+    }
+
+    function calculate() {
+      const shape = shapeEl!.value;
+      const v1 = parseFloat(v1El!.value || '0');
+      const v2 = parseFloat(v2El!.value || '0');
+      const v3 = parseFloat(v3El?.value || '0');
+
+      let area = 0;
+      let perim = 0;
+
+      if (shape === 'rectangle') {
+        area = v1 * v2;
+        perim = 2 * (v1 + v2);
+      } else if (shape === 'trapezoid') {
+        area = 0.5 * (v1 + v2) * v3;
+        perim = v1 + v2 + 2 * Math.sqrt(Math.pow((v1 - v2) / 2, 2) + v3 * v3);
+      } else if (shape === 'parallelogram') {
+        area = v1 * v2;
+        perim = 2 * (v1 + v2);
+      } else if (shape === 'ellipse') {
+        area = Math.PI * v1 * v2;
+        perim = Math.PI * (3 * (v1 + v2) - Math.sqrt((3 * v1 + v2) * (v1 + 3 * v2)));
+      } else if (shape === 'rhombus') {
+        area = 0.5 * v1 * v2;
+        perim = 4 * Math.sqrt(Math.pow(v1 / 2, 2) + Math.pow(v2 / 2, 2));
+      }
+
+      if (areaEl) areaEl.textContent = area.toFixed(2);
+      if (perimEl) perimEl.textContent = (shape === 'trapezoid' ? 'Approx Isosceles Perimeter: ' : 'Perimeter: ') + perim.toFixed(2) + ' units';
+    }
+
+    shapeEl.addEventListener('change', syncLabels);
+    btn.addEventListener('click', calculate);
+    syncLabels();
   }
 
-  document.getElementById('ac-shape')?.addEventListener('change', () => {
-    const shape = (document.getElementById('ac-shape') as HTMLSelectElement)?.value;
-    const v3Box = document.getElementById('ac-v3-box');
-    if (shape === 'trapezoid') {
-      v3Box?.classList.remove('hidden');
-    } else {
-      v3Box?.classList.add('hidden');
-    }
-  });
-
-
-  document.getElementById('ac-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initAreaCalc);
 </script>

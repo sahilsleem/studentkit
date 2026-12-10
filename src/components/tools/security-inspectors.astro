@@ -1,0 +1,320 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isJwt = slug === 'jwt-inspect' || slug === 'jwt-decoder';
+const isExifRemover = slug === 'exif-remover';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-sec-inspect data-slug={slug}>
+  {isJwt ? (
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+        <span class="font-semibold text-slate-muted">Decodes JWT header, claims &amp; verifies HMAC signatures locally</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-jw-sample class="text-brand font-semibold hover:underline cursor-pointer">Load Sample JWT</button>
+          <button type="button" data-jw-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 space-y-3">
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-muted mb-1">JWT Token</span>
+            <textarea data-jw-token rows="7" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="eyJhbGciOiJIUzI1NiIs..."></textarea>
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-muted mb-1">Verify HMAC Secret (optional, for HS256/384/512)</span>
+            <input type="text" data-jw-secret class="w-full px-3 py-2 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Enter HMAC secret string..." />
+          </label>
+          <div data-jw-sig-status class="text-xs font-semibold"></div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-3" data-jw-output></div>
+      </div>
+    </div>
+  ) : (
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary py-1.5 px-3.5 cursor-pointer">
+            Upload Photo (JPEG / PNG / WebP)
+            <input type="file" accept="image/*" data-ex-file class="hidden" />
+          </label>
+          <button type="button" data-ex-sample class="sk-btn py-1.5 px-3 text-xs">Load Sample EXIF JPEG</button>
+        </div>
+
+        {isExifRemover && (
+          <button type="button" data-ex-dl disabled class="sk-btn-primary py-1.5 px-3.5 text-xs disabled:opacity-45 disabled:cursor-not-allowed">
+            Download Clean Photo
+          </button>
+        )}
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-5 space-y-2">
+          <div class="rounded-xl border border-border-line bg-page/55 p-3 min-h-[200px] flex items-center justify-center overflow-hidden">
+            <img data-ex-preview alt="Uploaded preview" class="hidden max-h-60 w-auto rounded-lg" />
+            <div data-ex-empty class="text-xs text-slate-muted text-center px-4">
+              Drop/upload a JPEG, PNG, or WebP photo or click <strong>Load Sample EXIF JPEG</strong> to inspect hidden camera &amp; GPS metadata locally.
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-3" data-ex-report></div>
+      </div>
+    </div>
+  )}
+</div>
+
+<script>
+  import { parseImageMetadata, stripMetadataLossless, createSampleExifJpeg } from '../../utils/exifTools';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function decodeB64UrlToBytes(part: string): Uint8Array {
+    const pad = '='.repeat((4 - (part.length % 4)) % 4);
+    const b64 = (part + pad).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function encodeBytesToB64Url(bytes: Uint8Array): string {
+    let bin = '';
+    bytes.forEach((b) => (bin += String.fromCharCode(b)));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  async function buildSampleJwt(): Promise<{ token: string; secret: string }> {
+    const secret = 'studentkit-demo-secret';
+    const header = encodeBytesToB64Url(new TextEncoder().encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+    const now = Math.floor(Date.now() / 1000);
+    const payload = encodeBytesToB64Url(
+      new TextEncoder().encode(
+        JSON.stringify({
+          sub: 'stu_4092',
+          name: 'Maya Patel',
+          role: 'student',
+          iat: now,
+          exp: now + 3600
+        })
+      )
+    );
+    const signingInput = `${header}.${payload}`;
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signingInput));
+    return { token: `${signingInput}.${encodeBytesToB64Url(new Uint8Array(sig))}`, secret };
+  }
+
+  const initSecurityInspectors = () => {
+    document.querySelectorAll<HTMLElement>('[data-sec-inspect]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'exif-viewer';
+
+      if (slug === 'jwt-inspect' || slug === 'jwt-decoder') {
+        const tokenEl = root.querySelector<HTMLTextAreaElement>('[data-jw-token]')!;
+        const secretEl = root.querySelector<HTMLInputElement>('[data-jw-secret]')!;
+        const sigStatusEl = root.querySelector<HTMLElement>('[data-jw-sig-status]')!;
+        const outEl = root.querySelector<HTMLElement>('[data-jw-output]')!;
+        const sampleBtn = root.querySelector<HTMLButtonElement>('[data-jw-sample]')!;
+        const clearBtn = root.querySelector<HTMLButtonElement>('[data-jw-clear]')!;
+
+        const renderJwt = async () => {
+          const raw = tokenEl.value.trim();
+          if (!raw) {
+            outEl.innerHTML = '<div class="rounded-xl border border-border-line bg-page/45 p-4 text-xs text-slate-muted">Paste a JWT token on the left to inspect its header and claims.</div>';
+            sigStatusEl.textContent = '';
+            return;
+          }
+          const parts = raw.split('.');
+          if (parts.length !== 3) {
+            outEl.innerHTML = '<div class="rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-xs text-red-600 font-semibold">Invalid JWT format: expected 3 dot-separated Base64URL segments.</div>';
+            sigStatusEl.textContent = '';
+            return;
+          }
+          try {
+            const headerObj = JSON.parse(new TextDecoder().decode(decodeB64UrlToBytes(parts[0])));
+            const payloadObj = JSON.parse(new TextDecoder().decode(decodeB64UrlToBytes(parts[1])));
+
+            const now = Math.floor(Date.now() / 1000);
+            const expHtml =
+              typeof payloadObj.exp === 'number'
+                ? payloadObj.exp < now
+                  ? `<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-400 font-semibold">Expired (${new Date(payloadObj.exp * 1000).toLocaleString()})</span>`
+                  : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold">Active · Expires ${new Date(payloadObj.exp * 1000).toLocaleString()}</span>`
+                : '<span class="text-slate-muted">No exp claim</span>';
+
+            outEl.innerHTML = `
+              <div class="rounded-xl border border-border-line bg-page/55 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>Algorithm: <strong class="font-mono text-ink">${esc(String(headerObj.alg || 'none'))}</strong></span>
+                ${expHtml}
+              </div>
+              <div class="rounded-xl border border-border-line bg-page/45 p-3">
+                <div class="text-[11px] font-semibold text-slate-muted mb-1">Header</div>
+                <pre class="text-xs font-mono text-ink overflow-x-auto">${esc(JSON.stringify(headerObj, null, 2))}</pre>
+              </div>
+              <div class="rounded-xl border border-border-line bg-page/45 p-3">
+                <div class="text-[11px] font-semibold text-slate-muted mb-1">Payload Claims</div>
+                <pre class="text-xs font-mono text-ink overflow-x-auto">${esc(JSON.stringify(payloadObj, null, 2))}</pre>
+              </div>`;
+
+            const secret = secretEl.value;
+            const alg = String(headerObj.alg || '');
+            const hashMap: Record<string, string> = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' };
+            if (!secret) {
+              sigStatusEl.textContent = 'Enter a secret above to verify HMAC signatures.';
+              sigStatusEl.className = 'text-xs text-slate-muted';
+            } else if (!hashMap[alg]) {
+              sigStatusEl.textContent = `Local HMAC check applies to HS256/HS384/HS512 (token uses ${alg}).`;
+              sigStatusEl.className = 'text-xs text-amber-700 dark:text-amber-300';
+            } else {
+              const key = await crypto.subtle.importKey(
+                'raw',
+                new TextEncoder().encode(secret),
+                { name: 'HMAC', hash: hashMap[alg] },
+                false,
+                ['verify']
+              );
+              const sigBytes = decodeB64UrlToBytes(parts[2]);
+              const ok = await crypto.subtle.verify(
+                'HMAC',
+                key,
+                new Uint8Array(sigBytes),
+                new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+              );
+              sigStatusEl.textContent = ok ? 'Signature Verified (Valid HMAC)' : 'Invalid Signature for this secret';
+              sigStatusEl.className = `text-xs font-semibold ${ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}`;
+            }
+          } catch (e) {
+            outEl.innerHTML = `<div class="rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-xs text-red-600">Decode error: ${esc(e instanceof Error ? e.message : String(e))}</div>`;
+          }
+        };
+
+        tokenEl.addEventListener('input', renderJwt);
+        secretEl.addEventListener('input', renderJwt);
+        sampleBtn.addEventListener('click', async () => {
+          const demo = await buildSampleJwt();
+          tokenEl.value = demo.token;
+          secretEl.value = demo.secret;
+          renderJwt();
+        });
+        clearBtn.addEventListener('click', () => {
+          tokenEl.value = '';
+          secretEl.value = '';
+          renderJwt();
+        });
+        renderJwt();
+        return;
+      }
+
+      // EXIF Viewer / EXIF Remover
+      const isRemover = slug === 'exif-remover';
+      const fileEl = root.querySelector<HTMLInputElement>('[data-ex-file]')!;
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-ex-sample]')!;
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-ex-dl]');
+      const imgEl = root.querySelector<HTMLImageElement>('[data-ex-preview]')!;
+      const emptyEl = root.querySelector<HTMLElement>('[data-ex-empty]')!;
+      const reportEl = root.querySelector<HTMLElement>('[data-ex-report]')!;
+
+      let cleanBlob: Blob | null = null;
+      let cleanFileName = 'clean-photo.jpg';
+
+      const processBytes = (bytes: Uint8Array, name: string, mime: string) => {
+        const report = parseImageMetadata(bytes);
+        const origBlob = new Blob([new Uint8Array(bytes)], { type: mime || 'image/jpeg' });
+        const url = URL.createObjectURL(origBlob);
+        imgEl.onload = () => URL.revokeObjectURL(url);
+        imgEl.src = url;
+        imgEl.classList.remove('hidden');
+        emptyEl.classList.add('hidden');
+
+        let removedHtml = '';
+        if (isRemover) {
+          const { cleaned, removedSegments } = stripMetadataLossless(bytes);
+          cleanBlob = new Blob([new Uint8Array(cleaned)], { type: mime || 'image/jpeg' });
+          cleanFileName = `clean_${name}`;
+          if (dlBtn) dlBtn.disabled = false;
+          const savedBytes = Math.max(0, bytes.length - cleaned.length);
+          removedHtml = `
+            <div class="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3.5 text-xs space-y-1">
+              <div class="font-semibold text-emerald-700 dark:text-emerald-400">
+                Stripped ${removedSegments} metadata block(s) losslessly (${savedBytes.toLocaleString()} bytes removed · ${(cleaned.length / 1024).toFixed(1)} KB final)
+              </div>
+              <div class="text-slate-muted">Image pixels were preserved without quality loss. Click <strong>Download Clean Photo</strong> to save.</div>
+            </div>`;
+        }
+
+        reportEl.innerHTML = `
+          ${removedHtml}
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">Format</div><div class="font-bold text-ink">${esc(report.format)}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">Dimensions</div><div class="font-mono font-bold text-ink">${report.width || '—'} × ${report.height || '—'}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">EXIF / Metadata</div><div class="font-bold ${report.hasExif ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}">${report.hasExif ? 'Present' : 'None Found'}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">GPS Location</div><div class="font-bold ${report.hasGps ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}">${report.hasGps ? 'Exposed!' : 'Not Found'}</div></div>
+          </div>
+          ${
+            report.tags.length
+              ? `<div class="rounded-xl border border-border-line overflow-hidden">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-page border-b border-border-line text-slate-muted">
+                      <tr><th class="px-3 py-2">Group</th><th class="px-3 py-2">Tag</th><th class="px-3 py-2">Value</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-line/70">
+                      ${report.tags
+                        .map(
+                          (t) => `<tr>
+                            <td class="px-3 py-1.5 text-slate-muted">${esc(t.group)}</td>
+                            <td class="px-3 py-1.5 font-semibold text-ink">${esc(t.tag)}</td>
+                            <td class="px-3 py-1.5 font-mono text-ink">${esc(t.value)}</td>
+                          </tr>`
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>`
+              : `<div class="rounded-xl border border-border-line bg-page/45 p-3 text-xs text-slate-muted">No readable EXIF or GPS tags found in this image.</div>`
+          }`;
+      };
+
+      fileEl.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        const buf = await f.arrayBuffer();
+        processBytes(new Uint8Array(buf), f.name, f.type);
+      });
+
+      sampleBtn.addEventListener('click', async () => {
+        const sampleBytes = await createSampleExifJpeg();
+        processBytes(sampleBytes, 'sample-photo-exif.jpg', 'image/jpeg');
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        if (!cleanBlob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(cleanBlob);
+        a.download = cleanFileName;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    });
+  };
+
+  initSecurityInspectors();
+  document.addEventListener('astro:page-load', initSecurityInspectors);
+</script>

@@ -17,7 +17,7 @@ export interface Props {
           <input type="text" id="ps-p2" placeholder="e.g. Bb" maxlength="4" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm font-mono uppercase" />
         </div>
 
-        <button id="ps-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="ps-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Generate Punnett Square
         </button>
       </div>
@@ -43,35 +43,89 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    let p1 = (document.getElementById('ps-p1') as HTMLInputElement)?.value || 'Bb';
-    let p2 = (document.getElementById('ps-p2') as HTMLInputElement)?.value || 'Bb';
-
-    if (p1.length < 2 || p2.length < 2) return;
-    const a1 = p1[0], a2 = p1[1];
-    const b1 = p2[0], b2 = p2[1];
-
-    const sortAlleles = (x: string, y: string) => (x.toUpperCase() === y.toUpperCase() ? (x <= y ? x + y : y + x) : x + y);
-
-    const offspring = [
-      sortAlleles(a1, b1),
-      sortAlleles(a1, b2),
-      sortAlleles(a2, b1),
-      sortAlleles(a2, b2)
-    ];
-
+  function initPunnett() {
+    const p1El = document.getElementById('ps-p1') as HTMLInputElement | null;
+    const p2El = document.getElementById('ps-p2') as HTMLInputElement | null;
     const gridEl = document.getElementById('ps-grid');
-    if (gridEl) {
-      gridEl.innerHTML = offspring.map(g => '<div class="p-3 bg-card rounded-lg border border-border-line">' + g + '</div>').join('');
+    const genoEl = document.getElementById('ps-geno-ratio');
+    const phenoEl = document.getElementById('ps-pheno-ratio');
+    const btn = document.getElementById('ps-calc-btn');
+    if (!p1El || !p2El || !gridEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+
+    function sortPair(x: string, y: string): string {
+      if (x.toUpperCase() === y.toUpperCase()) {
+        return x <= y ? x + y : y + x;
+      }
+      return x + y;
     }
 
-    const freq: Record<string, number> = {};
-    offspring.forEach(g => freq[g] = (freq[g] || 0) + 1);
+    function isDominant(pair: string): boolean {
+      return /[A-Z]/.test(pair);
+    }
 
-    const genoStr = Object.entries(freq).map(([g, c]) => c + ' ' + g + ' (' + (c * 25) + '%)').join(' : ');
-    document.getElementById('ps-geno-ratio')!.textContent = genoStr;
+    function calculate() {
+      const p1 = (p1El!.value || 'Bb').trim();
+      const p2 = (p2El!.value || 'Bb').trim();
+
+      if (p1.length === 2 && p2.length === 2) {
+        const offspring = [
+          sortPair(p1[0], p2[0]),
+          sortPair(p1[0], p2[1]),
+          sortPair(p1[1], p2[0]),
+          sortPair(p1[1], p2[1])
+        ];
+        gridEl!.className = 'grid grid-cols-2 gap-2 text-center font-mono font-bold text-brand text-lg';
+        gridEl!.innerHTML = offspring.map(g => '<div class="p-3 bg-card rounded-lg border border-border-line">' + g + '</div>').join('');
+
+        const freq: Record<string, number> = {};
+        let domCount = 0;
+        offspring.forEach(g => {
+          freq[g] = (freq[g] || 0) + 1;
+          if (isDominant(g)) domCount++;
+        });
+        const recCount = 4 - domCount;
+
+        if (genoEl) genoEl.textContent = Object.entries(freq).map(([g, c]) => c + ' ' + g + ' (' + (c * 25) + '%)').join(' : ');
+        if (phenoEl) phenoEl.textContent = domCount + ' Dominant : ' + recCount + ' Recessive (' + (domCount * 25) + '% : ' + (recCount * 25) + '%)';
+      } else if (p1.length === 4 && p2.length === 4) {
+        // Dihybrid 4x4 cross
+        const gametes = (g: string) => [
+          g[0] + g[2],
+          g[0] + g[3],
+          g[1] + g[2],
+          g[1] + g[3]
+        ];
+        const g1 = gametes(p1);
+        const g2 = gametes(p2);
+        const offspring: string[] = [];
+        for (const a of g1) {
+          for (const b of g2) {
+            offspring.push(sortPair(a[0], b[0]) + sortPair(a[1], b[1]));
+          }
+        }
+        gridEl!.className = 'grid grid-cols-4 gap-1.5 text-center font-mono font-bold text-brand text-xs sm:text-sm';
+        gridEl!.innerHTML = offspring.map(g => '<div class="p-2 bg-card rounded-lg border border-border-line">' + g + '</div>').join('');
+
+        const freq: Record<string, number> = {};
+        const phenoFreq: Record<string, number> = { 'Dom/Dom': 0, 'Dom/Rec': 0, 'Rec/Dom': 0, 'Rec/Rec': 0 };
+        offspring.forEach(g => {
+          freq[g] = (freq[g] || 0) + 1;
+          const d1 = /[A-Z]/.test(g.slice(0, 2));
+          const d2 = /[A-Z]/.test(g.slice(2, 4));
+          const key = (d1 ? 'Dom' : 'Rec') + '/' + (d2 ? 'Dom' : 'Rec');
+          phenoFreq[key]++;
+        });
+        if (genoEl) genoEl.textContent = Object.entries(freq).map(([g, c]) => c + ' ' + g).join(' : ');
+        if (phenoEl) phenoEl.textContent = Object.entries(phenoFreq).filter(([, c]) => c > 0).map(([k, c]) => c + ' ' + k + ' (' + ((c / 16) * 100).toFixed(1) + '%)').join(' : ');
+      } else {
+        if (genoEl) genoEl.textContent = 'Enter 2-letter monohybrid (e.g. Bb) or 4-letter dihybrid (e.g. AaBb) genotypes.';
+        if (phenoEl) phenoEl.textContent = '--';
+      }
+    }
+
+    btn.addEventListener('click', calculate);
   }
 
-
-  document.getElementById('ps-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initPunnett);
 </script>

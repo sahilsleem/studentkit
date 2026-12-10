@@ -1,0 +1,427 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-css-studio data-slug={slug}>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Left Controls -->
+    <div class="lg:col-span-5 space-y-3 text-xs text-ink" data-cs2-controls></div>
+
+    <!-- Right Live Preview & CSS Code -->
+    <div class="lg:col-span-7 space-y-4">
+      <div
+        data-cs2-stage
+        class="min-h-[250px] rounded-2xl border border-border-line flex items-center justify-center p-6 overflow-hidden"
+      >
+        <div data-cs2-target></div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-muted">Generated CSS</span>
+          <button type="button" data-cs2-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy CSS</button>
+        </div>
+        <textarea data-cs2-code rows="6" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { adjustHexBrightness, hexToRgb } from '../../utils/colorMath';
+
+  const initCssStudio = () => {
+    document.querySelectorAll<HTMLElement>('[data-css-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'css-shadow';
+      const controlsEl = root.querySelector<HTMLElement>('[data-cs2-controls]');
+      const stageEl = root.querySelector<HTMLElement>('[data-cs2-stage]');
+      const targetEl = root.querySelector<HTMLElement>('[data-cs2-target]');
+      const codeEl = root.querySelector<HTMLTextAreaElement>('[data-cs2-code]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-cs2-copy]');
+
+      if (!controlsEl || !stageEl || !targetEl || !codeEl) return;
+
+      const slider = (
+        label: string,
+        val: number,
+        min: number,
+        max: number,
+        unit: string,
+        onChange: (v: number) => void,
+        step = 1
+      ) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'block space-y-1';
+        const top = document.createElement('div');
+        top.className = 'flex justify-between font-medium';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = label;
+        const valSpan = document.createElement('span');
+        valSpan.className = 'font-mono text-brand font-semibold';
+        valSpan.textContent = `${val}${unit}`;
+        top.append(nameSpan, valSpan);
+
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = String(min);
+        input.max = String(max);
+        input.step = String(step);
+        input.value = String(val);
+        input.className = 'w-full';
+        input.addEventListener('input', () => {
+          const num = Number(input.value);
+          valSpan.textContent = `${num}${unit}`;
+          onChange(num);
+        });
+        wrap.append(top, input);
+        controlsEl.appendChild(wrap);
+        return input;
+      };
+
+      const colorPick = (label: string, val: string, onChange: (v: string) => void) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'flex items-center justify-between gap-2 rounded-xl border border-border-line bg-page/50 px-3 py-2';
+        const span = document.createElement('span');
+        span.className = 'font-medium';
+        span.textContent = label;
+        const inp = document.createElement('input');
+        inp.type = 'color';
+        inp.value = val;
+        inp.className = 'w-8 h-7 rounded cursor-pointer border-0 bg-transparent';
+        inp.addEventListener('input', () => onChange(inp.value));
+        wrap.append(span, inp);
+        controlsEl.appendChild(wrap);
+        return inp;
+      };
+
+      const checkBox = (label: string, checked: boolean, onChange: (v: boolean) => void) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'inline-flex items-center gap-2 cursor-pointer font-medium';
+        const inp = document.createElement('input');
+        inp.type = 'checkbox';
+        inp.checked = checked;
+        inp.className = 'rounded';
+        inp.addEventListener('change', () => onChange(inp.checked));
+        const span = document.createElement('span');
+        span.textContent = label;
+        wrap.append(inp, span);
+        controlsEl.appendChild(wrap);
+        return inp;
+      };
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(codeEl.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      if (slug === 'css-shadow') {
+        stageEl.style.background = '#f3ede2';
+        targetEl.className = 'w-48 h-36 rounded-2xl bg-white flex items-center justify-center text-xs font-semibold text-stone-700';
+        targetEl.textContent = 'Layered Shadow';
+        const state = { x: 0, y: 12, blur: 28, spread: -4, opacity: 0.18, color: '#221f1b', layers: 2, inset: false };
+        const update = () => {
+          const { r, g, b } = hexToRgb(state.color);
+          const insetStr = state.inset ? 'inset ' : '';
+          const parts: string[] = [];
+          for (let i = 1; i <= state.layers; i++) {
+            const mult = i === 1 ? 0.35 : i - 0.3;
+            const op = Number((state.opacity / (i === 1 ? 1.4 : i)).toFixed(2));
+            parts.push(
+              `${insetStr}${Math.round(state.x * mult)}px ${Math.round(state.y * mult)}px ${Math.round(state.blur * mult)}px ${state.spread}px rgba(${r}, ${g}, ${b}, ${op})`
+            );
+          }
+          const cssVal = parts.join(',\n    ');
+          targetEl.style.boxShadow = parts.join(', ');
+          codeEl.value = `box-shadow:\n    ${cssVal};`;
+        };
+        slider('Horizontal Offset (X)', state.x, -40, 40, 'px', (v) => { state.x = v; update(); });
+        slider('Vertical Offset (Y)', state.y, -40, 60, 'px', (v) => { state.y = v; update(); });
+        slider('Blur Radius', state.blur, 0, 90, 'px', (v) => { state.blur = v; update(); });
+        slider('Spread', state.spread, -24, 24, 'px', (v) => { state.spread = v; update(); });
+        slider('Opacity', state.opacity, 0.02, 0.7, '', (v) => { state.opacity = v; update(); }, 0.02);
+        slider('Shadow Layers', state.layers, 1, 4, '', (v) => { state.layers = v; update(); });
+        colorPick('Shadow Color', state.color, (v) => { state.color = v; update(); });
+        checkBox('Inset shadow', state.inset, (v) => { state.inset = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'border-radius') {
+        stageEl.style.background = '#f3ede2';
+        targetEl.className = 'w-48 h-48 border-2 border-amber-700/60 bg-amber-600/20 flex items-center justify-center text-xs font-mono text-stone-800';
+        const state = { tl: 24, tr: 24, br: 24, bl: 24, link: false };
+        const update = () => {
+          const val = `${state.tl}px ${state.tr}px ${state.br}px ${state.bl}px`;
+          targetEl.style.borderRadius = val;
+          targetEl.textContent = val;
+          codeEl.value = `border-radius: ${val};`;
+        };
+        const tlS = slider('Top Left', state.tl, 0, 120, 'px', (v) => {
+          state.tl = v;
+          if (state.link) {
+            state.tr = state.br = state.bl = v;
+            trS.value = brS.value = blS.value = String(v);
+          }
+          update();
+        });
+        const trS = slider('Top Right', state.tr, 0, 120, 'px', (v) => { state.tr = v; update(); });
+        const brS = slider('Bottom Right', state.br, 0, 120, 'px', (v) => { state.br = v; update(); });
+        const blS = slider('Bottom Left', state.bl, 0, 120, 'px', (v) => { state.bl = v; update(); });
+        checkBox('Sync all corners with Top Left', state.link, (v) => { state.link = v; });
+        update();
+        return;
+      }
+
+      if (slug === 'text-shadow-generator') {
+        stageEl.style.background = '#fcfaf6';
+        targetEl.className = 'text-3xl sm:text-4xl font-extrabold tracking-tight text-center select-none';
+        targetEl.textContent = 'StudentKit Studio';
+        const state = { x: 3, y: 3, blur: 0, layers: 1, textColor: '#221f1b', shadowColor: '#d99b52' };
+        const update = () => {
+          targetEl.style.color = state.textColor;
+          const shadows: string[] = [];
+          for (let i = 1; i <= state.layers; i++) {
+            shadows.push(`${state.x * i}px ${state.y * i}px ${state.blur}px ${state.shadowColor}`);
+          }
+          targetEl.style.textShadow = shadows.join(', ');
+          codeEl.value = `color: ${state.textColor};\ntext-shadow: ${shadows.join(', ')};`;
+        };
+        slider('Offset X', state.x, -20, 20, 'px', (v) => { state.x = v; update(); });
+        slider('Offset Y', state.y, -20, 20, 'px', (v) => { state.y = v; update(); });
+        slider('Blur', state.blur, 0, 30, 'px', (v) => { state.blur = v; update(); });
+        slider('3D Layers', state.layers, 1, 5, '', (v) => { state.layers = v; update(); });
+        colorPick('Text Color', state.textColor, (v) => { state.textColor = v; update(); });
+        colorPick('Shadow Color', state.shadowColor, (v) => { state.shadowColor = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'glassmorphism-generator') {
+        stageEl.style.background = 'linear-gradient(135deg, #2b1d12 0%, #a9692e 50%, #e7c288 100%)';
+        targetEl.className = 'w-72 p-5 text-white space-y-1.5';
+        targetEl.innerHTML = '<div class="text-sm font-bold">Frosted Glass Card</div><div class="text-xs opacity-90">Translucent backdrop blur with crisp specular border.</div>';
+        const state = { blur: 14, opacity: 0.22, borderOpacity: 0.35, radius: 18, color: '#ffffff' };
+        const update = () => {
+          const { r, g, b } = hexToRgb(state.color);
+          const bg = `rgba(${r}, ${g}, ${b}, ${state.opacity})`;
+          const border = `1px solid rgba(255, 255, 255, ${state.borderOpacity})`;
+          targetEl.style.background = bg;
+          targetEl.style.backdropFilter = `blur(${state.blur}px)`;
+          targetEl.style.setProperty('-webkit-backdrop-filter', `blur(${state.blur}px)`);
+          targetEl.style.border = border;
+          targetEl.style.borderRadius = `${state.radius}px`;
+          targetEl.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.2)';
+          codeEl.value = `background: ${bg};\nbackdrop-filter: blur(${state.blur}px);\n-webkit-backdrop-filter: blur(${state.blur}px);\nborder-radius: ${state.radius}px;\nborder: ${border};`;
+        };
+        slider('Backdrop Blur', state.blur, 0, 32, 'px', (v) => { state.blur = v; update(); });
+        slider('Fill Opacity', state.opacity, 0.05, 0.75, '', (v) => { state.opacity = v; update(); }, 0.02);
+        slider('Border Opacity', state.borderOpacity, 0, 0.8, '', (v) => { state.borderOpacity = v; update(); }, 0.05);
+        slider('Corner Radius', state.radius, 0, 36, 'px', (v) => { state.radius = v; update(); });
+        colorPick('Glass Tint', state.color, (v) => { state.color = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'neumorphism-generator') {
+        const state = { color: '#efe8dc', distance: 12, blur: 24, radius: 24, shape: 'flat' };
+        targetEl.className = 'w-44 h-44 flex items-center justify-center text-xs font-semibold text-stone-700';
+        targetEl.textContent = 'Soft UI';
+
+        const shapeRow = document.createElement('label');
+        shapeRow.className = 'block space-y-1';
+        shapeRow.innerHTML = '<span class="font-medium">Surface Shape</span>';
+        const shapeSel = document.createElement('select');
+        shapeSel.className = 'w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs';
+        ['flat', 'concave', 'convex', 'pressed'].forEach((sh) => {
+          const o = document.createElement('option');
+          o.value = sh;
+          o.textContent = sh.charAt(0).toUpperCase() + sh.slice(1);
+          shapeSel.appendChild(o);
+        });
+        shapeSel.addEventListener('change', () => { state.shape = shapeSel.value; update(); });
+        shapeRow.appendChild(shapeSel);
+        controlsEl.appendChild(shapeRow);
+
+        const update = () => {
+          const light = adjustHexBrightness(state.color, 18);
+          const dark = adjustHexBrightness(state.color, -18);
+          const lightBg = adjustHexBrightness(state.color, 6);
+          const darkBg = adjustHexBrightness(state.color, -6);
+          stageEl.style.background = state.color;
+
+          let bgCss = state.color;
+          if (state.shape === 'concave') bgCss = `linear-gradient(145deg, ${darkBg}, ${lightBg})`;
+          else if (state.shape === 'convex') bgCss = `linear-gradient(145deg, ${lightBg}, ${darkBg})`;
+
+          const inset = state.shape === 'pressed' ? 'inset ' : '';
+          const shadowCss = `${inset}${state.distance}px ${state.distance}px ${state.blur}px ${dark},\n    ${inset}-${state.distance}px -${state.distance}px ${state.blur}px ${light}`;
+
+          targetEl.style.background = bgCss;
+          targetEl.style.borderRadius = `${state.radius}px`;
+          targetEl.style.boxShadow = shadowCss.replace(/\n\s+/g, ' ');
+          codeEl.value = `border-radius: ${state.radius}px;\nbackground: ${bgCss};\nbox-shadow: ${shadowCss};`;
+        };
+        colorPick('Surface Color', state.color, (v) => { state.color = v; update(); });
+        slider('Distance', state.distance, 4, 30, 'px', (v) => { state.distance = v; update(); });
+        slider('Blur', state.blur, 8, 60, 'px', (v) => { state.blur = v; update(); });
+        slider('Border Radius', state.radius, 0, 80, 'px', (v) => { state.radius = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'neo-brutalism-generator') {
+        stageEl.style.background = '#f7f3eb';
+        targetEl.className = 'w-64 p-5 space-y-1.5 transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 cursor-pointer';
+        targetEl.innerHTML = '<div class="text-sm font-black">Neo-Brutalist Card</div><div class="text-xs font-medium">High-contrast ink border with crisp hard offset shadow.</div>';
+        const state = { border: 3, offset: 6, radius: 12, bg: '#f6c453', borderCol: '#171411' };
+        const update = () => {
+          targetEl.style.background = state.bg;
+          targetEl.style.color = '#171411';
+          targetEl.style.border = `${state.border}px solid ${state.borderCol}`;
+          targetEl.style.borderRadius = `${state.radius}px`;
+          targetEl.style.boxShadow = `${state.offset}px ${state.offset}px 0px ${state.borderCol}`;
+          codeEl.value = `background: ${state.bg};\nborder: ${state.border}px solid ${state.borderCol};\nborder-radius: ${state.radius}px;\nbox-shadow: ${state.offset}px ${state.offset}px 0 ${state.borderCol};`;
+        };
+        slider('Border Width', state.border, 1, 8, 'px', (v) => { state.border = v; update(); });
+        slider('Hard Shadow Offset', state.offset, 2, 16, 'px', (v) => { state.offset = v; update(); });
+        slider('Border Radius', state.radius, 0, 28, 'px', (v) => { state.radius = v; update(); });
+        colorPick('Card Fill', state.bg, (v) => { state.bg = v; update(); });
+        colorPick('Border & Shadow', state.borderCol, (v) => { state.borderCol = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'css-button-generator') {
+        stageEl.style.background = '#f3ede2';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Get Started';
+        btn.className = 'font-semibold transition-all cursor-pointer';
+        targetEl.replaceWith(btn);
+
+        const state = { style: 'solid', color: '#a9692e', px: 20, py: 10, radius: 10, fontSize: 14 };
+        const styleSelWrap = document.createElement('label');
+        styleSelWrap.className = 'block space-y-1';
+        styleSelWrap.innerHTML = '<span class="font-medium">Variant</span>';
+        const sel = document.createElement('select');
+        sel.className = 'w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs';
+        [
+          ['solid', 'Solid'],
+          ['outline', 'Outline'],
+          ['soft', 'Soft Tint'],
+          ['brutal', 'Neo-Brutal']
+        ].forEach(([v, l]) => {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = l;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', () => { state.style = sel.value; update(); });
+        styleSelWrap.appendChild(sel);
+        controlsEl.appendChild(styleSelWrap);
+
+        const update = () => {
+          const { r, g, b } = hexToRgb(state.color);
+          btn.style.padding = `${state.py}px ${state.px}px`;
+          btn.style.borderRadius = `${state.radius}px`;
+          btn.style.fontSize = `${state.fontSize}px`;
+          btn.style.boxShadow = 'none';
+          let rules = '';
+          if (state.style === 'outline') {
+            btn.style.background = 'transparent';
+            btn.style.color = state.color;
+            btn.style.border = `2px solid ${state.color}`;
+            rules = `background: transparent;\n  color: ${state.color};\n  border: 2px solid ${state.color};`;
+          } else if (state.style === 'soft') {
+            btn.style.background = `rgba(${r}, ${g}, ${b}, 0.14)`;
+            btn.style.color = state.color;
+            btn.style.border = '1px solid transparent';
+            rules = `background: rgba(${r}, ${g}, ${b}, 0.14);\n  color: ${state.color};\n  border: none;`;
+          } else if (state.style === 'brutal') {
+            btn.style.background = state.color;
+            btn.style.color = '#ffffff';
+            btn.style.border = '2px solid #171411';
+            btn.style.boxShadow = '4px 4px 0 #171411';
+            rules = `background: ${state.color};\n  color: #ffffff;\n  border: 2px solid #171411;\n  box-shadow: 4px 4px 0 #171411;`;
+          } else {
+            btn.style.background = state.color;
+            btn.style.color = '#ffffff';
+            btn.style.border = '1px solid transparent';
+            rules = `background: ${state.color};\n  color: #ffffff;\n  border: none;`;
+          }
+          codeEl.value = `.btn-custom {\n  ${rules}\n  padding: ${state.py}px ${state.px}px;\n  border-radius: ${state.radius}px;\n  font-size: ${state.fontSize}px;\n  font-weight: 600;\n  cursor: pointer;\n}`;
+        };
+        colorPick('Accent Color', state.color, (v) => { state.color = v; update(); });
+        slider('Horizontal Padding', state.px, 8, 40, 'px', (v) => { state.px = v; update(); });
+        slider('Vertical Padding', state.py, 6, 24, 'px', (v) => { state.py = v; update(); });
+        slider('Border Radius', state.radius, 0, 40, 'px', (v) => { state.radius = v; update(); });
+        slider('Font Size', state.fontSize, 12, 22, 'px', (v) => { state.fontSize = v; update(); });
+        update();
+        return;
+      }
+
+      if (slug === 'css-blob-generator') {
+        stageEl.style.background = '#f3ede2';
+        targetEl.className = 'w-52 h-52 transition-all';
+        const state = { a: 62, b: 38, c: 71, d: 29, color: '#a9692e' };
+
+        const randBtn = document.createElement('button');
+        randBtn.type = 'button';
+        randBtn.textContent = 'Randomize Organic Blob';
+        randBtn.className = 'sk-btn-primary py-1.5 px-3 text-xs';
+        randBtn.addEventListener('click', () => {
+          const r = () => Math.floor(Math.random() * 55) + 22;
+          state.a = r(); state.b = r(); state.c = r(); state.d = r();
+          sA.value = String(state.a); sB.value = String(state.b); sC.value = String(state.c); sD.value = String(state.d);
+          update();
+        });
+        controlsEl.appendChild(randBtn);
+
+        const update = () => {
+          const br = `${state.a}% ${100 - state.a}% ${state.b}% ${100 - state.b}% / ${state.c}% ${state.d}% ${100 - state.d}% ${100 - state.c}%`;
+          targetEl.style.background = `linear-gradient(135deg, ${state.color}, ${adjustHexBrightness(state.color, 25)})`;
+          targetEl.style.borderRadius = br;
+          codeEl.value = `width: 220px;\nheight: 220px;\nbackground: ${state.color};\nborder-radius: ${br};`;
+        };
+        const sA = slider('Top Edge Curve', state.a, 15, 85, '%', (v) => { state.a = v; update(); });
+        const sB = slider('Bottom Edge Curve', state.b, 15, 85, '%', (v) => { state.b = v; update(); });
+        const sC = slider('Left Edge Curve', state.c, 15, 85, '%', (v) => { state.c = v; update(); });
+        const sD = slider('Right Edge Curve', state.d, 15, 85, '%', (v) => { state.d = v; update(); });
+        colorPick('Blob Color', state.color, (v) => { state.color = v; update(); });
+        update();
+        return;
+      }
+
+      // CSS Noise Generator
+      targetEl.className = 'w-full h-56 rounded-xl flex items-center justify-center text-sm font-semibold text-white';
+      targetEl.textContent = 'Subtle SVG Grain Texture';
+      const state = { freq: 0.75, octaves: 3, opacity: 0.14, baseColor: '#a9692e' };
+      const update = () => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${state.freq}" numOctaves="${state.octaves}" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#n)" opacity="${state.opacity}"/></svg>`;
+        const uri = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+        stageEl.style.background = state.baseColor;
+        targetEl.style.backgroundImage = `url("${uri}")`;
+        codeEl.value = `background-color: ${state.baseColor};\nbackground-image: url("${uri}");`;
+      };
+      slider('Grain Frequency', state.freq, 0.2, 1.5, '', (v) => { state.freq = v; update(); }, 0.05);
+      slider('Noise Octaves', state.octaves, 1, 5, '', (v) => { state.octaves = v; update(); });
+      slider('Grain Opacity', state.opacity, 0.04, 0.45, '', (v) => { state.opacity = v; update(); }, 0.02);
+      colorPick('Backdrop Color', state.baseColor, (v) => { state.baseColor = v; update(); });
+      update();
+    });
+  };
+
+  initCssStudio();
+  document.addEventListener('astro:page-load', initCssStudio);
+</script>

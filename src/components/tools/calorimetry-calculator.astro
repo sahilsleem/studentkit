@@ -21,7 +21,7 @@ export interface Props {
           <input type="number" id="cal-dt" placeholder="e.g. 35" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
         </div>
 
-        <button id="cal-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="cal-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Heat Energy (q)
         </button>
       </div>
@@ -38,17 +38,23 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const m = parseFloat((document.getElementById('cal-m') as HTMLInputElement)?.value || '0');
-    const c = parseFloat((document.getElementById('cal-c') as HTMLInputElement)?.value || '4.184');
-    const dt = parseFloat((document.getElementById('cal-dt') as HTMLInputElement)?.value || '0');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('cal-m');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const qJoules = m * c * dt;
-    const qKj = qJoules / 1000;
-
-    document.getElementById('cal-q')!.textContent = qKj.toFixed(2) + ' kJ';
-  }
-
-
-  document.getElementById('cal-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const m = parseFloat((document.getElementById('cal-m') as HTMLInputElement)?.value || '0');
+        const c = parseFloat((document.getElementById('cal-c') as HTMLInputElement)?.value || '4.184');
+        const dt = parseFloat((document.getElementById('cal-dt') as HTMLInputElement)?.value || '0');
+    
+        const qJoules = m * c * dt;
+        const qKj = qJoules / 1000;
+    
+        document.getElementById('cal-q')!.textContent = qKj.toFixed(2) + ' kJ';
+      }
+    
+    
+      document.getElementById('cal-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

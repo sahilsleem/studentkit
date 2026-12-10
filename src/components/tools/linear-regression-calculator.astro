@@ -18,7 +18,7 @@ export interface Props {
         </div>
       </div>
 
-      <button id="lr-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+      <button id="lr-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
         Fit Linear Regression Model
       </button>
 
@@ -38,37 +38,43 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const xs = (document.getElementById('lr-x') as HTMLInputElement)?.value.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
-    const ys = (document.getElementById('lr-y') as HTMLInputElement)?.value.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('lr-x');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const n = Math.min(xs.length, ys.length);
-    if (n < 2) return;
-
-    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0, sumYY = 0;
-    for (let i = 0; i < n; i++) {
-      sumX += xs[i];
-      sumY += ys[i];
-      sumXY += xs[i] * ys[i];
-      sumXX += xs[i] * xs[i];
-      sumYY += ys[i] * ys[i];
-    }
-
-    const m = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
-    const b = (sumY - m * sumX) / n;
-
-    const num = (n * sumXY - sumX * sumY);
-    const den = Math.sqrt((n * sumXX - sumX * sumX) * (n * sumYY - sumY * sumY));
-    const r = den !== 0 ? num / den : 0;
-    const r2 = r * r;
-
-    const eqEl = document.getElementById('lr-equation');
-    const corrEl = document.getElementById('lr-corr');
-
-    if (eqEl) eqEl.textContent = 'y = ' + m.toFixed(2) + 'x + ' + b.toFixed(2);
-    if (corrEl) corrEl.textContent = 'r = ' + r.toFixed(4) + '  |  R² = ' + r2.toFixed(2);
-  }
-
-
-  document.getElementById('lr-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const xs = (document.getElementById('lr-x') as HTMLInputElement)?.value.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+        const ys = (document.getElementById('lr-y') as HTMLInputElement)?.value.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+    
+        const n = Math.min(xs.length, ys.length);
+        if (n < 2) return;
+    
+        let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0, sumYY = 0;
+        for (let i = 0; i < n; i++) {
+          sumX += xs[i];
+          sumY += ys[i];
+          sumXY += xs[i] * ys[i];
+          sumXX += xs[i] * xs[i];
+          sumYY += ys[i] * ys[i];
+        }
+    
+        const m = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+        const b = (sumY - m * sumX) / n;
+    
+        const num = (n * sumXY - sumX * sumY);
+        const den = Math.sqrt((n * sumXX - sumX * sumX) * (n * sumYY - sumY * sumY));
+        const r = den !== 0 ? num / den : 0;
+        const r2 = r * r;
+    
+        const eqEl = document.getElementById('lr-equation');
+        const corrEl = document.getElementById('lr-corr');
+    
+        if (eqEl) eqEl.textContent = 'y = ' + m.toFixed(2) + 'x + ' + b.toFixed(2);
+        if (corrEl) corrEl.textContent = 'r = ' + r.toFixed(4) + '  |  R² = ' + r2.toFixed(2);
+      }
+    
+    
+      document.getElementById('lr-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

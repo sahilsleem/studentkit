@@ -13,7 +13,7 @@ export interface Props {
           <input type="text" id="sn-input" placeholder="e.g. 0.0000456" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent font-mono" />
         </div>
 
-        <button id="sn-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="sn-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Convert Formats
         </button>
       </div>
@@ -40,28 +40,34 @@ export interface Props {
 </div>
 
 <script>
-  function convert() {
-    const raw = (document.getElementById('sn-input') as HTMLInputElement)?.value || '0';
-    const num = parseFloat(raw);
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('sn-input');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    if (isNaN(num) || num === 0) return;
-
-    const exp = Math.floor(Math.log10(Math.abs(num)));
-    const coeff = num / Math.pow(10, exp);
-
-    const engExp = Math.floor(exp / 3) * 3;
-    const engCoeff = num / Math.pow(10, engExp);
-
-    const resEl = document.getElementById('sn-result');
-    const engEl = document.getElementById('sn-eng');
-    const enotEl = document.getElementById('sn-enot');
-
-    if (resEl) resEl.textContent = coeff.toFixed(4) + ' × 10^' + exp;
-    if (engEl) engEl.textContent = engCoeff.toFixed(3) + ' × 10^' + engExp;
-    if (enotEl) enotEl.textContent = num.toExponential(4);
-  }
-
-  document.getElementById('sn-input')?.addEventListener('input', convert);
-  document.getElementById('sn-calc-btn')?.addEventListener('click', convert);
-  convert();
+    function convert() {
+        const raw = (document.getElementById('sn-input') as HTMLInputElement)?.value || '0';
+        const num = parseFloat(raw);
+    
+        if (isNaN(num) || num === 0) return;
+    
+        const exp = Math.floor(Math.log10(Math.abs(num)));
+        const coeff = num / Math.pow(10, exp);
+    
+        const engExp = Math.floor(exp / 3) * 3;
+        const engCoeff = num / Math.pow(10, engExp);
+    
+        const resEl = document.getElementById('sn-result');
+        const engEl = document.getElementById('sn-eng');
+        const enotEl = document.getElementById('sn-enot');
+    
+        if (resEl) resEl.textContent = coeff.toFixed(4) + ' × 10^' + exp;
+        if (engEl) engEl.textContent = engCoeff.toFixed(3) + ' × 10^' + engExp;
+        if (enotEl) enotEl.textContent = num.toExponential(4);
+      }
+    
+      document.getElementById('sn-input')?.addEventListener('input', convert);
+      document.getElementById('sn-calc-btn')?.addEventListener('click', convert);
+      convert();
+  });
 </script>

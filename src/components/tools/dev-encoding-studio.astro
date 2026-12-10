@@ -1,0 +1,285 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isInspect = slug === 'unicode-inspector' || slug === 'whitespace-visualizer';
+const isBase64 = slug === 'base64';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-encoding-studio data-slug={slug}>
+  {isBase64 && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs text-ink">
+      <label class="sk-btn py-1 px-3 cursor-pointer">
+        Encode File to Base64 / Data URL
+        <input type="file" data-en-file class="hidden" />
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-en-urlsafe class="rounded" /> URL-safe Base64</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-en-dataurl class="rounded" /> Include Data URL prefix</label>
+    </div>
+  )}
+
+  {['binary-converter', 'octal-converter', 'unicode-converter', 'code-point-converter', 'base32-encoder', 'morse-code'].includes(slug) && (
+    <div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs text-ink">
+      <div class="inline-flex rounded-lg border border-border-line p-0.5 bg-page/60">
+        <button type="button" data-en-dir="encode" class="px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer">Encode (Text &rarr; Output)</button>
+        <button type="button" data-en-dir="decode" class="px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer">Decode (Output &rarr; Text)</button>
+      </div>
+    </div>
+  )}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">Input</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-en-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+          <button type="button" data-en-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+        </div>
+      </div>
+      <textarea data-en-input rows="9" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Enter text or encoded data..."></textarea>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">{isInspect ? 'Character & Byte Breakdown' : 'Output'}</span>
+        <button type="button" data-en-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+      </div>
+      {isInspect ? (
+        <div data-en-panel class="min-h-[210px] max-h-[360px] overflow-auto rounded-xl border border-border-line bg-page/50 p-3 text-xs font-mono space-y-2"></div>
+      ) : (
+        <textarea data-en-output rows="9" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+      )}
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    utf8ToBase64,
+    base64ToUtf8,
+    encodeBase32,
+    decodeBase32,
+    encodeHex,
+    decodeHex,
+    encodeBinary,
+    decodeBinary,
+    encodeOctal,
+    decodeOctal,
+    rot13,
+    textToMorse,
+    morseToText,
+    encodeHtmlEntities,
+    decodeHtmlEntities,
+    convertCaseBySlug
+  } from '../../utils/devFormats';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const SAMPLES: Record<string, string> = {
+    'base64': 'Hello, StudentKit 2026!',
+    'base64-decode': 'SGVsbG8sIFN0dWRlbnRLaXQgMjAyNiE=',
+    'url-encoder': 'https://studentkit.in/search?q=linear algebra & calculus&page=1',
+    'url-decoder': 'https%3A%2F%2Fstudentkit.in%2Fsearch%3Fq%3Dlinear%20algebra%20%26%20calculus',
+    'html-entities': '<div class="card">5 < 10 & "StudentKit"</div>',
+    'html-decode': '&lt;div class=&quot;card&quot;&gt;5 &lt; 10 &amp; &quot;StudentKit&quot;&lt;/div&gt;',
+    'hex-encoder': 'StudentKit',
+    'hex-decoder': '53 74 75 64 65 6e 74 4b 69 74',
+    'rot13': 'Uryyb FghqragXvg!',
+    'unicode-inspector': 'Hi 👋 Café α',
+    'whitespace-visualizer': 'line\twith\ttabs\u00a0and\u200bzero-width\nsecond  line ',
+    default: 'Hello StudentKit Study Tools 2026'
+  };
+
+  const initEncodingStudio = () => {
+    document.querySelectorAll<HTMLElement>('[data-encoding-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'base64';
+      const inputEl = root.querySelector<HTMLTextAreaElement>('[data-en-input]')!;
+      const outputEl = root.querySelector<HTMLTextAreaElement>('[data-en-output]');
+      const panelEl = root.querySelector<HTMLElement>('[data-en-panel]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-en-file]');
+      const urlSafeEl = root.querySelector<HTMLInputElement>('[data-en-urlsafe]');
+      const dataUrlEl = root.querySelector<HTMLInputElement>('[data-en-dataurl]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-en-copy]')!;
+
+      let dir: 'encode' | 'decode' = 'encode';
+      let lastOut = '';
+
+      const render = () => {
+        const raw = inputEl.value;
+        try {
+          if (slug === 'unicode-inspector' && panelEl) {
+            const chars = Array.from(raw);
+            lastOut = chars
+              .map((ch) => {
+                const cp = ch.codePointAt(0) || 0;
+                const u8 = Array.from(new TextEncoder().encode(ch), (b) => b.toString(16).padStart(2, '0')).join(' ');
+                return `${ch}\tU+${cp.toString(16).toUpperCase().padStart(4, '0')}\tUTF-8: ${u8}`;
+              })
+              .join('\n');
+            panelEl.innerHTML = chars.length
+              ? `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-border-line text-slate-muted"><th class="py-1 pr-2">Char</th><th class="py-1 px-2">Code Point</th><th class="py-1 px-2">Dec</th><th class="py-1 pl-2">UTF-8 Bytes</th></tr></thead><tbody class="divide-y divide-border-line/60">${chars
+                  .slice(0, 120)
+                  .map((ch) => {
+                    const cp = ch.codePointAt(0) || 0;
+                    const u8 = Array.from(new TextEncoder().encode(ch), (b) => b.toString(16).padStart(2, '0')).join(' ');
+                    return `<tr><td class="py-1 pr-2 font-bold text-ink">${ch === ' ' ? '·' : ch === '\n' ? '↵' : esc(ch)}</td><td class="py-1 px-2 text-brand">U+${cp.toString(16).toUpperCase().padStart(4, '0')}</td><td class="py-1 px-2 text-slate-muted">${cp}</td><td class="py-1 pl-2 text-ink">${u8}</td></tr>`;
+                  })
+                  .join('')}</tbody></table>`
+              : '<span class="text-slate-muted">Type characters to inspect code points and UTF-8 bytes.</span>';
+            return;
+          }
+
+          if (slug === 'whitespace-visualizer' && panelEl) {
+            const vis = Array.from(raw)
+              .map((ch) => {
+                if (ch === ' ') return '<span class="text-brand">·</span>';
+                if (ch === '\t') return '<span class="text-sky-600 font-bold">→\t</span>';
+                if (ch === '\n') return '<span class="text-emerald-600">↵</span>\n';
+                if (ch === '\r') return '<span class="text-amber-600">␍</span>';
+                if (ch === '\u00a0') return '<span class="bg-amber-300/60 text-ink px-0.5 rounded">NBSP</span>';
+                if (/[\u200b-\u200d\ufeff\u2063]/.test(ch)) return `<span class="bg-red-500/20 text-red-700 px-0.5 rounded">ZW:${ch.charCodeAt(0).toString(16)}</span>`;
+                return esc(ch);
+              })
+              .join('');
+            lastOut = raw;
+            panelEl.innerHTML = `<pre class="whitespace-pre-wrap leading-relaxed text-ink">${vis || 'Paste text to highlight hidden whitespace and invisible characters.'}</pre>`;
+            return;
+          }
+
+          let out = '';
+          switch (slug) {
+            case 'base64':
+              out = utf8ToBase64(raw, Boolean(urlSafeEl?.checked));
+              if (dataUrlEl?.checked && !out.startsWith('data:')) out = `data:text/plain;charset=utf-8;base64,${out}`;
+              break;
+            case 'base64-decode':
+              out = raw ? base64ToUtf8(raw) : '';
+              break;
+            case 'url-encoder':
+              out = encodeURIComponent(raw);
+              break;
+            case 'url-decoder':
+              out = decodeURIComponent(raw);
+              break;
+            case 'html-entities':
+              out = encodeHtmlEntities(raw);
+              break;
+            case 'html-decode':
+              out = decodeHtmlEntities(raw);
+              break;
+            case 'hex-encoder':
+              out = encodeHex(raw);
+              break;
+            case 'hex-decoder':
+              out = raw ? decodeHex(raw) : '';
+              break;
+            case 'binary-converter':
+              out = dir === 'encode' ? encodeBinary(raw) : raw ? decodeBinary(raw) : '';
+              break;
+            case 'octal-converter':
+              out = dir === 'encode' ? encodeOctal(raw) : raw ? decodeOctal(raw) : '';
+              break;
+            case 'unicode-converter':
+              out =
+                dir === 'encode'
+                  ? Array.from(raw, (c) => {
+                      const cp = c.codePointAt(0) || 0;
+                      return cp > 0xffff ? `\\u{${cp.toString(16)}}` : `\\u${cp.toString(16).padStart(4, '0')}`;
+                    }).join('')
+                  : raw.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (_, a, b) =>
+                      String.fromCodePoint(parseInt(a || b, 16))
+                    );
+              break;
+            case 'code-point-converter':
+              out =
+                dir === 'encode'
+                  ? Array.from(raw, (c) => `U+${(c.codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ')
+                  : raw
+                      .trim()
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .map((tok) => String.fromCodePoint(parseInt(tok.replace(/^U\+/i, ''), 16)))
+                      .join('');
+              break;
+            case 'base32-encoder':
+              out = dir === 'encode' ? encodeBase32(raw) : new TextDecoder().decode(decodeBase32(raw));
+              break;
+            case 'rot13':
+              out = rot13(raw);
+              break;
+            case 'morse-code':
+              out = dir === 'encode' ? textToMorse(raw) : morseToText(raw);
+              break;
+            default:
+              out = convertCaseBySlug(raw, slug);
+          }
+          lastOut = out;
+          if (outputEl) outputEl.value = out;
+        } catch (e) {
+          if (outputEl) outputEl.value = `Error: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      };
+
+      root.querySelectorAll<HTMLButtonElement>('[data-en-dir]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          dir = (btn.dataset.enDir as 'encode' | 'decode') || 'encode';
+          root.querySelectorAll<HTMLButtonElement>('[data-en-dir]').forEach((b) => {
+            const active = b.dataset.enDir === dir;
+            b.className = active
+              ? 'px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer'
+              : 'px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer';
+          });
+          if (outputEl && outputEl.value && !outputEl.value.startsWith('Error:')) {
+            inputEl.value = outputEl.value;
+          }
+          render();
+        });
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f || !outputEl) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const b64 = dataUrl.split(',')[1] || '';
+          lastOut = dataUrlEl?.checked ? dataUrl : b64;
+          outputEl.value = lastOut;
+        };
+        reader.readAsDataURL(f);
+      });
+
+      inputEl.addEventListener('input', render);
+      [urlSafeEl, dataUrlEl].forEach((el) => el?.addEventListener('change', render));
+      root.querySelector('[data-en-sample]')?.addEventListener('click', () => {
+        inputEl.value = SAMPLES[slug] || SAMPLES.default;
+        render();
+      });
+      root.querySelector('[data-en-clear]')?.addEventListener('click', () => {
+        inputEl.value = '';
+        render();
+      });
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(lastOut);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = prev; }, 1000);
+      });
+
+      inputEl.value = SAMPLES[slug] || SAMPLES.default;
+      render();
+    });
+  };
+
+  initEncodingStudio();
+  document.addEventListener('astro:page-load', initEncodingStudio);
+</script>

@@ -24,7 +24,7 @@ export interface Props {
           </div>
         </div>
 
-        <button id="qf-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="qf-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Solve Quadratic Equation
         </button>
       </div>
@@ -52,49 +52,64 @@ export interface Props {
 </div>
 
 <script>
-  const aIn = document.getElementById('qf-a') as HTMLInputElement;
-  const bIn = document.getElementById('qf-b') as HTMLInputElement;
-  const cIn = document.getElementById('qf-c') as HTMLInputElement;
+  function initQuadratic() {
+    const aIn = document.getElementById('qf-a') as HTMLInputElement | null;
+    const bIn = document.getElementById('qf-b') as HTMLInputElement | null;
+    const cIn = document.getElementById('qf-c') as HTMLInputElement | null;
+    const rootsEl = document.getElementById('qf-roots');
+    const discEl = document.getElementById('qf-disc');
+    const vertexEl = document.getElementById('qf-vertex');
+    const typeEl = document.getElementById('qf-type');
+    const btn = document.getElementById('qf-calc-btn');
+    if (!aIn || !bIn || !cIn || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-  const rootsEl = document.getElementById('qf-roots');
-  const discEl = document.getElementById('qf-disc');
-  const vertexEl = document.getElementById('qf-vertex');
-  const typeEl = document.getElementById('qf-type');
+    function solve() {
+      const a = parseFloat(aIn!.value || '1');
+      const b = parseFloat(bIn!.value || '0');
+      const c = parseFloat(cIn!.value || '0');
 
-  function solve() {
-    const a = parseFloat(aIn?.value || '1');
-    const b = parseFloat(bIn?.value || '0');
-    const c = parseFloat(cIn?.value || '0');
+      if (a === 0) {
+        if (b === 0) {
+          if (rootsEl) rootsEl.textContent = c === 0 ? 'Identity (0 = 0, infinite solutions)' : 'No solution (inconsistent)';
+          if (discEl) discEl.textContent = 'Degenerate equation (a = 0, b = 0)';
+          if (vertexEl) vertexEl.textContent = '--';
+          if (typeEl) { typeEl.textContent = 'Constant equation'; typeEl.className = 'text-amber-600 font-semibold'; }
+          return;
+        }
+        if (rootsEl) rootsEl.textContent = 'Linear: x = ' + (-c / b).toFixed(4);
+        if (discEl) discEl.textContent = 'a = 0 (Linear equation)';
+        if (vertexEl) vertexEl.textContent = 'N/A (Linear)';
+        if (typeEl) { typeEl.textContent = 'One linear root'; typeEl.className = 'text-brand font-semibold'; }
+        return;
+      }
 
-    if (a === 0) {
-      if (rootsEl) rootsEl.textContent = 'Linear: x = ' + (-c / b).toFixed(4);
-      return;
+      const d = b * b - 4 * a * c;
+      const h = -b / (2 * a);
+      const k = c - (b * b) / (4 * a);
+
+      if (discEl) discEl.textContent = 'Discriminant (Δ = b² - 4ac) = ' + d.toFixed(4);
+      if (vertexEl) vertexEl.textContent = '(' + h.toFixed(3) + ', ' + k.toFixed(3) + ')';
+
+      if (d > 0) {
+        const x1 = (-b + Math.sqrt(d)) / (2 * a);
+        const x2 = (-b - Math.sqrt(d)) / (2 * a);
+        if (rootsEl) rootsEl.textContent = 'x₁ = ' + x1.toFixed(4) + ',  x₂ = ' + x2.toFixed(4);
+        if (typeEl) { typeEl.textContent = 'Two distinct real roots'; typeEl.className = 'text-emerald-600 font-semibold'; }
+      } else if (d === 0) {
+        const x = -b / (2 * a);
+        if (rootsEl) rootsEl.textContent = 'x = ' + x.toFixed(4) + ' (double root)';
+        if (typeEl) { typeEl.textContent = 'One repeated real root'; typeEl.className = 'text-brand font-semibold'; }
+      } else {
+        const real = (-b / (2 * a)).toFixed(4);
+        const imag = Math.abs(Math.sqrt(-d) / (2 * a)).toFixed(4);
+        if (rootsEl) rootsEl.textContent = real + ' ± ' + imag + 'i';
+        if (typeEl) { typeEl.textContent = 'Two complex conjugate roots'; typeEl.className = 'text-purple-600 font-semibold'; }
+      }
     }
 
-    const d = b * b - 4 * a * c;
-    const h = -b / (2 * a);
-    const k = c - (b * b) / (4 * a);
-
-    if (discEl) discEl.textContent = 'Discriminant (Δ = b² - 4ac) = ' + d.toFixed(4);
-    if (vertexEl) vertexEl.textContent = '(' + h.toFixed(3) + ', ' + k.toFixed(3) + ')';
-
-    if (d > 0) {
-      const x1 = (-b + Math.sqrt(d)) / (2 * a);
-      const x2 = (-b - Math.sqrt(d)) / (2 * a);
-      if (rootsEl) rootsEl.textContent = 'x₁ = ' + x1.toFixed(4) + ',  x₂ = ' + x2.toFixed(4);
-      if (typeEl) { typeEl.textContent = 'Two distinct real roots'; typeEl.className = 'text-emerald-600 font-semibold'; }
-    } else if (d === 0) {
-      const x = -b / (2 * a);
-      if (rootsEl) rootsEl.textContent = 'x = ' + x.toFixed(4) + ' (double root)';
-      if (typeEl) { typeEl.textContent = 'One repeated real root'; typeEl.className = 'text-brand font-semibold'; }
-    } else {
-      const real = (-b / (2 * a)).toFixed(4);
-      const imag = (Math.sqrt(-d) / (2 * a)).toFixed(4);
-      if (rootsEl) rootsEl.textContent = real + ' ± ' + Math.abs(parseFloat(imag)) + 'i';
-      if (typeEl) { typeEl.textContent = 'Two complex conjugate roots'; typeEl.className = 'text-purple-600 font-semibold'; }
-    }
+    btn.addEventListener('click', solve);
   }
 
-
-  document.getElementById('qf-calc-btn')?.addEventListener('click', solve);
+  document.addEventListener('astro:page-load', initQuadratic);
 </script>

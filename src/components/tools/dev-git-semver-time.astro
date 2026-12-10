@@ -1,0 +1,356 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-git-time-studio data-slug={slug}>
+  <div data-gt-body class="space-y-4"></div>
+</div>
+
+<script>
+  import {
+    parseSemver,
+    compareSemver,
+    matchesSemverRange,
+    explainAndPreviewCron
+  } from '../../utils/devNetwork';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const GITIGNORE_TEMPLATES: Record<string, string> = {
+    Node: 'node_modules/\ndist/\n.env\n.env.local\nnpm-debug.log*\nyarn-error.log*',
+    Python: '__pycache__/\n*.py[cod]\n.venv/\nvenv/\n.pytest_cache/\n*.egg-info/',
+    Astro: '.astro/\ndist/\nnode_modules/\n.env',
+    NextJS: '.next/\nout/\nnode_modules/\n.env*.local',
+    Rust: '/target/\nCargo.lock',
+    Go: 'bin/\n*.exe\n*.test\ncoverage.out',
+    VSCode: '.vscode/*\n!.vscode/extensions.json\n*.code-workspace',
+    macOS: '.DS_Store\n.AppleDouble\n.LSOverride',
+    Windows: 'Thumbs.db\nehthumbs.db\nDesktop.ini'
+  };
+
+  const initGitSemverTime = () => {
+    document.querySelectorAll<HTMLElement>('[data-git-time-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'timestamp-converter';
+      const body = root.querySelector<HTMLElement>('[data-gt-body]')!;
+
+      if (slug === 'timestamp-converter' || slug === 'unix-timestamp') {
+        const nowSec = Math.floor(Date.now() / 1000);
+        body.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+            <span>Current Epoch: <strong class="font-mono text-brand" data-ts-live>${nowSec}</strong></span>
+            <button type="button" data-ts-now class="sk-btn-primary py-1 px-3 text-xs">Use Current Time</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Unix Epoch (seconds or ms)</span><input type="text" data-ts-epoch value="${nowSec}" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">ISO / Date Input</span><input type="text" data-ts-iso value="${new Date(nowSec * 1000).toISOString()}" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+          </div>
+          <div data-ts-cards class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"></div>`;
+
+        const epochIn = body.querySelector<HTMLInputElement>('[data-ts-epoch]')!;
+        const isoIn = body.querySelector<HTMLInputElement>('[data-ts-iso]')!;
+        const cardsEl = body.querySelector<HTMLElement>('[data-ts-cards]')!;
+
+        const renderDate = (ms: number) => {
+          const d = new Date(ms);
+          if (Number.isNaN(d.getTime())) {
+            cardsEl.innerHTML = '<div class="text-red-600 font-semibold">Invalid timestamp or date string.</div>';
+            return;
+          }
+          const sec = Math.floor(ms / 1000);
+          const diffMin = Math.round((ms - Date.now()) / 60000);
+          const rel = diffMin === 0 ? 'just now' : diffMin > 0 ? `in ${diffMin} min` : `${Math.abs(diffMin)} min ago`;
+          cardsEl.innerHTML = [
+            ['Unix Seconds', String(sec)],
+            ['Milliseconds', String(ms)],
+            ['ISO 8601 (UTC)', d.toISOString()],
+            ['Local Time', d.toLocaleString()],
+            ['UTC String', d.toUTCString()],
+            ['Relative', rel]
+          ]
+            .map(([l, v]) => `<div class="rounded-xl border border-border-line bg-page/55 p-3"><div class="text-slate-muted">${l}</div><div class="font-mono font-semibold text-ink break-all mt-0.5">${esc(v)}</div></div>`)
+            .join('');
+        };
+
+        epochIn.addEventListener('input', () => {
+          const raw = Number(epochIn.value.trim());
+          const ms = Math.abs(raw) > 1e11 ? raw : raw * 1000;
+          const d = new Date(ms);
+          if (!Number.isNaN(d.getTime())) isoIn.value = d.toISOString();
+          renderDate(ms);
+        });
+        isoIn.addEventListener('input', () => {
+          const ms = Date.parse(isoIn.value.trim());
+          if (!Number.isNaN(ms)) epochIn.value = String(Math.floor(ms / 1000));
+          renderDate(ms);
+        });
+        body.querySelector('[data-ts-now]')?.addEventListener('click', () => {
+          const ms = Date.now();
+          epochIn.value = String(Math.floor(ms / 1000));
+          isoIn.value = new Date(ms).toISOString();
+          renderDate(ms);
+        });
+        renderDate(nowSec * 1000);
+        return;
+      }
+
+      if (slug === 'cron-helper') {
+        body.innerHTML = `
+          <div class="flex flex-wrap gap-2 text-xs">
+            ${[
+              ['*/15 * * * *', 'Every 15 min'],
+              ['0 * * * *', 'Hourly'],
+              ['0 9 * * 1-5', 'Weekdays 9 AM'],
+              ['0 0 * * 0', 'Weekly Sunday'],
+              ['0 0 1 * *', 'Monthly 1st']
+            ]
+              .map(([e, lbl]) => `<button type="button" data-cr-p="${e}" class="sk-btn py-1 px-2.5 text-xs">${lbl}</button>`)
+              .join('')}
+          </div>
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">5-Field Cron Expression (min hour dom month dow)</span><input type="text" data-cr-expr value="0 9 * * 1-5" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-base" /></label>
+          <div data-cr-out class="space-y-3 text-xs"></div>`;
+        const exprIn = body.querySelector<HTMLInputElement>('[data-cr-expr]')!;
+        const outEl = body.querySelector<HTMLElement>('[data-cr-out]')!;
+        const render = () => {
+          const res = explainAndPreviewCron(exprIn.value, 6);
+          outEl.innerHTML = `
+            <div class="rounded-xl border ${res.valid ? 'border-border-line bg-page/55' : 'border-red-500/40 bg-red-500/5 text-red-600'} p-3 font-medium text-ink">${esc(res.description)}</div>
+            ${res.nextRuns.length ? `<div class="rounded-xl border border-border-line bg-page/40 p-3 space-y-1"><div class="font-semibold text-slate-muted">Next 6 Scheduled Runs (Local Time)</div>${res.nextRuns.map((r) => `<div class="font-mono text-ink">${esc(r)}</div>`).join('')}</div>` : ''}`;
+        };
+        exprIn.addEventListener('input', render);
+        body.querySelectorAll<HTMLButtonElement>('[data-cr-p]').forEach((b) =>
+          b.addEventListener('click', () => { exprIn.value = b.dataset.crP || ''; render(); })
+        );
+        render();
+        return;
+      }
+
+      if (slug === 'gitignore-generator') {
+        body.innerHTML = `
+          <div class="flex flex-wrap gap-2 text-xs text-ink">
+            ${Object.keys(GITIGNORE_TEMPLATES)
+              .map((k, i) => `<label class="inline-flex items-center gap-1.5 rounded-lg border border-border-line bg-page/60 px-2.5 py-1.5 cursor-pointer"><input type="checkbox" data-gi-k="${k}" ${i < 2 || k === 'VSCode' ? 'checked' : ''} class="rounded" /> ${k}</label>`)
+              .join('')}
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs"><span class="font-semibold text-slate-muted">.gitignore Output</span><button type="button" data-gi-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button></div>
+            <textarea data-gi-out rows="11" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 font-mono text-xs"></textarea>
+          </div>`;
+        const outEl = body.querySelector<HTMLTextAreaElement>('[data-gi-out]')!;
+        const update = () => {
+          const picked = Array.from(body.querySelectorAll<HTMLInputElement>('[data-gi-k]:checked')).map((c) => c.dataset.giK!);
+          outEl.value = picked.map((k) => `# ${k}\n${GITIGNORE_TEMPLATES[k]}`).join('\n\n');
+        };
+        body.querySelectorAll('[data-gi-k]').forEach((el) => el.addEventListener('change', update));
+        body.querySelector('[data-gi-copy]')?.addEventListener('click', async (e) => {
+          await navigator.clipboard.writeText(outEl.value);
+          (e.currentTarget as HTMLElement).textContent = 'Copied!';
+        });
+        update();
+        return;
+      }
+
+      if (slug === 'conventional-commit') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Type</span>
+              <select data-cc-type class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card">
+                ${['feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'chore', 'ci'].map((t) => `<option value="${t}">${t}</option>`).join('')}
+              </select>
+            </label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Scope (optional)</span><input type="text" data-cc-scope value="auth" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="inline-flex items-center gap-1.5 self-end pb-2 cursor-pointer"><input type="checkbox" data-cc-brk class="rounded" /> Breaking Change (!)</label>
+          </div>
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">Subject</span><input type="text" data-cc-sub value="add JWT signature verification helper" class="w-full px-3 py-1.5 rounded-lg border border-border-line text-xs" /></label>
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">Body (optional)</span><textarea data-cc-body rows="3" class="w-full p-2.5 rounded-lg border border-border-line text-xs"></textarea></label>
+          <div class="flex justify-between items-center text-xs"><span class="font-semibold text-slate-muted">Formatted Commit Message</span><button type="button" data-cc-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button></div>
+          <textarea data-cc-out rows="4" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 font-mono text-xs"></textarea>`;
+        const outEl = body.querySelector<HTMLTextAreaElement>('[data-cc-out]')!;
+        const update = () => {
+          const t = body.querySelector<HTMLSelectElement>('[data-cc-type]')!.value;
+          const s = body.querySelector<HTMLInputElement>('[data-cc-scope]')!.value.trim();
+          const b = body.querySelector<HTMLInputElement>('[data-cc-brk]')!.checked;
+          const sub = body.querySelector<HTMLInputElement>('[data-cc-sub]')!.value.trim();
+          const txt = body.querySelector<HTMLTextAreaElement>('[data-cc-body]')!.value.trim();
+          const header = `${t}${s ? `(${s})` : ''}${b ? '!' : ''}: ${sub}`;
+          outEl.value = txt ? `${header}\n\n${txt}` : header;
+        };
+        body.querySelectorAll('input, select, textarea').forEach((el) => {
+          if (el !== outEl) { el.addEventListener('input', update); el.addEventListener('change', update); }
+        });
+        body.querySelector('[data-cc-copy]')?.addEventListener('click', async (e) => {
+          await navigator.clipboard.writeText(outEl.value);
+          (e.currentTarget as HTMLElement).textContent = 'Copied!';
+        });
+        update();
+        return;
+      }
+
+      if (slug === 'git-branch-name') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Prefix</span>
+              <select data-gb-pre class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card">
+                <option value="feat">feat/</option><option value="fix">fix/</option><option value="chore">chore/</option><option value="docs">docs/</option>
+              </select>
+            </label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Ticket ID (optional)</span><input type="text" data-gb-tick value="ENG-142" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Description</span><input type="text" data-gb-desc value="Fix CSV delimiter auto detection" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line" /></label>
+          </div>
+          <div class="rounded-xl border border-border-line bg-page/55 p-3.5 flex items-center justify-between gap-2">
+            <span class="font-mono text-sm font-bold text-brand break-all" data-gb-out></span>
+            <button type="button" data-gb-copy class="text-xs font-semibold text-brand hover:underline cursor-pointer">Copy</button>
+          </div>`;
+        const outEl = body.querySelector<HTMLElement>('[data-gb-out]')!;
+        const update = () => {
+          const pre = body.querySelector<HTMLSelectElement>('[data-gb-pre]')!.value;
+          const tick = body.querySelector<HTMLInputElement>('[data-gb-tick]')!.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+          const desc = body.querySelector<HTMLInputElement>('[data-gb-desc]')!.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          outEl.textContent = `${pre}/${[tick, desc].filter(Boolean).join('-')}`;
+        };
+        body.querySelectorAll('input, select').forEach((el) => { el.addEventListener('input', update); el.addEventListener('change', update); });
+        body.querySelector('[data-gb-copy]')?.addEventListener('click', async (e) => {
+          await navigator.clipboard.writeText(outEl.textContent || '');
+          (e.currentTarget as HTMLElement).textContent = 'Copied!';
+        });
+        update();
+        return;
+      }
+
+      if (slug === 'semver-calculator' || slug === 'semver-parser') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Version (SemVer)</span><input type="text" data-sv-v value="2.4.1-beta.2+build.9" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Range / Compare Target</span><input type="text" data-sv-r value="^2.0.0" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+          </div>
+          <div data-sv-out class="space-y-2.5 text-xs"></div>`;
+        const vIn = body.querySelector<HTMLInputElement>('[data-sv-v]')!;
+        const rIn = body.querySelector<HTMLInputElement>('[data-sv-r]')!;
+        const outEl = body.querySelector<HTMLElement>('[data-sv-out]')!;
+        const render = () => {
+          const p = parseSemver(vIn.value);
+          if (!p) {
+            outEl.innerHTML = '<div class="text-red-600 font-semibold">Invalid Semantic Version (expected MAJOR.MINOR.PATCH).</div>';
+            return;
+          }
+          const cmpMatch = matchesSemverRange(vIn.value, rIn.value);
+          const cmp = compareSemver(vIn.value, rIn.value.replace(/^[\^~>=<]+/, ''));
+          outEl.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              ${[
+                ['Major', p.major],
+                ['Minor', p.minor],
+                ['Patch', p.patch],
+                ['Pre-release', p.prerelease || '—'],
+                ['Build', p.build || '—']
+              ].map(([k, v]) => `<div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">${k}</div><div class="font-mono font-bold text-ink">${esc(String(v))}</div></div>`).join('')}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="rounded-xl border border-border-line bg-page/45 p-2.5">Next Patch: <strong class="font-mono text-brand">${p.major}.${p.minor}.${p.patch + 1}</strong></div>
+              <div class="rounded-xl border border-border-line bg-page/45 p-2.5">Next Minor: <strong class="font-mono text-brand">${p.major}.${p.minor + 1}.0</strong></div>
+              <div class="rounded-xl border border-border-line bg-page/45 p-2.5">Next Major: <strong class="font-mono text-brand">${p.major + 1}.0.0</strong></div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/45 p-3 font-medium text-ink">
+              Matches range <code class="font-mono">${esc(rIn.value)}</code>: <strong class="${cmpMatch ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}">${cmpMatch ? 'YES' : 'NO'}</strong>
+              <span class="text-slate-muted ml-3">(Comparison vs base: ${cmp === 0 ? 'equal' : cmp > 0 ? 'newer' : 'older'})</span>
+            </div>`;
+        };
+        [vIn, rIn].forEach((el) => el.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      if (slug === 'github-url-parser') {
+        body.innerHTML = `
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">GitHub URL</span><input type="text" data-gh-url value="https://github.com/withastro/astro/blob/main/README.md" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-xs" /></label>
+          <div data-gh-out class="space-y-2 text-xs"></div>`;
+        const urlIn = body.querySelector<HTMLInputElement>('[data-gh-url]')!;
+        const outEl = body.querySelector<HTMLElement>('[data-gh-out]')!;
+        const render = () => {
+          const m = urlIn.value.trim().match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)(?:\/(?:blob|tree)\/([^/]+)(?:\/(.+))?)?/i);
+          if (!m) {
+            outEl.innerHTML = '<div class="text-red-600 font-semibold">Enter a valid github.com/owner/repo URL.</div>';
+            return;
+          }
+          const [, owner, repoClean, branch = 'main', filePath = ''] = m;
+          const repo = repoClean.replace(/\.git$/, '');
+          const rawUrl = filePath ? `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}` : 'N/A (root repo)';
+          outEl.innerHTML = [
+            ['Owner / Org', owner],
+            ['Repository', repo],
+            ['Branch / Ref', branch],
+            ['File Path', filePath || '(root)'],
+            ['Clone HTTPS', `https://github.com/${owner}/${repo}.git`],
+            ['Archive ZIP', `https://github.com/${owner}/${repo}/archive/refs/heads/${branch}.zip`],
+            ['Raw File URL', rawUrl]
+          ]
+            .map(([k, v]) => `<div class="rounded-xl border border-border-line bg-page/55 p-2.5 flex justify-between gap-3"><span class="text-slate-muted shrink-0">${k}</span><span class="font-mono text-ink truncate">${esc(v)}</span></div>`)
+            .join('');
+        };
+        urlIn.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // number-base-converter (BigInt base 2..36!)
+      body.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-ink">
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">Input Number (any integer size)</span><input type="text" data-nb-val value="255" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">Input Radix (Base 2–36)</span><input type="number" data-nb-base value="10" min="2" max="36" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+        </div>
+        <div data-nb-out class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>`;
+      const valIn = body.querySelector<HTMLInputElement>('[data-nb-val]')!;
+      const baseIn = body.querySelector<HTMLInputElement>('[data-nb-base]')!;
+      const outEl = body.querySelector<HTMLElement>('[data-nb-out]')!;
+
+      const parseBigIntRadix = (str: string, radix: number): bigint => {
+        const clean = str.trim().toLowerCase();
+        if (!clean) throw new Error('Empty input');
+        const neg = clean.startsWith('-');
+        const bodyStr = neg ? clean.slice(1) : clean;
+        const digits = '0123456789abcdefghijklmnopqrstuvwxyz';
+        let res = 0n;
+        const r = BigInt(radix);
+        for (const ch of bodyStr) {
+          const idx = digits.indexOf(ch);
+          if (idx < 0 || idx >= radix) throw new Error(`Invalid digit "${ch}" for base ${radix}`);
+          res = res * r + BigInt(idx);
+        }
+        return neg ? -res : res;
+      };
+
+      const render = () => {
+        try {
+          const r = Math.max(2, Math.min(36, Number(baseIn.value || 10)));
+          const big = parseBigIntRadix(valIn.value, r);
+          outEl.innerHTML = [
+            ['Binary (Base 2)', big.toString(2)],
+            ['Octal (Base 8)', big.toString(8)],
+            ['Decimal (Base 10)', big.toString(10)],
+            ['Hexadecimal (Base 16)', big.toString(16).toUpperCase()],
+            ['Base 36', big.toString(36).toUpperCase()]
+          ]
+            .map(([l, v]) => `<div class="rounded-xl border border-border-line bg-page/55 p-3"><div class="text-slate-muted">${l}</div><div class="font-mono font-bold text-ink break-all mt-0.5">${esc(v)}</div></div>`)
+            .join('');
+        } catch (e) {
+          outEl.innerHTML = `<div class="text-red-600 font-semibold col-span-2">${esc(e instanceof Error ? e.message : String(e))}</div>`;
+        }
+      };
+      [valIn, baseIn].forEach((el) => el.addEventListener('input', render));
+      render();
+    });
+  };
+
+  initGitSemverTime();
+  document.addEventListener('astro:page-load', initGitSemverTime);
+</script>

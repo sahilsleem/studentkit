@@ -30,7 +30,7 @@ export interface Props {
           <input type="number" id="ck-t" placeholder="e.g. 20" min="0" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
         </div>
 
-        <button id="ck-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="ck-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Concentration & Half-Life
         </button>
       </div>
@@ -43,7 +43,7 @@ export interface Props {
 
         <div class="pt-3 border-t border-border-line/80 mt-4 text-xs text-slate-muted">
           <span>Half-Life (t₁/₂ = ln 2 / k): </span>
-          <strong id="ck-thalf" class="text-ink font-mono break-words">13.86 s</strong>
+          <strong id="ck-thalf" class="text-ink font-mono break-words">--</strong>
         </div>
       </div>
     </div>
@@ -51,30 +51,36 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const order = (document.getElementById('ck-order') as HTMLSelectElement)?.value || '1';
-    const a0 = parseFloat((document.getElementById('ck-a0') as HTMLInputElement)?.value || '1');
-    const k = parseFloat((document.getElementById('ck-k') as HTMLInputElement)?.value || '0.01');
-    const t = parseFloat((document.getElementById('ck-t') as HTMLInputElement)?.value || '0');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('ck-order');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    let at = 0;
-    let thalf = 0;
-
-    if (order === '1') {
-      at = a0 * Math.exp(-k * t);
-      thalf = Math.log(2) / k;
-    } else if (order === '0') {
-      at = Math.max(0, a0 - k * t);
-      thalf = a0 / (2 * k);
-    } else if (order === '2') {
-      at = 1 / (k * t + 1 / a0);
-      thalf = 1 / (k * a0);
-    }
-
-    document.getElementById('ck-at')!.textContent = at.toFixed(3) + ' M';
-    document.getElementById('ck-thalf')!.textContent = thalf.toFixed(2) + ' s';
-  }
-
-
-  document.getElementById('ck-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const order = (document.getElementById('ck-order') as HTMLSelectElement)?.value || '1';
+        const a0 = parseFloat((document.getElementById('ck-a0') as HTMLInputElement)?.value || '1');
+        const k = parseFloat((document.getElementById('ck-k') as HTMLInputElement)?.value || '0.01');
+        const t = parseFloat((document.getElementById('ck-t') as HTMLInputElement)?.value || '0');
+    
+        let at = 0;
+        let thalf = 0;
+    
+        if (order === '1') {
+          at = a0 * Math.exp(-k * t);
+          thalf = Math.log(2) / k;
+        } else if (order === '0') {
+          at = Math.max(0, a0 - k * t);
+          thalf = a0 / (2 * k);
+        } else if (order === '2') {
+          at = 1 / (k * t + 1 / a0);
+          thalf = 1 / (k * a0);
+        }
+    
+        document.getElementById('ck-at')!.textContent = at.toFixed(3) + ' M';
+        document.getElementById('ck-thalf')!.textContent = thalf.toFixed(2) + ' s';
+      }
+    
+    
+      document.getElementById('ck-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

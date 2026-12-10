@@ -1,0 +1,544 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-media-video data-slug={slug}>
+  <div data-mvg-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createDemoVideoFile, encodeGifFromFrames } from '../../utils/mediaEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function gcdNum(a: number, b: number): number {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b) { const t = b; b = a % b; a = t; }
+    return a || 1;
+  }
+
+  async function seekVideo(video: HTMLVideoElement, timeSec: number): Promise<void> {
+    if (Math.abs(video.currentTime - timeSec) < 0.01) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        video.removeEventListener('seeked', done);
+        resolve();
+      };
+      video.addEventListener('seeked', done, { once: true });
+      video.currentTime = Math.max(0, Math.min(video.duration || 0, timeSec));
+    });
+  }
+
+  function initMediaVideo() {
+    document.querySelectorAll<HTMLElement>('[data-media-video]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-mvg-root]')!;
+
+      // 1. IMAGES TO GIF (gif-maker-media)
+      if (slug === 'gif-maker-media') {
+        const framesData: { name: string; img: HTMLImageElement; src: string }[] = [];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer inline-flex items-center gap-2">
+              Upload Images (PNG / JPG / WebP)
+              <input type="file" accept="image/*" multiple data-gm-files class="hidden" />
+            </label>
+            <button type="button" data-gm-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Frames</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Frame Delay (ms)</span>
+              <input type="number" min="40" max="2000" step="20" value="250" data-gm-delay class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Output Width (px)</span>
+              <input type="number" min="64" max="800" step="16" value="320" data-gm-width class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <div class="flex items-end">
+              <button type="button" data-gm-build class="sk-btn-primary w-full py-2 text-xs rounded-lg font-semibold">Build Animated GIF</button>
+            </div>
+          </div>
+          <div data-gm-thumbs class="flex flex-wrap gap-2"></div>
+          <div data-gm-out class="rounded-xl border border-line bg-surface-raised/60 p-4 flex flex-col items-center gap-3 hidden">
+            <img data-gm-preview alt="Animated GIF preview" class="max-h-72 rounded-lg border border-line bg-white" />
+            <div class="flex items-center gap-3">
+              <span data-gm-info class="text-xs font-mono text-ink-muted"></span>
+              <a data-gm-dl download="animated.gif" class="sk-btn-primary px-4 py-2 text-xs rounded-lg">Download GIF</a>
+            </div>
+          </div>
+        `;
+
+        const thumbsEl = container.querySelector<HTMLElement>('[data-gm-thumbs]')!;
+        const outBox = container.querySelector<HTMLElement>('[data-gm-out]')!;
+        const previewImg = container.querySelector<HTMLImageElement>('[data-gm-preview]')!;
+        const infoEl = container.querySelector<HTMLElement>('[data-gm-info]')!;
+        const dlEl = container.querySelector<HTMLAnchorElement>('[data-gm-dl]')!;
+
+        const renderThumbs = () => {
+          thumbsEl.innerHTML = framesData.map((f, i) => `
+            <div class="relative rounded-lg border border-line overflow-hidden bg-surface">
+              <img src="${esc(f.src)}" alt="${esc(f.name)}" class="w-16 h-16 object-cover" />
+              <span class="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[10px] text-center font-mono">#${i + 1}</span>
+            </div>
+          `).join('');
+        };
+
+        const buildGif = () => {
+          if (!framesData.length) return;
+          const w = Math.max(64, Math.min(800, Number(container.querySelector<HTMLInputElement>('[data-gm-width]')!.value) || 320));
+          const delay = Math.max(40, Number(container.querySelector<HTMLInputElement>('[data-gm-delay]')!.value) || 250);
+          const first = framesData[0].img;
+          const h = Math.max(48, Math.round((w * (first.naturalHeight || 240)) / (first.naturalWidth || 320)));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d')!;
+          const imgDatas: ImageData[] = [];
+          for (const f of framesData) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(f.img, 0, 0, w, h);
+            imgDatas.push(ctx.getImageData(0, 0, w, h));
+          }
+          const gif = encodeGifFromFrames(imgDatas, delay);
+          const url = URL.createObjectURL(gif);
+          previewImg.src = url;
+          dlEl.href = url;
+          infoEl.textContent = `${framesData.length} frames · ${w}×${h} · ${(gif.size / 1024).toFixed(1)} KB`;
+          outBox.classList.remove('hidden');
+        };
+
+        const loadSampleFrames = async () => {
+          framesData.length = 0;
+          const colors = ['#B45309', '#92400E', '#1E1710', '#D97706', '#78350F'];
+          for (let i = 0; i < colors.length; i++) {
+            const c = document.createElement('canvas');
+            c.width = 320; c.height = 200;
+            const ctx = c.getContext('2d')!;
+            ctx.fillStyle = '#FBF8F1';
+            ctx.fillRect(0, 0, 320, 200);
+            ctx.fillStyle = colors[i];
+            ctx.fillRect(20 + i * 24, 30, 120, 140);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 28px sans-serif';
+            ctx.fillText(`Frame ${i + 1}`, 35 + i * 24, 110);
+            const src = c.toDataURL('image/png');
+            const img = new Image();
+            await new Promise<void>((res) => { img.onload = () => res(); img.src = src; });
+            framesData.push({ name: `frame-${i + 1}.png`, img, src });
+          }
+          renderThumbs();
+          buildGif();
+        };
+
+        container.querySelector<HTMLInputElement>('[data-gm-files]')!.addEventListener('change', async (e) => {
+          const files = [...((e.target as HTMLInputElement).files || [])];
+          framesData.length = 0;
+          for (const f of files) {
+            const src = URL.createObjectURL(f);
+            const img = new Image();
+            await new Promise<void>((res) => { img.onload = () => res(); img.src = src; });
+            framesData.push({ name: f.name, img, src });
+          }
+          renderThumbs();
+          buildGif();
+        });
+        container.querySelector('[data-gm-sample]')!.addEventListener('click', loadSampleFrames);
+        container.querySelector('[data-gm-build]')!.addEventListener('click', buildGif);
+        loadSampleFrames();
+        return;
+      }
+
+      // 2. VIDEO TOOLS (12 tools)
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer inline-flex items-center gap-2">
+            Upload Video (MP4 / WebM / MOV)
+            <input type="file" accept="video/*" data-mv-file class="hidden" />
+          </label>
+          <button type="button" data-mv-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Video</button>
+          <span data-mv-fname class="text-xs text-ink-muted font-mono truncate">No video loaded yet</span>
+        </div>
+        <div data-mv-controls class="space-y-3"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-2">
+            <div class="text-xs font-semibold text-ink">Source Video</div>
+            <video controls muted playsinline data-mv-src class="w-full max-h-72 rounded-lg bg-black"></video>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-2" data-mv-output-box>
+            <div class="text-xs font-semibold text-ink" data-mv-out-lbl>Output / Results</div>
+            <div data-mv-stage class="min-h-[160px] flex flex-col items-center justify-center gap-3 text-xs text-ink-muted">
+              Load a video or click Load Sample Video to begin.
+            </div>
+          </div>
+        </div>
+        <div data-mv-stats class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      `;
+
+      const fileEl = container.querySelector<HTMLInputElement>('[data-mv-file]')!;
+      const fnameEl = container.querySelector<HTMLElement>('[data-mv-fname]')!;
+      const controlsEl = container.querySelector<HTMLElement>('[data-mv-controls]')!;
+      const srcVideo = container.querySelector<HTMLVideoElement>('[data-mv-src]')!;
+      const stageEl = container.querySelector<HTMLElement>('[data-mv-stage]')!;
+      const statsEl = container.querySelector<HTMLElement>('[data-mv-stats]')!;
+
+      let currentFile: File | null = null;
+      let srcUrl = '';
+
+      if (slug === 'video-frames') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Capture Time (sec)</span>
+            <input type="number" step="0.1" min="0" value="0.5" data-vf-time class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Batch Frame Count</span>
+            <input type="number" min="2" max="12" value="4" data-vf-cnt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <div class="flex items-end"><button type="button" data-vf-one class="sk-btn-primary w-full py-2 text-xs rounded-lg">Grab Single Frame</button></div>
+          <div class="flex items-end"><button type="button" data-vf-all class="sk-btn w-full py-2 text-xs rounded-lg">Extract Interval Frames</button></div>
+        </div>`;
+      } else if (slug === 'video-thumbnails') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Grid Columns</span>
+            <input type="number" min="2" max="6" value="3" data-vt-cols class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Grid Rows</span>
+            <input type="number" min="1" max="6" value="3" data-vt-rows class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <div class="flex items-end"><button type="button" data-vt-go class="sk-btn-primary w-full py-2 text-xs rounded-lg">Generate Sheet</button></div>
+        </div>`;
+      } else if (slug === 'video-to-gif') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Start (sec)</span>
+            <input type="number" step="0.1" min="0" value="0" data-vg-s class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>End (sec)</span>
+            <input type="number" step="0.1" min="0.2" value="1.2" data-vg-e class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>FPS (4–15)</span>
+            <input type="number" min="4" max="15" value="8" data-vg-fps class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Width (px)</span>
+            <input type="number" min="120" max="640" step="20" value="320" data-vg-w class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <div class="flex items-end"><button type="button" data-vg-go class="sk-btn-primary w-full py-2 text-xs rounded-lg">Convert to GIF</button></div>
+        </div>`;
+      } else if (slug !== 'video-inspector') {
+        const extraControl =
+          slug === 'video-trim' ? `<div class="grid grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Start (sec)</span><input type="number" step="0.1" min="0" value="0" data-vp-start class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>
+            <label class="block space-y-1"><span>End (sec)</span><input type="number" step="0.1" min="0.2" value="1.0" data-vp-end class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>
+          </div>`
+          : slug === 'video-crop' ? `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Aspect Ratio</span>
+            <select data-vp-crop class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <option value="1:1" selected>1:1 (Square)</option>
+              <option value="9:16">9:16 (Vertical Reels/Shorts)</option>
+              <option value="4:5">4:5 (Portrait Feed)</option>
+              <option value="16:9">16:9 (Widescreen)</option>
+            </select></label>`
+          : slug === 'video-compress' ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Target Video Bitrate</span>
+              <select data-vp-bps class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+                <option value="400000">Low (400 kbps — Smallest)</option>
+                <option value="900000" selected>Medium (900 kbps — Balanced)</option>
+                <option value="2000000">High (2 Mbps — Crisp)</option>
+              </select></label>
+            <label class="block space-y-1"><span>Scale Resolution</span>
+              <select data-vp-scale class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+                <option value="1">100% Original</option>
+                <option value="0.75">75%</option>
+                <option value="0.5" selected>50% Half-Size</option>
+              </select></label></div>`
+          : slug === 'video-resize' ? `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Target Width (px, keeps aspect)</span>
+            <input type="number" min="160" max="1920" step="10" value="320" data-vp-w class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" /></label>`
+          : slug === 'video-rotate' ? `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Transform</span>
+            <select data-vp-rot class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <option value="90" selected>Rotate 90° Clockwise</option>
+              <option value="180">Rotate 180°</option>
+              <option value="270">Rotate 270° (90° CCW)</option>
+              <option value="flipH">Flip Horizontal (Mirror)</option>
+              <option value="flipV">Flip Vertical</option>
+            </select></label>`
+          : slug === 'video-speed' ? `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Playback Speed</span>
+            <select data-vp-spd class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono">
+              <option value="0.5">0.5× (Slow Motion)</option>
+              <option value="1.5">1.5× (Faster)</option>
+              <option value="2.0" selected>2.0× (Double Speed)</option>
+            </select></label>`
+          : slug === 'video-converter' ? `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Target Container / Codec</span>
+            <select data-vp-fmt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <option value="video/webm;codecs=vp9">WebM (VP9)</option>
+              <option value="video/webm">WebM (Default)</option>
+              <option value="video/mp4">MP4 (if browser supports)</option>
+            </select></label>`
+          : `<div class="text-xs text-ink-muted">Audio tracks will be stripped cleanly from the output video stream.</div>`;
+
+        controlsEl.innerHTML = `<div class="space-y-3">
+          ${extraControl}
+          <button type="button" data-vp-run class="sk-btn-primary px-5 py-2 text-xs rounded-lg font-semibold">Process & Export Video</button>
+        </div>`;
+      }
+
+      const updateInspectorStats = () => {
+        const w = srcVideo.videoWidth || 0;
+        const h = srcVideo.videoHeight || 0;
+        const g = w && h ? gcdNum(w, h) : 1;
+        statsEl.innerHTML = [
+          card('Resolution', w ? `${w} × ${h} px` : '—', true),
+          card('Duration', Number.isFinite(srcVideo.duration) ? `${srcVideo.duration.toFixed(2)} s` : '—'),
+          card('Aspect Ratio', w ? `${w / g}:${h / g}` : '—'),
+          card('File Size / Type', currentFile ? `${(currentFile.size / 1024).toFixed(0)} KB · ${currentFile.type || 'video'}` : '—')
+        ].join('');
+      };
+
+      const renderVideoInspector = async () => {
+        await seekVideo(srcVideo, Math.min(0.4, (srcVideo.duration || 1) / 2));
+        const c = document.createElement('canvas');
+        c.width = srcVideo.videoWidth || 480;
+        c.height = srcVideo.videoHeight || 270;
+        c.getContext('2d')!.drawImage(srcVideo, 0, 0, c.width, c.height);
+        const png = c.toDataURL('image/png');
+        stageEl.innerHTML = `<img src="${png}" alt="Frame preview" class="max-h-64 rounded-lg border border-line" />
+          <a href="${png}" download="video-frame.png" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Save Preview Frame PNG</a>`;
+      };
+
+      const runFrames = async (batch: boolean) => {
+        if (!srcVideo.videoWidth) return;
+        const dur = srcVideo.duration || 1;
+        const times = batch
+          ? Array.from({ length: Math.max(2, Math.min(12, +(controlsEl.querySelector<HTMLInputElement>('[data-vf-cnt]')?.value || 4))) }, (_, i, a) => (dur * (i + 0.5)) / a.length)
+          : [Math.max(0, Math.min(dur, +(controlsEl.querySelector<HTMLInputElement>('[data-vf-time]')?.value || 0)))];
+        const items: string[] = [];
+        const c = document.createElement('canvas');
+        c.width = srcVideo.videoWidth;
+        c.height = srcVideo.videoHeight;
+        const ctx = c.getContext('2d')!;
+        for (let i = 0; i < times.length; i++) {
+          await seekVideo(srcVideo, times[i]);
+          ctx.drawImage(srcVideo, 0, 0, c.width, c.height);
+          const url = c.toDataURL('image/png');
+          items.push(`<div class="space-y-1 text-center">
+            <img src="${url}" alt="Frame at ${times[i].toFixed(2)}s" class="w-full rounded border border-line" />
+            <a href="${url}" download="frame-${times[i].toFixed(2)}s.png" class="inline-block text-[11px] text-accent underline font-mono">${times[i].toFixed(2)}s PNG</a>
+          </div>`);
+        }
+        stageEl.innerHTML = `<div class="grid grid-cols-2 gap-2.5 w-full">${items.join('')}</div>`;
+      };
+
+      const runThumbnails = async () => {
+        if (!srcVideo.videoWidth) return;
+        const cols = Math.max(2, Math.min(6, +(controlsEl.querySelector<HTMLInputElement>('[data-vt-cols]')?.value || 3)));
+        const rows = Math.max(1, Math.min(6, +(controlsEl.querySelector<HTMLInputElement>('[data-vt-rows]')?.value || 3)));
+        const total = cols * rows;
+        const tw = 220;
+        const th = Math.round((tw * srcVideo.videoHeight) / srcVideo.videoWidth);
+        const sheet = document.createElement('canvas');
+        sheet.width = cols * tw + (cols + 1) * 8;
+        sheet.height = rows * th + (rows + 1) * 8;
+        const ctx = sheet.getContext('2d')!;
+        ctx.fillStyle = '#1E1710';
+        ctx.fillRect(0, 0, sheet.width, sheet.height);
+        const dur = srcVideo.duration || 1;
+        for (let i = 0; i < total; i++) {
+          const t = (dur * (i + 0.5)) / total;
+          await seekVideo(srcVideo, t);
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const x = 8 + col * (tw + 8);
+          const y = 8 + row * (th + 8);
+          ctx.drawImage(srcVideo, x, y, tw, th);
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          ctx.fillRect(x + 4, y + th - 20, 48, 16);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '11px monospace';
+          ctx.fillText(`${t.toFixed(1)}s`, x + 8, y + th - 8);
+        }
+        const url = sheet.toDataURL('image/png');
+        stageEl.innerHTML = `<img src="${url}" alt="Video contact sheet" class="max-h-72 rounded-lg border border-line" />
+          <a href="${url}" download="video-thumbnails.png" class="sk-btn-primary px-4 py-2 text-xs rounded-lg">Download Contact Sheet PNG</a>`;
+      };
+
+      const runVideoToGif = async () => {
+        if (!srcVideo.videoWidth) return;
+        const dur = srcVideo.duration || 1;
+        const s = Math.max(0, +(controlsEl.querySelector<HTMLInputElement>('[data-vg-s]')?.value || 0));
+        const e = Math.min(dur, Math.max(s + 0.2, +(controlsEl.querySelector<HTMLInputElement>('[data-vg-e]')?.value || dur)));
+        const fps = Math.max(4, Math.min(15, +(controlsEl.querySelector<HTMLInputElement>('[data-vg-fps]')?.value || 8)));
+        const w = Math.max(120, Math.min(640, +(controlsEl.querySelector<HTMLInputElement>('[data-vg-w]')?.value || 320)));
+        const h = Math.round((w * srcVideo.videoHeight) / srcVideo.videoWidth);
+        const step = 1 / fps;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d')!;
+        const frames: ImageData[] = [];
+        stageEl.innerHTML = '<div class="font-mono text-ink">Capturing frames & encoding GIF...</div>';
+        for (let t = s; t <= e && frames.length < 40; t += step) {
+          await seekVideo(srcVideo, t);
+          ctx.drawImage(srcVideo, 0, 0, w, h);
+          frames.push(ctx.getImageData(0, 0, w, h));
+        }
+        const gif = encodeGifFromFrames(frames, Math.round(1000 / fps));
+        const url = URL.createObjectURL(gif);
+        stageEl.innerHTML = `<img src="${url}" alt="Video GIF" class="max-h-64 rounded-lg border border-line" />
+          <div class="flex items-center gap-3"><span class="font-mono">${frames.length} frames · ${(gif.size / 1024).toFixed(0)} KB</span>
+          <a href="${url}" download="video.gif" class="sk-btn-primary px-4 py-2 text-xs rounded-lg">Download GIF</a></div>`;
+      };
+
+      const runRealTimeEncode = async () => {
+        if (!srcVideo.videoWidth) return;
+        const dur = srcVideo.duration || 1;
+        let startSec = 0;
+        let endSec = dur;
+        let spd = 1;
+        let rot = '0';
+        let bps = 1_200_000;
+        let mime = 'video/webm';
+
+        let outW = srcVideo.videoWidth;
+        let outH = srcVideo.videoHeight;
+        let sx = 0, sy = 0, sw = outW, sh = outH;
+
+        if (slug === 'video-trim') {
+          startSec = Math.max(0, +(controlsEl.querySelector<HTMLInputElement>('[data-vp-start]')?.value || 0));
+          endSec = Math.min(dur, Math.max(startSec + 0.1, +(controlsEl.querySelector<HTMLInputElement>('[data-vp-end]')?.value || dur)));
+        } else if (slug === 'video-crop') {
+          const ratioStr = controlsEl.querySelector<HTMLSelectElement>('[data-vp-crop]')?.value || '1:1';
+          const [rw, rh] = ratioStr.split(':').map(Number);
+          const targetR = rw / rh;
+          if (sw / sh > targetR) {
+            sw = Math.round(sh * targetR);
+            sx = Math.round((srcVideo.videoWidth - sw) / 2);
+          } else {
+            sh = Math.round(sw / targetR);
+            sy = Math.round((srcVideo.videoHeight - sh) / 2);
+          }
+          outW = sw; outH = sh;
+        } else if (slug === 'video-compress') {
+          bps = +(controlsEl.querySelector<HTMLSelectElement>('[data-vp-bps]')?.value || 900000);
+          const sc = +(controlsEl.querySelector<HTMLSelectElement>('[data-vp-scale]')?.value || 0.5);
+          outW = Math.max(64, Math.round(outW * sc));
+          outH = Math.max(64, Math.round(outH * sc));
+        } else if (slug === 'video-resize') {
+          outW = Math.max(64, +(controlsEl.querySelector<HTMLInputElement>('[data-vp-w]')?.value || 320));
+          outH = Math.max(64, Math.round((outW * srcVideo.videoHeight) / srcVideo.videoWidth));
+        } else if (slug === 'video-rotate') {
+          rot = controlsEl.querySelector<HTMLSelectElement>('[data-vp-rot]')?.value || '90';
+          if (rot === '90' || rot === '270') [outW, outH] = [outH, outW];
+        } else if (slug === 'video-speed') {
+          spd = +(controlsEl.querySelector<HTMLSelectElement>('[data-vp-spd]')?.value || 2);
+        } else if (slug === 'video-converter') {
+          const req = controlsEl.querySelector<HTMLSelectElement>('[data-vp-fmt]')?.value || 'video/webm';
+          mime = MediaRecorder.isTypeSupported(req) ? req : 'video/webm';
+        }
+
+        const c = document.createElement('canvas');
+        c.width = outW;
+        c.height = outH;
+        const ctx = c.getContext('2d')!;
+        const stream = c.captureStream(24);
+        const recMime = MediaRecorder.isTypeSupported(mime) ? mime : 'video/webm';
+        const rec = new MediaRecorder(stream, { mimeType: recMime, videoBitsPerSecond: bps });
+        const chunks: BlobPart[] = [];
+        rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+
+        stageEl.innerHTML = `<div class="font-mono text-ink">Re-encoding ${outW}×${outH} (${slug})...</div>`;
+        await seekVideo(srcVideo, startSec);
+        srcVideo.playbackRate = spd;
+        srcVideo.muted = true;
+
+        const donePromise = new Promise<Blob>((resolve) => {
+          rec.onstop = () => resolve(new Blob(chunks, { type: recMime.split(';')[0] }));
+        });
+
+        rec.start();
+        await srcVideo.play();
+
+        const drawFrame = () => {
+          if (srcVideo.paused || srcVideo.ended || srcVideo.currentTime >= endSec || !document.body.contains(container)) {
+            srcVideo.pause();
+            srcVideo.playbackRate = 1;
+            if (rec.state !== 'inactive') rec.stop();
+            return;
+          }
+          ctx.save();
+          ctx.clearRect(0, 0, outW, outH);
+          ctx.translate(outW / 2, outH / 2);
+          if (rot === '90') ctx.rotate(Math.PI / 2);
+          else if (rot === '180') ctx.rotate(Math.PI);
+          else if (rot === '270') ctx.rotate(-Math.PI / 2);
+          else if (rot === 'flipH') ctx.scale(-1, 1);
+          else if (rot === 'flipV') ctx.scale(1, -1);
+          const drawW = rot === '90' || rot === '270' ? outH : outW;
+          const drawH = rot === '90' || rot === '270' ? outW : outH;
+          ctx.drawImage(srcVideo, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+          requestAnimationFrame(drawFrame);
+        };
+        requestAnimationFrame(drawFrame);
+
+        const outBlob = await donePromise;
+        const outUrl = URL.createObjectURL(outBlob);
+        const ext = recMime.includes('mp4') ? 'mp4' : 'webm';
+        stageEl.innerHTML = `<video controls playsinline src="${outUrl}" class="w-full max-h-64 rounded-lg bg-black"></video>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-mono">${outW}×${outH} · ${(outBlob.size / 1024).toFixed(0)} KB</span>
+            <a href="${outUrl}" download="${esc(slug)}.${ext}" class="sk-btn-primary px-4 py-2 text-xs rounded-lg">Download ${ext.toUpperCase()}</a>
+          </div>`;
+      };
+
+      const loadVideoFile = (f: File) => {
+        currentFile = f;
+        fnameEl.textContent = `${f.name} (${(f.size / 1024).toFixed(0)} KB)`;
+        if (srcUrl) URL.revokeObjectURL(srcUrl);
+        srcUrl = URL.createObjectURL(f);
+        srcVideo.src = srcUrl;
+        srcVideo.onloadedmetadata = async () => {
+          updateInspectorStats();
+          if (slug === 'video-inspector') await renderVideoInspector();
+          else if (slug === 'video-frames') await runFrames(true);
+          else if (slug === 'video-thumbnails') await runThumbnails();
+          else if (slug === 'video-to-gif') await runVideoToGif();
+          else stageEl.innerHTML = `<div class="text-xs text-ink-muted">Video ready (${srcVideo.videoWidth}×${srcVideo.videoHeight}). Adjust options and click Process & Export Video.</div>`;
+        };
+      };
+
+      fileEl.addEventListener('change', () => {
+        const f = fileEl.files?.[0];
+        if (f) loadVideoFile(f);
+      });
+
+      container.querySelector('[data-mv-sample]')!.addEventListener('click', async () => {
+        fnameEl.textContent = 'Generating sample WebM clip...';
+        const sample = await createDemoVideoFile();
+        loadVideoFile(sample);
+      });
+
+      controlsEl.querySelector('[data-vf-one]')?.addEventListener('click', () => runFrames(false));
+      controlsEl.querySelector('[data-vf-all]')?.addEventListener('click', () => runFrames(true));
+      controlsEl.querySelector('[data-vt-go]')?.addEventListener('click', runThumbnails);
+      controlsEl.querySelector('[data-vg-go]')?.addEventListener('click', runVideoToGif);
+      controlsEl.querySelector('[data-vp-run]')?.addEventListener('click', runRealTimeEncode);
+    });
+  }
+
+  document.addEventListener('astro:page-load', initMediaVideo);
+  if (document.readyState !== 'loading') initMediaVideo();
+</script>

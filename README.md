@@ -1,134 +1,52 @@
 # StudentKit
 
-### Free Student Tools for Smarter Learning
+### In-Browser Toolkit for STEM, PDFs, Media & Code
 
-StudentKit is a collection of free tools for studying, calculations, assessments, and everyday academic tasks.
+StudentKit is an ad-free collection of **670 browser-native utilities** across **20 categories** built for academic coursework, STEM equations, documents, images, data, and developer workflows.
 
-Instead of jumping between dozens of websites for a calculator, converter, reasoning test, or quick study utility, StudentKit brings practical student tools together in one fast, simple interface.
+Instead of opening ten separate tabs full of pop-ups and forced sign-ups, StudentKit puts fast client-side utilities inside one clean workspace with **local problem-intent search** and **no account required**.
 
 **Website:** https://studentkit.in
 
 ---
 
-## What is StudentKit?
+## Key Highlights
 
-StudentKit is built around a simple idea:
-
-**Students should be able to open a tool, solve the problem, and move on.**
-
-The platform provides free browser-based tools covering academic calculations, science and engineering utilities, assessments, cognitive training, measurement conversion, and other common student needs.
-
-There is no unnecessary account wall or complicated workflow.
+* **Local Problem-Intent Search:** Describe the task you need to solve in plain words (even with numbers or file sizes like *"interest on my house"* or *"shrink PDF under 2MB"*) and the matching utility ranks directly inside the browser without external API calls.
+* **Quick Notes Drawer:** A persistent scratchpad in the top bar that carries formulas, intermediate answers, and links across tool pages, with word/character counts, one-click copy, and `.txt` export.
+* **Warm Light & Soft Charcoal Night Mode:** Custom light parchment and mid-dark charcoal themes designed for long study sessions.
+* **100% Client-Side & Ad-Free:** PDFs, images, audio, CSVs, and calculations stay in browser memory. Preferences (`localStorage`) stay strictly on your device.
 
 ---
 
-## What's Inside
+## Tool Categories (670 Utilities)
 
-### Academic Tools
-
-A broad collection of tools covering common academic work, including:
-
-* Mathematics
-* Geometry
-* Trigonometry
-* Matrices
-* Calculus
-* Statistics
-* Probability
-* Physics
-* Chemistry
-* Biology and health metrics
-* Computer science and digital logic
-* Measurement conversion
-* Study and writing utilities
-
-The exact tool directory is available on the website.
+* **Documents, Images & Media:** Images (`100`), PDF (`62`), Media (`37`), Design (`22`), Files (`12`)
+* **Code, Data & Text:** Developer (`119`), Text (`53`), Data (`35`), Security (`8`)
+* **Academic & STEM:** Physics (`17`), Chemistry (`17`), Mathematics (`16`), Geometry, Trigonometry & Matrices (`15`), Calculus & Advanced Math (`12`), Academic & Grades (`12`), Statistics & Probability (`9`), Biology & Health Metrics (`7`)
+* **Everyday & Planning:** Utilities (`87`), Business (`21`), Social (`16`)
 
 ---
 
-## Tests & Assessments
+## Privacy & Design Principles
 
-StudentKit also includes interactive assessments for reasoning and cognitive skills.
-
-Current assessment categories include:
-
-* IQ & reasoning
-* Logical reasoning
-* Numerical reasoning
-* Verbal reasoning
-* Spatial reasoning
-* Memory
-
-These are designed for practice, self-evaluation, and skill-building.
-
-*(Note: These are not professional psychological or medical assessments.)*
+* **Tool-First:** Open any page and run the utility right away.
+* **Zero Paywalls & Ad-Free:** All 670 utilities are free to use without subscriptions, ads, or upload caps.
+* **On-Device Processing:** Built with local JavaScript, HTML5 Canvas, Web Audio, PDF-lib, PDF.js, and Math.js so inputs and files stay on your device.
+* **Cross-Platform:** Responsive desktop sidebar and mobile bottom-bar layout.
 
 ---
 
-## Anti-Brainrot
+## Technology Stack
 
-StudentKit includes a dedicated **Anti-Brainrot** training section.
-
-It provides short cognitive exercises designed around:
-
-* Mental arithmetic
-* Working memory
-* Sustained attention
-* Visual discrimination
-* Sequence recall
-* Mental manipulation
-* Quantitative reasoning
-
-The goal is simple:
-
-**Train your ability to focus instead of endlessly scrolling.**
-
-Training progress is stored locally in the browser where applicable.
-
----
-
-## Privacy & Simplicity
-
-StudentKit is designed to work primarily in the browser.
-
-Most calculations and exercises are processed entirely locally on your device rather than uploaded to a remote server. StudentKit does not require unnecessary account creation just to use its core tools.
-
----
-
-## Design Philosophy
-
-### Tool first
-Open a tool and use it immediately.
-
-### Free
-Core StudentKit tools are available without a paywall.
-
-### Fast
-The interface is designed for quick use on both desktop and mobile devices.
-
-### Simple
-No unnecessary dashboards, complicated workflows, or friction between the student and the tool.
-
-### Practical
-Every tool should solve an actual student problem.
-
----
-
-## Technology
-
-StudentKit is built with a modern web stack to ensure speed and reliability:
-
-* **Astro** - Static site generation and framework
-* **TypeScript / JavaScript** - Application logic
-* **Tailwind CSS** - Styling
-* **Math.js** - Advanced mathematical computations
-* **GSAP** - Animations
+* **Astro (v7)** for static site generation (`699` pre-rendered routes + automated XML sitemap)
+* **TypeScript / JavaScript** for all client-side tool engines and local problem search
+* **Tailwind CSS (v4)** with custom light parchment and soft charcoal night theme tokens
+* **Math.js, PDF-lib, PDF.js** for client-side mathematical evaluation and PDF manipulation
 
 ---
 
 ## Running Locally
-
-To run StudentKit locally, clone the repository and run the following commands:
 
 Install dependencies:
 ```bash
@@ -149,20 +67,20 @@ npm run build
 
 ## Project Structure
 
-* `src/` - The main application source code.
-  * `pages/` - Astro page routes, including the main directory and tool views.
-  * `components/` - Reusable Astro and UI components.
-  * `layouts/` - Shared page layouts and wrappers.
-  * `data/` - Static data structures, such as the tool registry and categorized directories.
-* `public/` - Static assets, icons, and configuration files served at the root.
+* `src/`
+  * `pages/` - Static routes including the spotlight home page, `/tools` directory, category pages, `/tools/[slug]`, `/recent`, `/favorites`, and legal/info pages.
+  * `components/` - Shared UI (`BrandLogo`, `BrandWordmark`, `TopBar`, `Sidebar`, `CommandPalette`, `MobileBottomNav`, `Footer`, `ToolCard`) and `tools/` utility engines.
+  * `layouts/` - Shared `Layout` (SEO metadata, canonical URL normalization, theme init) and `ToolLayout` (`BreadcrumbList`, related tools).
+  * `lib/` - Client-side `LocalProblemSearch` intent and BM25 ranking engine.
+  * `data/` - Central 670-tool registry, category visuals, and educational guides.
+  * `utils/` - Pure client-side helpers for PDFs, images, audio, CSV, JSON, SVG, ZIP, and cryptography.
+* `public/` - Root assets including `favicon.svg`, PNG/ICO icons, `og-image.png`, `robots.txt`, and `_redirects`.
 
 ---
 
 ## Contributing
 
-Contributions, improvements, bug fixes, new tools, and ideas are welcome.
-
-If you find a bug or have an idea for a useful student tool, open an issue or submit a pull request.
+Bug fixes, edge-case reports, and suggestions for new browser utilities are always welcome. Open an issue or reach out via https://studentkit.in/contact.
 
 ---
 
@@ -176,10 +94,5 @@ This repository currently does not contain an open-source license. All rights ar
 
 ### Sahil Saleem
 
-StudentKit is an independent project built to make useful student tools easier to access.
-
-Website:
-https://studentkit.in
-
-GitHub:
-https://github.com/sahilsleem/studentkit
+Website: https://studentkit.in  
+GitHub: https://github.com/sahilsleem/studentkit

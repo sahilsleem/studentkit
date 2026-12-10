@@ -35,28 +35,41 @@ export interface Props {
 </div>
 
 <script>
-  function convert() {
-    const raw = (document.getElementById('temp-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('temp-res')!.textContent = '--';
-      return;
+  function initTemperatureConv() {
+    const valEl = document.getElementById('temp-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('temp-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('temp-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('temp-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const from = fromEl!.value || 'c';
+      const to = toEl!.value || 'f';
+
+      let celsius = val;
+      if (from === 'f') celsius = (val - 32) * (5 / 9);
+      else if (from === 'k') celsius = val - 273.15;
+
+      let res = celsius;
+      if (to === 'f') res = celsius * (9 / 5) + 32;
+      else if (to === 'k') res = celsius + 273.15;
+
+      resEl!.textContent = parseFloat(res.toFixed(4)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('temp-from') as HTMLSelectElement)?.value || 'c';
-    const to = (document.getElementById('temp-to') as HTMLSelectElement)?.value || 'f';
 
-    let celsius = 0;
-    if (from === 'c') celsius = val;
-    else if (from === 'f') celsius = (val - 32) * (5 / 9);
-    else if (from === 'k') celsius = val - 273.15;
-
-    let res = 0;
-    if (to === 'c') res = celsius;
-    else if (to === 'f') res = celsius * (9 / 5) + 32;
-    else if (to === 'k') res = celsius + 273.15;
-
-    document.getElementById('temp-res')!.textContent = res.toFixed(2);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['temp-val', 'temp-from', 'temp-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initTemperatureConv);
 </script>

@@ -1,0 +1,111 @@
+---
+export interface Props {
+  tool?: any;
+}
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-lorem-workspace>
+  <div class="flex flex-wrap items-end gap-3 pb-4 border-b border-border-line">
+    <div>
+      <label class="block text-xs font-semibold text-slate-muted mb-1">Amount</label>
+      <input type="number" min="1" max="100" value="4" data-lorem-count class="w-24 px-3 py-2 rounded-xl border border-border-line text-sm font-mono" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-muted mb-1">Unit</label>
+      <select data-lorem-unit class="px-3 py-2 rounded-xl border border-border-line text-sm">
+        <option value="paragraphs">Paragraphs</option>
+        <option value="sentences">Sentences</option>
+        <option value="words">Words</option>
+      </select>
+    </div>
+    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-ink pb-2 cursor-pointer">
+      <input type="checkbox" data-lorem-classic checked class="rounded" /> Start with "Lorem ipsum..."
+    </label>
+    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-ink pb-2 cursor-pointer">
+      <input type="checkbox" data-lorem-html class="rounded" /> Wrap in &lt;p&gt; tags
+    </label>
+    <button type="button" data-lorem-gen class="sk-btn sk-btn-primary px-4 py-2 text-sm sm:ml-auto">
+      Generate
+    </button>
+  </div>
+
+  <div>
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-xs font-mono text-slate-muted" data-lorem-stats></span>
+      <button type="button" data-lorem-copy class="text-xs font-semibold text-brand hover:underline cursor-pointer">Copy Text</button>
+    </div>
+    <textarea data-lorem-out rows="11" readonly class="w-full p-4 rounded-xl border border-border-line bg-page/60 text-sm text-ink leading-relaxed focus:outline-hidden"></textarea>
+  </div>
+</div>
+
+<script>
+  const WORDS = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt in culpa qui officia deserunt mollit anim id est laborum'.split(' ');
+
+  const initLorem = () => {
+    document.querySelectorAll<HTMLElement>('[data-lorem-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const countEl = root.querySelector<HTMLInputElement>('[data-lorem-count]');
+      const unitEl = root.querySelector<HTMLSelectElement>('[data-lorem-unit]');
+      const classicEl = root.querySelector<HTMLInputElement>('[data-lorem-classic]');
+      const htmlEl = root.querySelector<HTMLInputElement>('[data-lorem-html]');
+      const out = root.querySelector<HTMLTextAreaElement>('[data-lorem-out]');
+      const stats = root.querySelector<HTMLElement>('[data-lorem-stats]');
+      if (!countEl || !unitEl || !out) return;
+
+      const makeSentence = (minW = 8, maxW = 16) => {
+        const len = minW + Math.floor(Math.random() * (maxW - minW + 1));
+        const pick = Array.from({ length: len }, () => WORDS[Math.floor(Math.random() * WORDS.length)]);
+        pick[0] = pick[0].charAt(0).toUpperCase() + pick[0].slice(1);
+        return pick.join(' ') + '.';
+      };
+
+      const generate = () => {
+        const count = Math.max(1, Math.min(100, parseInt(countEl.value || '4', 10)));
+        const unit = unitEl.value;
+        const useClassic = classicEl?.checked ?? true;
+        const wrapHtml = htmlEl?.checked ?? false;
+        let result = '';
+
+        if (unit === 'words') {
+          const arr = Array.from({ length: count }, (_, i) => WORDS[i % WORDS.length]);
+          if (useClassic && count >= 2) { arr[0] = 'Lorem'; arr[1] = 'ipsum'; }
+          result = arr.join(' ');
+        } else if (unit === 'sentences') {
+          const sents = Array.from({ length: count }, () => makeSentence());
+          if (useClassic) sents[0] = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+          result = sents.join(' ');
+        } else {
+          const paras = Array.from({ length: count }, (_, pIdx) => {
+            const sCount = 3 + Math.floor(Math.random() * 3);
+            const sents = Array.from({ length: sCount }, () => makeSentence());
+            if (pIdx === 0 && useClassic) sents[0] = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+            const body = sents.join(' ');
+            return wrapHtml ? `<p>${body}</p>` : body;
+          });
+          result = paras.join('\n\n');
+        }
+
+        out.value = result;
+        if (stats) {
+          const wc = result.trim() ? result.trim().split(/\s+/).length : 0;
+          stats.textContent = `${wc} words · ${result.length} chars`;
+        }
+      };
+
+      generate();
+      root.querySelector('[data-lorem-gen]')?.addEventListener('click', generate);
+      [countEl, unitEl, classicEl, htmlEl].forEach((el) => el?.addEventListener('change', generate));
+      root.querySelector('[data-lorem-copy]')?.addEventListener('click', async (e) => {
+        await navigator.clipboard.writeText(out.value);
+        const b = e.currentTarget as HTMLButtonElement;
+        b.textContent = 'Copied!';
+        setTimeout(() => (b.textContent = 'Copy Text'), 1500);
+      });
+    });
+  };
+
+  initLorem();
+  document.addEventListener('astro:page-load', initLorem);
+</script>

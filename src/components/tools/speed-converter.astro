@@ -15,6 +15,7 @@ export interface Props {
             <option value="mph" selected>Miles/hour (mph)</option>
             <option value="kmh">Kilometers/hour (km/h)</option>
             <option value="mps">Meters/second (m/s)</option>
+            <option value="fts">Feet/second (ft/s)</option>
             <option value="knot">Knots (kn)</option>
           </select>
         </div>
@@ -28,6 +29,7 @@ export interface Props {
             <option value="kmh" selected>Kilometers/hour (km/h)</option>
             <option value="mph">Miles/hour (mph)</option>
             <option value="mps">Meters/second (m/s)</option>
+            <option value="fts">Feet/second (ft/s)</option>
             <option value="knot">Knots (kn)</option>
           </select>
         </div>
@@ -37,23 +39,33 @@ export interface Props {
 </div>
 
 <script>
-  const toMps: Record<string, number> = { mps: 1, kmh: 1 / 3.6, mph: 0.44704, knot: 0.514444 };
+  function initSpeedConv() {
+    const valEl = document.getElementById('spd-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('spd-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('spd-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('spd-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
 
-  function convert() {
-    const raw = (document.getElementById('spd-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('spd-res')!.textContent = '--';
-      return;
+    const toMps: Record<string, number> = { mps: 1, kmh: 1 / 3.6, mph: 0.44704, fts: 0.3048, knot: 0.514444 };
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const res = (val * (toMps[fromEl!.value] || 1)) / (toMps[toEl!.value] || 1);
+      resEl!.textContent = parseFloat(res.toFixed(4)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('spd-from') as HTMLSelectElement)?.value || 'mph';
-    const to = (document.getElementById('spd-to') as HTMLSelectElement)?.value || 'kmh';
 
-    const mps = val * (toMps[from] || 1);
-    const res = mps / (toMps[to] || 1);
-
-    document.getElementById('spd-res')!.textContent = res.toFixed(4);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['spd-val', 'spd-from', 'spd-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initSpeedConv);
 </script>

@@ -1,0 +1,586 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-img-studio data-slug={slug}>
+  <div data-is-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createDemoPhotoCanvas, loadImageFromBlob, canvasToBlob } from '../../utils/imageEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function initImgStudio() {
+    document.querySelectorAll<HTMLElement>('[data-img-studio]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-is-root]')!;
+
+      // 1. IMAGE COMPARE (Dual Canvas + Wipe Slider + Pixel Diff)
+      if (slug === 'image-compare') {
+        let imgA: HTMLCanvasElement = createDemoPhotoCanvas(640, 420, 'scenic');
+        let imgB: HTMLCanvasElement = (() => {
+          const c = createDemoPhotoCanvas(640, 420, 'scenic');
+          const x = c.getContext('2d')!;
+          x.filter = 'contrast(1.3) saturate(1.4) hue-rotate(15deg)';
+          x.drawImage(c, 0, 0);
+          x.filter = 'none';
+          x.fillStyle = '#FFFDF9';
+          x.font = 'bold 20px sans-serif';
+          x.fillText('Edited Version', 24, 42);
+          return c;
+        })();
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="sk-btn-primary px-3.5 py-2 rounded-lg cursor-pointer">Image A (Before)<input type="file" accept="image/*" data-ic-a class="hidden" /></label>
+            <label class="sk-btn px-3.5 py-2 rounded-lg cursor-pointer">Image B (After)<input type="file" accept="image/*" data-ic-b class="hidden" /></label>
+            <select data-ic-mode class="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink">
+              <option value="slider" selected>Split Wipe Slider</option>
+              <option value="diff">Absolute Pixel Difference</option>
+              <option value="side">Side-by-Side</option>
+            </select>
+            <label class="flex items-center gap-2 ml-auto"><span>Split: <strong data-ic-pct>50%</strong></span>
+              <input type="range" min="0" max="100" value="50" data-ic-wipe class="w-36 accent-amber-700" />
+            </label>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex flex-col items-center gap-3">
+            <canvas width="640" height="420" data-ic-canvas class="max-w-full h-auto rounded-lg border border-line"></canvas>
+            <div data-ic-stat class="text-xs font-mono text-ink-muted"></div>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-ic-canvas]')!;
+        const wipeEl = container.querySelector<HTMLInputElement>('[data-ic-wipe]')!;
+        const modeEl = container.querySelector<HTMLSelectElement>('[data-ic-mode]')!;
+        const statEl = container.querySelector<HTMLElement>('[data-ic-stat]')!;
+
+        const render = () => {
+          const w = Math.max(imgA.width, imgB.width);
+          const h = Math.max(imgA.height, imgB.height);
+          const mode = modeEl.value;
+          const pct = Number(wipeEl.value);
+          container.querySelector('[data-ic-pct]')!.textContent = `${pct}%`;
+          const ctx = canvas.getContext('2d')!;
+
+          if (mode === 'side') {
+            canvas.width = w * 2 + 8;
+            canvas.height = h;
+            ctx.fillStyle = '#1E1710';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(imgA, 0, 0, w, h);
+            ctx.drawImage(imgB, w + 8, 0, w, h);
+            statEl.textContent = `A: ${imgA.width}×${imgA.height} | B: ${imgB.width}×${imgB.height}`;
+          } else if (mode === 'diff') {
+            canvas.width = w; canvas.height = h;
+            const cA = document.createElement('canvas'); cA.width = w; cA.height = h;
+            cA.getContext('2d')!.drawImage(imgA, 0, 0, w, h);
+            const cB = document.createElement('canvas'); cB.width = w; cB.height = h;
+            cB.getContext('2d')!.drawImage(imgB, 0, 0, w, h);
+            const dA = cA.getContext('2d')!.getImageData(0, 0, w, h).data;
+            const dB = cB.getContext('2d')!.getImageData(0, 0, w, h).data;
+            const out = ctx.createImageData(w, h);
+            let changed = 0;
+            for (let i = 0; i < dA.length; i += 4) {
+              const dr = Math.abs(dA[i] - dB[i]);
+              const dg = Math.abs(dA[i + 1] - dB[i + 1]);
+              const db = Math.abs(dA[i + 2] - dB[i + 2]);
+              const d = (dr + dg + db) / 3;
+              if (d > 4) changed++;
+              out.data[i] = Math.min(255, dr * 2);
+              out.data[i + 1] = Math.min(255, dg * 2);
+              out.data[i + 2] = Math.min(255, db * 2);
+              out.data[i + 3] = 255;
+            }
+            ctx.putImageData(out, 0, 0);
+            statEl.textContent = `Pixel delta: ${((changed / (w * h)) * 100).toFixed(1)}% of pixels differ`;
+          } else {
+            canvas.width = w; canvas.height = h;
+            ctx.drawImage(imgB, 0, 0, w, h);
+            const splitX = Math.round((pct / 100) * w);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, splitX, h);
+            ctx.clip();
+            ctx.drawImage(imgA, 0, 0, w, h);
+            ctx.restore();
+            ctx.strokeStyle = '#FFFDF9';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(splitX, 0);
+            ctx.lineTo(splitX, h);
+            ctx.stroke();
+            statEl.textContent = `Left: Image A (${pct}%) | Right: Image B (${100 - pct}%)`;
+          }
+        };
+
+        const bindFile = (sel: string, assign: (c: HTMLCanvasElement) => void) => {
+          container.querySelector<HTMLInputElement>(sel)!.addEventListener('change', async (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0];
+            if (!f) return;
+            const img = await loadImageFromBlob(f);
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth; c.height = img.naturalHeight;
+            c.getContext('2d')!.drawImage(img, 0, 0);
+            assign(c);
+            render();
+          });
+        };
+        bindFile('[data-ic-a]', (c) => { imgA = c; });
+        bindFile('[data-ic-b]', (c) => { imgB = c; });
+        wipeEl.addEventListener('input', render);
+        modeEl.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 2. IMAGE TO ASCII ART
+      if (slug === 'image-to-ascii') {
+        let srcCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-as-file class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Width (chars):
+              <input type="number" min="30" max="140" value="72" data-as-w class="w-20 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" />
+            </label>
+            <select data-as-mode class="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink">
+              <option value="ascii" selected>Classic ASCII (@%#*+=-:. )</option>
+              <option value="blocks">Unicode Blocks (█▓▒░ )</option>
+              <option value="color">Colored HTML Preview</option>
+            </select>
+            <button type="button" data-as-copy class="sk-btn px-3 py-1.5 text-xs rounded-lg ml-auto">Copy Output</button>
+          </div>
+          <div class="rounded-xl border border-line bg-[#181410] p-3 overflow-x-auto">
+            <pre data-as-out class="text-[8px] sm:text-[10px] leading-[1.05] font-mono text-[#FBF8F1] select-all"></pre>
+          </div>
+        `;
+        const outEl = container.querySelector<HTMLElement>('[data-as-out]')!;
+        let plainText = '';
+        const render = () => {
+          const cols = Math.max(30, Math.min(140, +(container.querySelector<HTMLInputElement>('[data-as-w]')!.value || 72)));
+          const mode = container.querySelector<HTMLSelectElement>('[data-as-mode]')!.value;
+          const rows = Math.max(12, Math.round((cols * srcCanvas.height) / srcCanvas.width * 0.5));
+          const c = document.createElement('canvas'); c.width = cols; c.height = rows;
+          c.getContext('2d')!.drawImage(srcCanvas, 0, 0, cols, rows);
+          const d = c.getContext('2d')!.getImageData(0, 0, cols, rows).data;
+          const ramp = mode === 'blocks' ? '█▓▒░ ' : '@%#*+=-:. ';
+          const lines: string[] = [];
+          const htmlLines: string[] = [];
+
+          for (let y = 0; y < rows; y++) {
+            let line = '';
+            let hLine = '';
+            for (let x = 0; x < cols; x++) {
+              const i = (y * cols + x) * 4;
+              const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+              const idx = Math.min(ramp.length - 1, Math.floor((1 - lum) * ramp.length));
+              const ch = ramp[idx];
+              line += ch;
+              if (mode === 'color') hLine += `<span style="color:rgb(${d[i]},${d[i + 1]},${d[i + 2]})">█</span>`;
+            }
+            lines.push(line);
+            if (mode === 'color') htmlLines.push(hLine);
+          }
+          plainText = lines.join('\n');
+          if (mode === 'color') outEl.innerHTML = htmlLines.join('\n');
+          else outEl.textContent = plainText;
+        };
+        container.querySelector<HTMLInputElement>('[data-as-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          srcCanvas = document.createElement('canvas');
+          srcCanvas.width = img.naturalWidth; srcCanvas.height = img.naturalHeight;
+          srcCanvas.getContext('2d')!.drawImage(img, 0, 0);
+          render();
+        });
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        container.querySelector('[data-as-copy]')!.addEventListener('click', (e) => {
+          navigator.clipboard?.writeText(plainText);
+          (e.target as HTMLElement).textContent = 'Copied!';
+          setTimeout(() => ((e.target as HTMLElement).textContent = 'Copy Output'), 1200);
+        });
+        render();
+        return;
+      }
+
+      // 3. STANDARD STUDIO CANVAS TOOLS (Editor, Screenshot Studio, Viewer, Redact, Pixelate, Watermark, Meme, Caption, Text)
+      let srcImgCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+      const gallery: { name: string; canvas: HTMLCanvasElement }[] = [{ name: 'sample-scenic.png', canvas: srcImgCanvas }];
+      let galleryIdx = 0;
+      let zoom = 1;
+      const redactions: { x: number; y: number; w: number; h: number }[] =
+        slug === 'image-redact' || slug === 'image-pixelate'
+          ? [{ x: 180, y: 110, w: 220, h: 90 }]
+          : [];
+
+      let controlsHtml = '';
+      if (slug === 'photo-editor') {
+        controlsHtml = `<div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Brightness (<span data-pe-bv>100%</span>)</span><input type="range" min="40" max="180" value="100" data-pe-b class="w-full accent-amber-700" /></label>
+          <label class="block space-y-1"><span>Contrast (<span data-pe-cv>100%</span>)</span><input type="range" min="40" max="180" value="100" data-pe-c class="w-full accent-amber-700" /></label>
+          <label class="block space-y-1"><span>Saturate (<span data-pe-sv>100%</span>)</span><input type="range" min="0" max="200" value="100" data-pe-s class="w-full accent-amber-700" /></label>
+          <label class="block space-y-1"><span>Rotate</span>
+            <select data-pe-rot class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          </label>
+          <label class="block space-y-1"><span>Overlay Label</span><input type="text" placeholder="Optional..." value="" data-pe-txt class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs" /></label>
+        </div>`;
+      } else if (slug === 'screenshot-studio') {
+        controlsHtml = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Backdrop Gradient</span>
+            <select data-ss-bg class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs">
+              <option value="amber" selected>Warm Ochre Sunset</option>
+              <option value="espresso">Deep Espresso Slate</option>
+              <option value="sand">Soft Parchment</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Padding (px)</span><input type="number" min="0" max="120" value="48" data-ss-pad class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-mono" /></label>
+          <label class="block space-y-1"><span>Corner Radius (px)</span><input type="number" min="0" max="40" value="16" data-ss-rad class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-mono" /></label>
+          <label class="flex items-center gap-2 pt-4 cursor-pointer"><input type="checkbox" checked data-ss-bar /> macOS Window Chrome</label>
+        </div>`;
+      } else if (slug === 'image-viewer') {
+        controlsHtml = `<div class="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" data-vw-prev class="sk-btn px-3 py-1.5 rounded-lg">← Prev</button>
+          <button type="button" data-vw-next class="sk-btn px-3 py-1.5 rounded-lg">Next →</button>
+          <button type="button" data-vw-zm="-0.25" class="sk-btn px-3 py-1.5 rounded-lg">Zoom −</button>
+          <button type="button" data-vw-zm="0.25" class="sk-btn px-3 py-1.5 rounded-lg">Zoom +</button>
+          <button type="button" data-vw-reset class="sk-btn px-3 py-1.5 rounded-lg">100%</button>
+          <span data-vw-info class="font-mono text-ink-muted ml-auto">100%</span>
+        </div>`;
+      } else if (slug === 'image-redact' || slug === 'image-pixelate') {
+        controlsHtml = `<div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <span class="text-ink-muted">Drag on the image to add ${slug === 'image-redact' ? 'redaction' : 'pixelation'} boxes.</span>
+          <select data-rd-style class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink">
+            <option value="pixelate" ${slug === 'image-pixelate' ? 'selected' : ''}>Mosaic Pixelate</option>
+            <option value="black" ${slug === 'image-redact' ? 'selected' : ''}>Solid Black Redact</option>
+            <option value="blur">Heavy Blur</option>
+          </select>
+          <button type="button" data-rd-undo class="sk-btn px-3 py-1.5 rounded-lg">Undo Box</button>
+          <button type="button" data-rd-clear class="sk-btn px-3 py-1.5 rounded-lg">Clear All</button>
+        </div>`;
+      } else if (slug === 'image-watermark') {
+        controlsHtml = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Watermark Text</span><input type="text" value="STUDENTKIT.IN" data-wm-txt class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs" /></label>
+          <label class="block space-y-1"><span>Opacity (<span data-wm-ov>0.35</span>)</span><input type="range" min="0.1" max="0.9" step="0.05" value="0.35" data-wm-op class="w-full mt-1.5 accent-amber-700" /></label>
+          <label class="block space-y-1"><span>Layout</span><select data-wm-lay class="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs"><option value="tile" selected>Tiled Diagonal</option><option value="corner">Bottom-Right Corner</option></select></label>
+          <label class="block space-y-1"><span>Text Color</span><input type="color" value="#FFFFFF" data-wm-col class="w-full h-8 rounded-lg border border-line bg-surface p-0.5" /></label>
+        </div>`;
+      } else if (slug === 'meme-generator') {
+        controlsHtml = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Top Text</span><input type="text" value="WHEN THE BUILD PASSES" data-mm-top class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs uppercase" /></label>
+          <label class="block space-y-1"><span>Bottom Text</span><input type="text" value="ON THE FIRST TRY" data-mm-bot class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs uppercase" /></label>
+          <label class="block space-y-1"><span>Font Size (px)</span><input type="number" min="18" max="96" value="38" data-mm-sz class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-mono" /></label>
+        </div>`;
+      } else if (slug === 'add-caption') {
+        controlsHtml = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="sm:col-span-2 block space-y-1"><span>Caption Text</span><input type="text" value="Sunset ridge elevation study — Field Notes #14" data-cp-txt class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs" /></label>
+          <label class="block space-y-1"><span>Position</span><select data-cp-pos class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"><option value="bottom" selected>White Bar Below</option><option value="top">White Bar Above</option></select></label>
+        </div>`;
+      } else if (slug === 'add-text-to-image') {
+        controlsHtml = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Text Overlay</span><input type="text" value="StudentKit 2026" data-tx-str class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs" /></label>
+          <label class="block space-y-1"><span>Font Size</span><input type="number" min="14" max="120" value="44" data-tx-sz class="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-mono" /></label>
+          <label class="block space-y-1"><span>Vertical Pos (%)</span><input type="range" min="10" max="90" value="50" data-tx-y class="w-full mt-1.5 accent-amber-700" /></label>
+          <label class="block space-y-1"><span>Color</span><input type="color" value="#FFFDF9" data-tx-col class="w-full h-8 rounded-lg border border-line bg-surface p-0.5" /></label>
+        </div>`;
+      }
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" ${slug === 'image-viewer' ? 'multiple' : ''} data-st-file class="hidden" /></label>
+          <button type="button" data-st-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
+          <select data-st-fmt class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink ml-auto">
+            <option value="image/png">PNG</option>
+            <option value="image/jpeg">JPEG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+          <button type="button" data-st-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download Image</button>
+        </div>
+        ${controlsHtml}
+        <div class="rounded-xl border border-line bg-surface-raised/60 p-3 overflow-auto flex justify-center">
+          <canvas width="640" height="420" data-st-canvas class="max-w-full h-auto rounded-lg shadow-sm cursor-crosshair"></canvas>
+        </div>
+      `;
+
+      const canvas = container.querySelector<HTMLCanvasElement>('[data-st-canvas]')!;
+      const ctx = canvas.getContext('2d')!;
+
+      const render = () => {
+        const curSrc = gallery[galleryIdx]?.canvas || srcImgCanvas;
+        let w = curSrc.width;
+        let h = curSrc.height;
+
+        if (slug === 'photo-editor') {
+          const b = container.querySelector<HTMLInputElement>('[data-pe-b]')!.value;
+          const c = container.querySelector<HTMLInputElement>('[data-pe-c]')!.value;
+          const s = container.querySelector<HTMLInputElement>('[data-pe-s]')!.value;
+          const rot = Number(container.querySelector<HTMLSelectElement>('[data-pe-rot]')!.value);
+          const lbl = container.querySelector<HTMLInputElement>('[data-pe-txt]')!.value.trim();
+          container.querySelector('[data-pe-bv]')!.textContent = `${b}%`;
+          container.querySelector('[data-pe-cv]')!.textContent = `${c}%`;
+          container.querySelector('[data-pe-sv]')!.textContent = `${s}%`;
+          const swap = rot === 90 || rot === 270;
+          canvas.width = swap ? h : w;
+          canvas.height = swap ? w : h;
+          ctx.save();
+          ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate((rot * Math.PI) / 180);
+          ctx.drawImage(curSrc, -w / 2, -h / 2);
+          ctx.restore();
+          ctx.filter = 'none';
+          if (lbl) {
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.fillRect(16, canvas.height - 54, Math.min(canvas.width - 32, lbl.length * 14 + 28), 38);
+            ctx.fillStyle = '#FFFDF9';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.fillText(lbl, 30, canvas.height - 28);
+          }
+          return;
+        }
+
+        if (slug === 'screenshot-studio') {
+          const bgMode = container.querySelector<HTMLSelectElement>('[data-ss-bg]')!.value;
+          const pad = Math.max(0, Number(container.querySelector<HTMLInputElement>('[data-ss-pad]')!.value) || 0);
+          const rad = Math.max(0, Number(container.querySelector<HTMLInputElement>('[data-ss-rad]')!.value) || 0);
+          const bar = container.querySelector<HTMLInputElement>('[data-ss-bar]')!.checked;
+          const barH = bar ? 34 : 0;
+          canvas.width = w + pad * 2;
+          canvas.height = h + pad * 2 + barH;
+          const g = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+          if (bgMode === 'amber') { g.addColorStop(0, '#F59E0B'); g.addColorStop(1, '#92400E'); }
+          else if (bgMode === 'espresso') { g.addColorStop(0, '#332C26'); g.addColorStop(1, '#1A1613'); }
+          else { g.addColorStop(0, '#FBF8F1'); g.addColorStop(1, '#E7DEC8'); }
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.35)';
+          ctx.shadowBlur = 28;
+          ctx.shadowOffsetY = 12;
+          ctx.fillStyle = '#26211D';
+          ctx.beginPath();
+          ctx.roundRect(pad, pad, w, h + barH, rad);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(pad, pad, w, h + barH, rad);
+          ctx.clip();
+          if (bar) {
+            ctx.fillStyle = '#26211D';
+            ctx.fillRect(pad, pad, w, barH);
+            ['#EF4444', '#F59E0B', '#10B981'].forEach((dot, i) => {
+              ctx.fillStyle = dot;
+              ctx.beginPath();
+              ctx.arc(pad + 18 + i * 16, pad + 17, 5, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+          ctx.drawImage(curSrc, pad, pad + barH);
+          ctx.restore();
+          return;
+        }
+
+        if (slug === 'image-viewer') {
+          canvas.width = Math.round(w * zoom);
+          canvas.height = Math.round(h * zoom);
+          ctx.drawImage(curSrc, 0, 0, canvas.width, canvas.height);
+          container.querySelector('[data-vw-info]')!.textContent = `${gallery[galleryIdx].name} · ${w}×${h} · ${Math.round(zoom * 100)}%`;
+          return;
+        }
+
+        if (slug === 'add-caption') {
+          const txt = container.querySelector<HTMLInputElement>('[data-cp-txt]')!.value;
+          const pos = container.querySelector<HTMLSelectElement>('[data-cp-pos]')!.value;
+          const barH = 58;
+          canvas.width = w;
+          canvas.height = h + barH;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(curSrc, 0, pos === 'top' ? barH : 0);
+          ctx.fillStyle = '#1E1710';
+          ctx.font = '600 20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(txt, w / 2, pos === 'top' ? 36 : h + 36, w - 32);
+          return;
+        }
+
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(curSrc, 0, 0);
+
+        if (slug === 'image-redact' || slug === 'image-pixelate') {
+          const mode = container.querySelector<HTMLSelectElement>('[data-rd-style]')!.value;
+          for (const box of redactions) {
+            const bx = Math.max(0, Math.min(w, Math.round(box.x)));
+            const by = Math.max(0, Math.min(h, Math.round(box.y)));
+            const bw = Math.max(4, Math.min(w - bx, Math.round(box.w)));
+            const bh = Math.max(4, Math.min(h - by, Math.round(box.h)));
+            if (mode === 'black') {
+              ctx.fillStyle = '#000000';
+              ctx.fillRect(bx, by, bw, bh);
+            } else if (mode === 'blur') {
+              ctx.save();
+              ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip();
+              ctx.filter = 'blur(14px)';
+              ctx.drawImage(curSrc, 0, 0);
+              ctx.restore();
+              ctx.filter = 'none';
+            } else {
+              const step = 14;
+              for (let py = by; py < by + bh; py += step) {
+                for (let px = bx; px < bx + bw; px += step) {
+                  const p = ctx.getImageData(Math.min(w - 1, px + 4), Math.min(h - 1, py + 4), 1, 1).data;
+                  ctx.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`;
+                  ctx.fillRect(px, py, Math.min(step, bx + bw - px), Math.min(step, by + bh - py));
+                }
+              }
+            }
+          }
+        } else if (slug === 'image-watermark') {
+          const txt = container.querySelector<HTMLInputElement>('[data-wm-txt]')!.value || 'WATERMARK';
+          const op = Number(container.querySelector<HTMLInputElement>('[data-wm-op]')!.value);
+          const lay = container.querySelector<HTMLSelectElement>('[data-wm-lay]')!.value;
+          const col = container.querySelector<HTMLInputElement>('[data-wm-col]')!.value;
+          container.querySelector('[data-wm-ov]')!.textContent = op.toFixed(2);
+          ctx.save();
+          ctx.globalAlpha = op;
+          ctx.fillStyle = col;
+          ctx.font = 'bold 24px sans-serif';
+          if (lay === 'corner') {
+            ctx.textAlign = 'right';
+            ctx.fillText(txt, w - 20, h - 20);
+          } else {
+            ctx.textAlign = 'center';
+            for (let y = -h; y < h * 2; y += 110) {
+              for (let x = -w; x < w * 2; x += 220) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(-Math.PI / 6);
+                ctx.fillText(txt, 0, 0);
+                ctx.restore();
+              }
+            }
+          }
+          ctx.restore();
+        } else if (slug === 'meme-generator') {
+          const top = container.querySelector<HTMLInputElement>('[data-mm-top]')!.value.toUpperCase();
+          const bot = container.querySelector<HTMLInputElement>('[data-mm-bot]')!.value.toUpperCase();
+          const sz = Number(container.querySelector<HTMLInputElement>('[data-mm-sz]')!.value) || 36;
+          ctx.font = `900 ${sz}px Impact, "Arial Black", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = Math.max(3, sz / 7);
+          ctx.lineJoin = 'round';
+          if (top) { ctx.strokeText(top, w / 2, sz + 14, w - 24); ctx.fillText(top, w / 2, sz + 14, w - 24); }
+          if (bot) { ctx.strokeText(bot, w / 2, h - 18, w - 24); ctx.fillText(bot, w / 2, h - 18, w - 24); }
+        } else if (slug === 'add-text-to-image') {
+          const str = container.querySelector<HTMLInputElement>('[data-tx-str]')!.value;
+          const sz = Number(container.querySelector<HTMLInputElement>('[data-tx-sz]')!.value) || 44;
+          const yPct = Number(container.querySelector<HTMLInputElement>('[data-tx-y]')!.value);
+          const col = container.querySelector<HTMLInputElement>('[data-tx-col]')!.value;
+          ctx.font = `bold ${sz}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+          ctx.lineWidth = 4;
+          ctx.strokeText(str, w / 2, (yPct / 100) * h, w - 32);
+          ctx.fillText(str, w / 2, (yPct / 100) * h, w - 32);
+        }
+      };
+
+      if (slug === 'image-redact' || slug === 'image-pixelate') {
+        let dragStart: { x: number; y: number } | null = null;
+        canvas.addEventListener('pointerdown', (e) => {
+          const r = canvas.getBoundingClientRect();
+          dragStart = {
+            x: ((e.clientX - r.left) / r.width) * canvas.width,
+            y: ((e.clientY - r.top) / r.height) * canvas.height
+          };
+        });
+        canvas.addEventListener('pointerup', (e) => {
+          if (!dragStart) return;
+          const r = canvas.getBoundingClientRect();
+          const ex = ((e.clientX - r.left) / r.width) * canvas.width;
+          const ey = ((e.clientY - r.top) / r.height) * canvas.height;
+          if (Math.abs(ex - dragStart.x) > 8 && Math.abs(ey - dragStart.y) > 8) {
+            redactions.push({
+              x: Math.min(dragStart.x, ex),
+              y: Math.min(dragStart.y, ey),
+              w: Math.abs(ex - dragStart.x),
+              h: Math.abs(ey - dragStart.y)
+            });
+            render();
+          }
+          dragStart = null;
+        });
+        container.querySelector('[data-rd-undo]')?.addEventListener('click', () => { redactions.pop(); render(); });
+        container.querySelector('[data-rd-clear]')?.addEventListener('click', () => { redactions.length = 0; render(); });
+      }
+
+      if (slug === 'image-viewer') {
+        container.querySelector('[data-vw-prev]')?.addEventListener('click', () => { galleryIdx = (galleryIdx - 1 + gallery.length) % gallery.length; render(); });
+        container.querySelector('[data-vw-next]')?.addEventListener('click', () => { galleryIdx = (galleryIdx + 1) % gallery.length; render(); });
+        container.querySelector('[data-vw-reset]')?.addEventListener('click', () => { zoom = 1; render(); });
+        container.querySelectorAll<HTMLElement>('[data-vw-zm]').forEach((b) => {
+          b.addEventListener('click', () => { zoom = Math.max(0.25, Math.min(3, zoom + Number(b.dataset.vwZm))); render(); });
+        });
+      }
+
+      container.querySelector<HTMLInputElement>('[data-st-file]')!.addEventListener('change', async (e) => {
+        const files = [...((e.target as HTMLInputElement).files || [])];
+        if (!files.length) return;
+        gallery.length = 0;
+        for (const f of files) {
+          const img = await loadImageFromBlob(f);
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          c.getContext('2d')!.drawImage(img, 0, 0);
+          gallery.push({ name: f.name, canvas: c });
+        }
+        galleryIdx = 0;
+        srcImgCanvas = gallery[0].canvas;
+        render();
+      });
+
+      container.querySelector('[data-st-sample]')!.addEventListener('click', () => {
+        srcImgCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+        gallery.splice(0, gallery.length, { name: 'sample-scenic.png', canvas: srcImgCanvas });
+        galleryIdx = 0;
+        render();
+      });
+
+      container.querySelector('[data-st-dl]')!.addEventListener('click', async () => {
+        const mime = container.querySelector<HTMLSelectElement>('[data-st-fmt]')!.value;
+        const ext = mime.split('/')[1] === 'jpeg' ? 'jpg' : mime.split('/')[1];
+        const blob = await canvasToBlob(canvas, mime, 0.92);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug}.${ext}`;
+        a.click();
+      });
+
+      container.addEventListener('input', render);
+      container.addEventListener('change', render);
+      render();
+      void esc;
+    });
+  }
+
+  document.addEventListener('astro:page-load', initImgStudio);
+  if (document.readyState !== 'loading') initImgStudio();
+</script>

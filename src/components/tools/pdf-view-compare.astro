@@ -1,0 +1,403 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-pdf-view data-slug={slug}>
+  <div data-pvc-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createSamplePdfBytes, extractPdfTextPages, pdfjsLib } from '../../utils/pdfEngine';
+  import { createZipBlob } from '../../utils/zipTools';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function initPdfView() {
+    document.querySelectorAll<HTMLElement>('[data-pdf-view]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-pvc-root]')!;
+
+      // 1. PDF COMPARE (Side-by-Side + Diff Overlay + Change Score)
+      if (slug === 'pdf-compare') {
+        let bytesA: Uint8Array | null = null;
+        let bytesB: Uint8Array | null = null;
+        let curPage = 1;
+        let maxPages = 1;
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="sk-btn-primary px-3.5 py-2 rounded-lg cursor-pointer">PDF A (Original)<input type="file" accept="application/pdf" data-cmp-a class="hidden" /></label>
+            <label class="sk-btn px-3.5 py-2 rounded-lg cursor-pointer">PDF B (Revised)<input type="file" accept="application/pdf" data-cmp-b class="hidden" /></label>
+            <select data-cmp-mode class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="side" selected>Side-by-Side</option>
+              <option value="diff">Pixel Difference Map</option>
+              <option value="blink">Overlay Blend</option>
+            </select>
+            <div class="flex items-center gap-1.5 ml-auto">
+              <button type="button" data-cmp-prev class="sk-btn px-2.5 py-1.5 rounded-lg">←</button>
+              <span data-cmp-pg class="font-mono text-ink-muted">1 / 1</span>
+              <button type="button" data-cmp-next class="sk-btn px-2.5 py-1.5 rounded-lg">→</button>
+            </div>
+          </div>
+          <div data-cmp-stats class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center overflow-auto">
+            <canvas data-cmp-canvas class="max-w-full h-auto rounded-lg border border-line"></canvas>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-cmp-canvas]')!;
+        const statsEl = container.querySelector<HTMLElement>('[data-cmp-stats]')!;
+
+        const render = async () => {
+          if (!bytesA || !bytesB) return;
+          const docA = await pdfjsLib.getDocument({ data: bytesA.slice() }).promise;
+          const docB = await pdfjsLib.getDocument({ data: bytesB.slice() }).promise;
+          maxPages = Math.max(docA.numPages, docB.numPages);
+          curPage = Math.max(1, Math.min(maxPages, curPage));
+          container.querySelector('[data-cmp-pg]')!.textContent = `${curPage} / ${maxPages}`;
+
+          const renderOne = async (doc: typeof docA, pg: number) => {
+            const c = document.createElement('canvas');
+            if (pg <= doc.numPages) {
+              const p = await doc.getPage(pg);
+              const vp = p.getViewport({ scale: 1.0 });
+              c.width = vp.width; c.height = vp.height;
+              await p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+            } else {
+              c.width = 400; c.height = 500;
+            }
+            return c;
+          };
+
+          const [cA, cB] = await Promise.all([renderOne(docA, curPage), renderOne(docB, curPage)]);
+          const w = Math.max(cA.width, cB.width), h = Math.max(cA.height, cB.height);
+          const dA = cA.getContext('2d')!.getImageData(0, 0, Math.min(w, cA.width), Math.min(h, cA.height)).data;
+          const dB = cB.getContext('2d')!.getImageData(0, 0, Math.min(w, cB.width), Math.min(h, cB.height)).data;
+
+          let changed = 0;
+          const totalPx = Math.min(dA.length, dB.length) / 4;
+          for (let i = 0; i < totalPx * 4; i += 4) {
+            if (Math.abs(dA[i] - dB[i]) + Math.abs(dA[i + 1] - dB[i + 1]) + Math.abs(dA[i + 2] - dB[i + 2]) > 24) changed++;
+          }
+          const changePct = totalPx ? (changed / totalPx) * 100 : 0;
+
+          const ctx = canvas.getContext('2d')!;
+          const mode = container.querySelector<HTMLSelectElement>('[data-cmp-mode]')!.value;
+          if (mode === 'side') {
+            canvas.width = cA.width + cB.width + 12;
+            canvas.height = h;
+            ctx.fillStyle = '#E5E7EB'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(cA, 0, 0);
+            ctx.drawImage(cB, cA.width + 12, 0);
+          } else if (mode === 'blink') {
+            canvas.width = w; canvas.height = h;
+            ctx.drawImage(cA, 0, 0);
+            ctx.globalAlpha = 0.5;
+            ctx.drawImage(cB, 0, 0);
+            ctx.globalAlpha = 1;
+          } else {
+            canvas.width = w; canvas.height = h;
+            const out = ctx.createImageData(w, h);
+            for (let i = 0; i < totalPx * 4; i += 4) {
+              const diff = Math.min(255, Math.abs(dA[i] - dB[i]) + Math.abs(dA[i + 1] - dB[i + 1]) + Math.abs(dA[i + 2] - dB[i + 2]));
+              out.data[i] = diff > 20 ? 220 : dA[i];
+              out.data[i + 1] = diff > 20 ? 38 : dA[i + 1];
+              out.data[i + 2] = diff > 20 ? 38 : dA[i + 2];
+              out.data[i + 3] = 255;
+            }
+            ctx.putImageData(out, 0, 0);
+          }
+
+          statsEl.innerHTML = [
+            card('Page Delta Score', `${changePct.toFixed(2)}% changed`, true),
+            card('PDF A Pages', String(docA.numPages)),
+            card('PDF B Pages', String(docB.numPages)),
+            card('Comparing Page', `${curPage} of ${maxPages}`)
+          ].join('');
+        };
+
+        container.querySelector<HTMLInputElement>('[data-cmp-a]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { bytesA = new Uint8Array(await f.arrayBuffer()); render(); }
+        });
+        container.querySelector<HTMLInputElement>('[data-cmp-b]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { bytesB = new Uint8Array(await f.arrayBuffer()); render(); }
+        });
+        container.querySelector('[data-cmp-prev]')!.addEventListener('click', () => { curPage = Math.max(1, curPage - 1); render(); });
+        container.querySelector('[data-cmp-next]')!.addEventListener('click', () => { curPage = Math.min(maxPages, curPage + 1); render(); });
+        container.querySelector('[data-cmp-mode]')!.addEventListener('change', render);
+
+        Promise.all([createSamplePdfBytes(2), createSamplePdfBytes(3)]).then(([a, b]) => {
+          bytesA = a; bytesB = b; render();
+        });
+        return;
+      }
+
+      // 2. TEXT, WORD COUNT & SEMANTIC HTML EXTRACTION (3 tools)
+      if (slug === 'pdf-to-text' || slug === 'pdf-word-counter' || slug === 'pdf-to-html') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-tx-file class="hidden" /></label>
+            <button type="button" data-tx-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample PDF</button>
+            <button type="button" data-tx-copy class="sk-btn px-3.5 py-2 text-xs rounded-lg ml-auto">Copy Output</button>
+            <a data-tx-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download</a>
+          </div>
+          <div data-tx-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div data-tx-body></div>
+        `;
+        let lastOutput = '';
+        const run = async (bytes: Uint8Array) => {
+          const res = await extractPdfTextPages(bytes);
+          const allText = res.pages.map((p) => p.text).join('\n\n');
+          const words = allText.trim() ? allText.trim().split(/\s+/).length : 0;
+          const chars = allText.length;
+          const mins = Math.max(1, Math.ceil(words / 200));
+
+          container.querySelector('[data-tx-cards]')!.innerHTML = [
+            card('Total Words', words.toLocaleString(), true),
+            card('Characters', chars.toLocaleString()),
+            card('PDF Pages', String(res.pageCount)),
+            card('Est. Reading Time', `${mins} min`)
+          ].join('');
+
+          const dlEl = container.querySelector<HTMLAnchorElement>('[data-tx-dl]')!;
+          const bodyEl = container.querySelector<HTMLElement>('[data-tx-body]')!;
+
+          if (slug === 'pdf-to-html') {
+            lastOutput = `<article>\n${res.pages.map((p) => `  <section data-page="${p.page}">\n    <h2>Page ${p.page}</h2>\n${p.text.split(/\n+/).filter(Boolean).map((ln) => `    <p>${esc(ln)}</p>`).join('\n')}\n  </section>`).join('\n')}\n</article>`;
+            dlEl.href = URL.createObjectURL(new Blob([lastOutput], { type: 'text/html' }));
+            dlEl.download = 'extracted.html';
+            dlEl.textContent = 'Download HTML';
+            bodyEl.innerHTML = `<pre class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono text-ink overflow-x-auto max-h-80">${esc(lastOutput)}</pre>`;
+          } else if (slug === 'pdf-word-counter') {
+            lastOutput = res.pages.map((p) => `Page ${p.page}: ${p.text.trim() ? p.text.trim().split(/\s+/).length : 0} words`).join('\n');
+            dlEl.href = URL.createObjectURL(new Blob([lastOutput], { type: 'text/plain' }));
+            dlEl.download = 'word-count-report.txt';
+            dlEl.textContent = 'Download Report';
+            bodyEl.innerHTML = `<div class="overflow-x-auto rounded-xl border border-line">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-surface-raised text-ink-muted uppercase text-[10px]">
+                  <tr><th class="px-3 py-2">Page</th><th class="px-3 py-2">Words</th><th class="px-3 py-2">Characters</th><th class="px-3 py-2">Excerpt</th></tr>
+                </thead>
+                <tbody class="divide-y divide-line font-mono text-ink">
+                  ${res.pages.map((p) => {
+                    const pw = p.text.trim() ? p.text.trim().split(/\s+/).length : 0;
+                    return `<tr><td class="px-3 py-2">Page ${p.page}</td><td class="px-3 py-2 font-bold">${pw}</td><td class="px-3 py-2">${p.text.length}</td><td class="px-3 py-2 truncate max-w-xs">${esc(p.text.slice(0, 70))}</td></tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>`;
+          } else {
+            lastOutput = res.pages.map((p) => `--- Page ${p.page} ---\n${p.text}`).join('\n\n');
+            dlEl.href = URL.createObjectURL(new Blob([lastOutput], { type: 'text/plain' }));
+            dlEl.download = 'extracted-text.txt';
+            dlEl.textContent = 'Download TXT';
+            bodyEl.innerHTML = `<textarea rows="12" readonly class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono text-ink">${esc(lastOutput)}</textarea>`;
+          }
+        };
+
+        container.querySelector<HTMLInputElement>('[data-tx-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await run(new Uint8Array(await f.arrayBuffer()));
+        });
+        container.querySelector('[data-tx-sample]')!.addEventListener('click', async () => run(await createSamplePdfBytes(3)));
+        container.querySelector('[data-tx-copy]')!.addEventListener('click', (e) => {
+          navigator.clipboard?.writeText(lastOutput);
+          (e.target as HTMLElement).textContent = 'Copied!';
+          setTimeout(() => ((e.target as HTMLElement).textContent = 'Copy Output'), 1200);
+        });
+        createSamplePdfBytes(3).then(run);
+        return;
+      }
+
+      // 3. PDF TO WEBP / JPG / PNG CONVERTERS (3 tools)
+      if (slug === 'pdf-to-webp' || slug === 'pdf-to-jpg' || slug === 'pdf-to-png') {
+        const mime = slug === 'pdf-to-webp' ? 'image/webp' : slug === 'pdf-to-jpg' ? 'image/jpeg' : 'image/png';
+        const ext = slug.replace('pdf-to-', '');
+        let renderedZip: { path: string; data: Uint8Array }[] = [];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-im-file class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Render Scale:
+              <select data-im-sc class="ml-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs">
+                <option value="1">1× (72 DPI)</option>
+                <option value="1.5" selected>1.5× (108 DPI)</option>
+                <option value="2">2× (144 DPI)</option>
+              </select>
+            </label>
+            <button type="button" data-im-zip class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download All ${ext.toUpperCase()} ZIP</button>
+          </div>
+          <div data-im-grid class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        `;
+        let curBytes: Uint8Array | null = null;
+        const gridEl = container.querySelector<HTMLElement>('[data-im-grid]')!;
+
+        const render = async () => {
+          if (!curBytes) return;
+          const sc = Number(container.querySelector<HTMLSelectElement>('[data-im-sc]')!.value) || 1.5;
+          const pdf = await pdfjsLib.getDocument({ data: curBytes.slice() }).promise;
+          renderedZip = [];
+          const html: string[] = [];
+          for (let p = 1; p <= Math.min(20, pdf.numPages); p++) {
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale: sc });
+            const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+            const ctx = c.getContext('2d')!;
+            if (mime === 'image/jpeg') { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height); }
+            await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+            const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), mime, 0.92));
+            const u = URL.createObjectURL(blob);
+            const fname = `page-${p}.${ext}`;
+            renderedZip.push({ path: fname, data: new Uint8Array(await blob.arrayBuffer()) });
+            html.push(`<div class="rounded-xl border border-line bg-surface-raised/60 p-2.5 space-y-2 text-center">
+              <img src="${u}" alt="Page ${p}" class="w-full rounded border border-line" />
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span>${(blob.size / 1024).toFixed(1)} KB</span>
+                <a href="${u}" download="${fname}" class="text-accent underline font-semibold">Save ${ext.toUpperCase()}</a>
+              </div>
+            </div>`);
+          }
+          gridEl.innerHTML = html.join('');
+        };
+
+        container.querySelector<HTMLInputElement>('[data-im-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { curBytes = new Uint8Array(await f.arrayBuffer()); render(); }
+        });
+        container.querySelector('[data-im-sc]')!.addEventListener('change', render);
+        container.querySelector('[data-im-zip]')!.addEventListener('click', async () => {
+          if (!renderedZip.length) return;
+          const zip = await createZipBlob(renderedZip);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = `pdf-pages-${ext}.zip`; a.click();
+        });
+        createSamplePdfBytes(3).then((b) => { curBytes = b; render(); });
+        return;
+      }
+
+      // 4. PDF VIEWER, PRESENTATION MODE & REGION SCREENSHOT (3 tools)
+      const isPres = slug === 'pdf-presentation';
+      const isShot = slug === 'pdf-screenshot';
+      let pdfBytes: Uint8Array | null = null;
+      let curPage = 1;
+      let totalPages = 1;
+      let zoom = 1.25;
+      let matchPages: number[] = [];
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="sk-btn-primary px-3.5 py-2 rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-pv-file class="hidden" /></label>
+          <button type="button" data-pv-prev class="sk-btn px-3 py-2 rounded-lg">← Prev</button>
+          <span data-pv-pg class="font-mono text-ink px-1">Page 1 / 1</span>
+          <button type="button" data-pv-next class="sk-btn px-3 py-2 rounded-lg">Next →</button>
+          ${!isPres ? `
+            <button type="button" data-pv-zm="-0.25" class="sk-btn px-2.5 py-2 rounded-lg">−</button>
+            <button type="button" data-pv-zm="0.25" class="sk-btn px-2.5 py-2 rounded-lg">+</button>
+          ` : `<button type="button" data-pv-fs class="sk-btn-primary px-3.5 py-2 rounded-lg ml-auto">Fullscreen Slides</button>`}
+          ${slug === 'pdf-viewer' ? `<div class="flex items-center gap-1 ml-auto">
+            <input type="text" placeholder="Find text..." data-pv-q class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs w-32" />
+            <button type="button" data-pv-find class="sk-btn px-2.5 py-1.5 rounded-lg">Find</button>
+          </div>` : ''}
+          ${isShot ? `<button type="button" data-pv-snap class="sk-btn-primary px-3.5 py-2 rounded-lg ml-auto">Save Page PNG</button>` : ''}
+        </div>
+        ${isShot ? `<div class="text-xs text-ink-muted">Drag a selection box on the page to save a cropped region PNG, or click Save Page PNG.</div>` : ''}
+        <div data-pv-stage class="rounded-xl border border-line bg-surface-raised/70 p-3 flex flex-col items-center gap-3 overflow-auto">
+          <canvas data-pv-canvas class="max-w-full h-auto rounded-lg shadow-sm border border-line bg-white ${isShot ? 'cursor-crosshair' : ''}"></canvas>
+          <div data-pv-shot-out class="flex flex-wrap items-center gap-3"></div>
+        </div>
+      `;
+
+      const canvas = container.querySelector<HTMLCanvasElement>('[data-pv-canvas]')!;
+      const stage = container.querySelector<HTMLElement>('[data-pv-stage]')!;
+
+      const render = async () => {
+        if (!pdfBytes) return;
+        const pdf = await pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise;
+        totalPages = pdf.numPages;
+        curPage = Math.max(1, Math.min(totalPages, curPage));
+        container.querySelector('[data-pv-pg]')!.textContent = `Page ${curPage} / ${totalPages}`;
+        const page = await pdf.getPage(curPage);
+        const vp = page.getViewport({ scale: zoom });
+        canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vp }).promise;
+      };
+
+      container.querySelector<HTMLInputElement>('[data-pv-file]')!.addEventListener('change', async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+        if (f) { pdfBytes = new Uint8Array(await f.arrayBuffer()); curPage = 1; render(); }
+      });
+      container.querySelector('[data-pv-prev]')!.addEventListener('click', () => { curPage = Math.max(1, curPage - 1); render(); });
+      container.querySelector('[data-pv-next]')!.addEventListener('click', () => { curPage = Math.min(totalPages, curPage + 1); render(); });
+      container.querySelectorAll<HTMLElement>('[data-pv-zm]').forEach((b) => {
+        b.addEventListener('click', () => { zoom = Math.max(0.5, Math.min(3, zoom + Number(b.dataset.pvZm))); render(); });
+      });
+      container.querySelector('[data-pv-fs]')?.addEventListener('click', () => stage.requestFullscreen?.());
+
+      container.querySelector('[data-pv-find]')?.addEventListener('click', async () => {
+        if (!pdfBytes) return;
+        const q = container.querySelector<HTMLInputElement>('[data-pv-q]')!.value.trim().toLowerCase();
+        if (!q) return;
+        const ext = await extractPdfTextPages(pdfBytes);
+        matchPages = ext.pages.filter((p) => p.text.toLowerCase().includes(q)).map((p) => p.page);
+        if (matchPages.length) {
+          curPage = matchPages[0];
+          await render();
+          container.querySelector('[data-pv-pg]')!.textContent = `Match p.${curPage} (${matchPages.length} pages hit)`;
+        } else {
+          container.querySelector('[data-pv-pg]')!.textContent = `No matches for "${q}"`;
+        }
+      });
+
+      if (isShot) {
+        const shotOut = container.querySelector<HTMLElement>('[data-pv-shot-out]')!;
+        let startPt: { x: number; y: number } | null = null;
+        canvas.addEventListener('pointerdown', (e) => {
+          const r = canvas.getBoundingClientRect();
+          startPt = { x: ((e.clientX - r.left) / r.width) * canvas.width, y: ((e.clientY - r.top) / r.height) * canvas.height };
+        });
+        canvas.addEventListener('pointerup', (e) => {
+          if (!startPt) return;
+          const r = canvas.getBoundingClientRect();
+          const ex = ((e.clientX - r.left) / r.width) * canvas.width;
+          const ey = ((e.clientY - r.top) / r.height) * canvas.height;
+          const w = Math.abs(ex - startPt.x), h = Math.abs(ey - startPt.y);
+          if (w > 12 && h > 12) {
+            const crop = document.createElement('canvas'); crop.width = w; crop.height = h;
+            crop.getContext('2d')!.drawImage(canvas, Math.min(startPt.x, ex), Math.min(startPt.y, ey), w, h, 0, 0, w, h);
+            const url = crop.toDataURL('image/png');
+            shotOut.innerHTML = `<img src="${url}" alt="Captured region" class="max-h-36 rounded border border-line" />
+              <a href="${url}" download="pdf-region.png" class="sk-btn-primary px-3 py-1.5 text-xs rounded-lg">Download Cropped PNG</a>`;
+          }
+          startPt = null;
+        });
+        container.querySelector('[data-pv-snap]')!.addEventListener('click', () => {
+          const url = canvas.toDataURL('image/png');
+          const a = document.createElement('a'); a.href = url; a.download = `pdf-page-${curPage}.png`; a.click();
+        });
+      }
+
+      createSamplePdfBytes(3).then((b) => { pdfBytes = b; render(); });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initPdfView);
+  if (document.readyState !== 'loading') initPdfView();
+</script>

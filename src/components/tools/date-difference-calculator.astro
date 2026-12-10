@@ -23,7 +23,7 @@ export interface Props {
           <label for="dd-include-end" class="text-xs text-slate-muted">Include end date in total count (+1 day)</label>
         </div>
 
-        <button id="dd-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="dd-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Date Difference
         </button>
       </div>
@@ -51,52 +51,63 @@ export interface Props {
 </div>
 
 <script>
-  const startIn = document.getElementById('dd-start') as HTMLInputElement;
-  const endIn = document.getElementById('dd-end') as HTMLInputElement;
-  const includeEnd = document.getElementById('dd-include-end') as HTMLInputElement;
-  const daysEl = document.getElementById('dd-days');
-  const breakdownEl = document.getElementById('dd-breakdown');
-  const workdaysEl = document.getElementById('dd-workdays');
-  const weekendsEl = document.getElementById('dd-weekends');
+  function initDateDiff() {
+    const startIn = document.getElementById('dd-start') as HTMLInputElement | null;
+    const endIn = document.getElementById('dd-end') as HTMLInputElement | null;
+    const includeEnd = document.getElementById('dd-include-end') as HTMLInputElement | null;
+    const daysEl = document.getElementById('dd-days');
+    const breakdownEl = document.getElementById('dd-breakdown');
+    const workdaysEl = document.getElementById('dd-workdays');
+    const weekendsEl = document.getElementById('dd-weekends');
+    const btn = document.getElementById('dd-calc-btn');
+    if (!startIn || !endIn || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-  // Default dates: today and 30 days later
-  const today = new Date();
-  const future = new Date();
-  future.setDate(today.getDate() + 30);
-  if (startIn) startIn.value = today.toISOString().split('T')[0];
-  if (endIn) endIn.value = future.toISOString().split('T')[0];
-
-  function calculate() {
-    if (!startIn.value || !endIn.value) return;
-    const d1 = new Date(startIn.value);
-    const d2 = new Date(endIn.value);
-
-    let diffTime = d2.getTime() - d1.getTime();
-    let diffDays = Math.round(diffTime / (1000 * 3600 * 24));
-    if (includeEnd?.checked && diffDays >= 0) diffDays += 1;
-
-    let workdays = 0;
-    let weekends = 0;
-    const curr = new Date(d1);
-    const end = new Date(d2);
-    if (includeEnd?.checked) end.setDate(end.getDate() + 1);
-
-    while (curr < end) {
-      const day = curr.getDay();
-      if (day === 0 || day === 6) weekends++;
-      else workdays++;
-      curr.setDate(curr.getDate() + 1);
+    if (!startIn.value || !endIn.value) {
+      const today = new Date();
+      const future = new Date();
+      future.setDate(today.getDate() + 30);
+      startIn.value = today.toISOString().split('T')[0];
+      endIn.value = future.toISOString().split('T')[0];
     }
 
-    const weeks = Math.floor(diffDays / 7);
-    const remDays = diffDays % 7;
+    function calculate() {
+      if (!startIn!.value || !endIn!.value) return;
+      const d1 = new Date(startIn!.value + 'T00:00:00');
+      const d2 = new Date(endIn!.value + 'T00:00:00');
+      const reversed = d2.getTime() < d1.getTime();
+      const lo = reversed ? d2 : d1;
+      const hi = reversed ? d1 : d2;
 
-    if (daysEl) daysEl.textContent = diffDays + ' days';
-    if (breakdownEl) breakdownEl.textContent = weeks + ' weeks' + (remDays > 0 ? ' and ' + remDays + ' days' : '');
-    if (workdaysEl) workdaysEl.textContent = workdays + ' days';
-    if (weekendsEl) weekendsEl.textContent = weekends + ' days';
+      let absDays = Math.round((hi.getTime() - lo.getTime()) / (1000 * 3600 * 24));
+      if (includeEnd?.checked) absDays += 1;
+
+      let workdays = 0;
+      let weekends = 0;
+      const curr = new Date(lo);
+      const end = new Date(hi);
+      if (includeEnd?.checked) end.setDate(end.getDate() + 1);
+
+      while (curr < end) {
+        const day = curr.getDay();
+        if (day === 0 || day === 6) weekends++;
+        else workdays++;
+        curr.setDate(curr.getDate() + 1);
+      }
+
+      const weeks = Math.floor(absDays / 7);
+      const remDays = absDays % 7;
+
+      if (daysEl) daysEl.textContent = (reversed ? '-' : '') + absDays + ' days';
+      if (breakdownEl) breakdownEl.textContent = weeks + ' weeks' + (remDays > 0 ? ' and ' + remDays + ' days' : '') + (reversed ? ' (reversed range)' : '');
+      if (workdaysEl) workdaysEl.textContent = workdays + ' days';
+      if (weekendsEl) weekendsEl.textContent = weekends + ' days';
+    }
+
+    btn.addEventListener('click', calculate);
+    includeEnd?.addEventListener('change', calculate);
+    calculate();
   }
 
-
-  document.getElementById('dd-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initDateDiff);
 </script>

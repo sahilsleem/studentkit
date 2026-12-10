@@ -35,7 +35,7 @@ export interface Props {
         </div>
       </div>
 
-      <button id="se-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+      <button id="se-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
         Solve Linear System
       </button>
 
@@ -54,37 +54,43 @@ export interface Props {
 </div>
 
 <script>
-  const ids = ['se-a1', 'se-b1', 'se-c1', 'se-a2', 'se-b2', 'se-c2'];
-  const solEl = document.getElementById('se-solution');
-  const detEl = document.getElementById('se-det');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('se-a1');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function solve() {
-    const a1 = parseFloat((document.getElementById('se-a1') as HTMLInputElement)?.value || '0');
-    const b1 = parseFloat((document.getElementById('se-b1') as HTMLInputElement)?.value || '0');
-    const c1 = parseFloat((document.getElementById('se-c1') as HTMLInputElement)?.value || '0');
-    const a2 = parseFloat((document.getElementById('se-a2') as HTMLInputElement)?.value || '0');
-    const b2 = parseFloat((document.getElementById('se-b2') as HTMLInputElement)?.value || '0');
-    const c2 = parseFloat((document.getElementById('se-c2') as HTMLInputElement)?.value || '0');
-
-    const D = a1 * b2 - a2 * b1;
-    const Dx = c1 * b2 - c2 * b1;
-    const Dy = a1 * c2 - a2 * c1;
-
-    if (detEl) detEl.textContent = 'D = ' + D.toFixed(2);
-
-    if (Math.abs(D) < 1e-9) {
-      if (Math.abs(Dx) < 1e-9 && Math.abs(Dy) < 1e-9) {
-        if (solEl) solEl.textContent = 'Infinitely Many Solutions';
-      } else {
-        if (solEl) solEl.textContent = 'No Solution (Inconsistent)';
+    const ids = ['se-a1', 'se-b1', 'se-c1', 'se-a2', 'se-b2', 'se-c2'];
+      const solEl = document.getElementById('se-solution');
+      const detEl = document.getElementById('se-det');
+    
+      function solve() {
+        const a1 = parseFloat((document.getElementById('se-a1') as HTMLInputElement)?.value || '0');
+        const b1 = parseFloat((document.getElementById('se-b1') as HTMLInputElement)?.value || '0');
+        const c1 = parseFloat((document.getElementById('se-c1') as HTMLInputElement)?.value || '0');
+        const a2 = parseFloat((document.getElementById('se-a2') as HTMLInputElement)?.value || '0');
+        const b2 = parseFloat((document.getElementById('se-b2') as HTMLInputElement)?.value || '0');
+        const c2 = parseFloat((document.getElementById('se-c2') as HTMLInputElement)?.value || '0');
+    
+        const D = a1 * b2 - a2 * b1;
+        const Dx = c1 * b2 - c2 * b1;
+        const Dy = a1 * c2 - a2 * c1;
+    
+        if (detEl) detEl.textContent = 'D = ' + D.toFixed(2);
+    
+        if (Math.abs(D) < 1e-9) {
+          if (Math.abs(Dx) < 1e-9 && Math.abs(Dy) < 1e-9) {
+            if (solEl) solEl.textContent = 'Infinitely Many Solutions';
+          } else {
+            if (solEl) solEl.textContent = 'No Solution (Inconsistent)';
+          }
+        } else {
+          const x = Dx / D;
+          const y = Dy / D;
+          if (solEl) solEl.textContent = 'x = ' + x.toFixed(3) + ', y = ' + y.toFixed(3);
+        }
       }
-    } else {
-      const x = Dx / D;
-      const y = Dy / D;
-      if (solEl) solEl.textContent = 'x = ' + x.toFixed(3) + ', y = ' + y.toFixed(3);
-    }
-  }
-
-  ids.forEach(id => document.getElementById(id)?.addEventListener('input', solve));
-  document.getElementById('se-calc-btn')?.addEventListener('click', solve);
+    
+      ids.forEach(id => document.getElementById(id)?.addEventListener('input', solve));
+      document.getElementById('se-calc-btn')?.addEventListener('click', solve);
+  });
 </script>

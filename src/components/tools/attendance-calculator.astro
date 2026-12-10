@@ -23,7 +23,7 @@ export interface Props {
           <input type="number" id="att-target" min="1" max="100" placeholder="e.g. 75" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="att-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="att-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Attendance Status
         </button>
       </div>
@@ -47,43 +47,61 @@ export interface Props {
 </div>
 
 <script>
-  const attendedIn = document.getElementById('att-attended') as HTMLInputElement;
-  const totalIn = document.getElementById('att-total') as HTMLInputElement;
-  const targetIn = document.getElementById('att-target') as HTMLInputElement;
-  const pctEl = document.getElementById('att-curr-pct');
-  const statusEl = document.getElementById('att-status');
-  const adviceLabel = document.getElementById('att-advice-label');
-  const adviceVal = document.getElementById('att-advice-val');
+  function initAttendance() {
+    const attendedIn = document.getElementById('att-attended') as HTMLInputElement | null;
+    const totalIn = document.getElementById('att-total') as HTMLInputElement | null;
+    const targetIn = document.getElementById('att-target') as HTMLInputElement | null;
+    const pctEl = document.getElementById('att-curr-pct');
+    const statusEl = document.getElementById('att-status');
+    const adviceLabel = document.getElementById('att-advice-label');
+    const adviceVal = document.getElementById('att-advice-val');
+    const calcBtn = document.getElementById('att-calc-btn');
+    if (!calcBtn || calcBtn.dataset.bound) return;
+    calcBtn.dataset.bound = '1';
 
-  function calculate() {
-    const attended = parseInt(attendedIn?.value || '0', 10);
-    const total = parseInt(totalIn?.value || '1', 10);
-    const target = parseFloat(targetIn?.value || '75') / 100;
+    function calculate() {
+      const attended = parseInt(attendedIn?.value || '0', 10);
+      const total = parseInt(totalIn?.value || '0', 10);
+      const targetPct = Math.min(100, Math.max(1, parseFloat(targetIn?.value || '75')));
+      const target = targetPct / 100;
 
-    if (total <= 0 || attended < 0 || attended > total) return;
-
-    const currentPct = (attended / total) * 100;
-    if (pctEl) pctEl.textContent = currentPct.toFixed(2) + '%';
-
-    if (currentPct >= target * 100) {
-      const canMiss = Math.floor((attended - target * total) / target);
-      if (statusEl) {
-        statusEl.textContent = 'You are currently above the target requirement.';
-        statusEl.className = 'text-xs text-emerald-600 font-medium mt-1';
+      if (isNaN(total) || total <= 0 || isNaN(attended) || attended < 0 || attended > total) {
+        if (pctEl) pctEl.textContent = '--';
+        if (statusEl) {
+          statusEl.textContent = 'Enter valid attended (0 to total) and total classes (> 0).';
+          statusEl.className = 'text-xs text-rose-600 font-medium mt-1';
+        }
+        return;
       }
-      if (adviceLabel) adviceLabel.textContent = 'Safe to Miss:';
-      if (adviceVal) adviceVal.textContent = canMiss > 0 ? canMiss + ' upcoming classes' : '0 classes (at boundary)';
-    } else {
-      const needed = Math.ceil((target * total - attended) / (1 - target));
-      if (statusEl) {
-        statusEl.textContent = 'Attendance is below requirement (Shortage Alert).';
-        statusEl.className = 'text-xs text-rose-600 font-medium mt-1';
+
+      const currentPct = (attended / total) * 100;
+      if (pctEl) pctEl.textContent = currentPct.toFixed(2) + '%';
+
+      if (currentPct >= targetPct) {
+        const canMiss = Math.floor((attended - target * total) / target);
+        if (statusEl) {
+          statusEl.textContent = 'You are currently above the target requirement.';
+          statusEl.className = 'text-xs text-emerald-600 font-medium mt-1';
+        }
+        if (adviceLabel) adviceLabel.textContent = 'Safe to Miss:';
+        if (adviceVal) adviceVal.textContent = canMiss > 0 ? canMiss + ' upcoming classes' : '0 classes (at boundary)';
+      } else {
+        if (statusEl) {
+          statusEl.textContent = 'Attendance is below requirement (Shortage Alert).';
+          statusEl.className = 'text-xs text-rose-600 font-medium mt-1';
+        }
+        if (adviceLabel) adviceLabel.textContent = 'Classes Needed:';
+        if (target >= 1) {
+          if (adviceVal) adviceVal.textContent = 'Impossible once missed (target is 100%)';
+        } else {
+          const needed = Math.ceil((target * total - attended) / (1 - target));
+          if (adviceVal) adviceVal.textContent = 'Must attend next ' + needed + ' consecutive classes';
+        }
       }
-      if (adviceLabel) adviceLabel.textContent = 'Classes Needed:';
-      if (adviceVal) adviceVal.textContent = 'Must attend next ' + needed + ' consecutive classes';
     }
+
+    calcBtn.addEventListener('click', calculate);
   }
 
-
-  document.getElementById('att-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initAttendance);
 </script>

@@ -1,0 +1,599 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-util-time data-slug={slug}>
+  <div data-ut-root class="space-y-4"></div>
+</div>
+
+<script>
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  const pad2 = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, '0');
+  const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+
+  function parseDateYMD(s: string): Date | null {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+  }
+
+  function exactYMD(start: Date, end: Date): { years: number; months: number; days: number } {
+    let a = start <= end ? new Date(start) : new Date(end);
+    const b = start <= end ? new Date(end) : new Date(start);
+    let years = b.getFullYear() - a.getFullYear();
+    let months = b.getMonth() - a.getMonth();
+    let days = b.getDate() - a.getDate();
+    if (days < 0) {
+      const prevMonthDays = new Date(b.getFullYear(), b.getMonth(), 0).getDate();
+      days += prevMonthDays;
+      months--;
+    }
+    if (months < 0) {
+      months += 12;
+      years--;
+    }
+    return { years, months, days };
+  }
+
+  function parseDurationExpr(raw: string): number | null {
+    const tokens = raw.replace(/−/g, '-').match(/[+-]?\s*(?:\d+:\d+(?::\d+)?|(?:\d+(?:\.\d+)?\s*[dhms]\s*)+|\d+(?:\.\d+)?)/gi);
+    if (!tokens || !tokens.length) return null;
+    let totalSec = 0;
+    for (const tok of tokens) {
+      const clean = tok.trim();
+      const sign = clean.startsWith('-') ? -1 : 1;
+      const body = clean.replace(/^[+-]\s*/, '');
+      if (!body) continue;
+      if (body.includes(':')) {
+        const parts = body.split(':').map(Number);
+        if (parts.some((p) => !Number.isFinite(p))) return null;
+        const sec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+        totalSec += sign * sec;
+      } else if (/[dhms]/i.test(body)) {
+        let sec = 0;
+        const units = body.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/gi);
+        for (const u of units) {
+          const v = Number(u[1]);
+          const k = u[2].toLowerCase();
+          sec += k === 'd' ? v * 86400 : k === 'h' ? v * 3600 : k === 'm' ? v * 60 : v;
+        }
+        totalSec += sign * sec;
+      } else {
+        totalSec += sign * Number(body);
+      }
+    }
+    return totalSec;
+  }
+
+  function fmtHMS(totalSec: number): string {
+    const sign = totalSec < 0 ? '-' : '';
+    const s = Math.round(Math.abs(totalSec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    return `${sign}${pad2(h)}:${pad2(m)}:${pad2(rem)}`;
+  }
+
+  function fmtIsoDur(totalSec: number): string {
+    const sign = totalSec < 0 ? '-' : '';
+    const s = Math.round(Math.abs(totalSec));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    const t = [h ? `${h}H` : '', m ? `${m}M` : '', rem || (!d && !h && !m) ? `${rem}S` : ''].join('');
+    return `${sign}P${d ? `${d}D` : ''}${t ? `T${t}` : ''}`;
+  }
+
+  const IANA_ZONES = [
+    'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+    'America/Toronto', 'America/Sao_Paulo', 'Europe/London', 'Europe/Paris', 'Europe/Berlin',
+    'Europe/Istanbul', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Bangkok', 'Asia/Singapore',
+    'Asia/Tokyo', 'Asia/Seoul', 'Australia/Sydney', 'Pacific/Auckland'
+  ];
+
+  function isoWeekInfo(date: Date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    const yrStartLocal = new Date(date.getFullYear(), 0, 1);
+    const doy = Math.floor((new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() - yrStartLocal.getTime()) / 86400000) + 1;
+    const y = date.getFullYear();
+    const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return { week, isoYear: d.getUTCFullYear(), doy, daysLeft: (isLeap ? 366 : 365) - doy, isLeap, quarter: Math.floor(date.getMonth() / 3) + 1 };
+  }
+
+  function formatTzOffsetIso(d: Date): string {
+    const off = -d.getTimezoneOffset();
+    const sign = off >= 0 ? '+' : '-';
+    const abs = Math.abs(off);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+  }
+
+  function initUtilTime() {
+    document.querySelectorAll<HTMLElement>('[data-util-time]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ut-root]')!;
+      let intervalId: number | null = null;
+
+      // 1. TIME CALCULATOR & DURATION CALCULATOR
+      if (slug === 'time-calculator' || slug === 'duration-calculator') {
+        const isDur = slug === 'duration-calculator';
+        container.innerHTML = isDur ? `
+          <label class="block space-y-1 text-xs font-medium text-ink">
+            <span>Duration Expression (supports h, m, s, d, HH:MM:SS, +, -)</span>
+            <input type="text" value="1h 45m 30s + 2:15:45 - 20m" data-td-expr class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-td-out></div>
+        ` : `
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Hours A</span>
+              <input type="number" value="2" data-tc-h1 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Minutes A</span>
+              <input type="number" value="45" data-tc-m1 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Seconds A</span>
+              <input type="number" value="30" data-tc-s1 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Operation</span>
+              <select data-tc-op class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+                <option value="add">+ Add B</option>
+                <option value="sub">− Subtract B</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Hours B</span>
+              <input type="number" value="1" data-tc-h2 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Minutes B</span>
+              <input type="number" value="35" data-tc-m2 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Seconds B</span>
+              <input type="number" value="45" data-tc-s2 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-td-out></div>
+        `;
+        const outEl = container.querySelector<HTMLElement>('[data-td-out]')!;
+        const render = () => {
+          let sec: number | null = 0;
+          if (isDur) {
+            sec = parseDurationExpr(container.querySelector<HTMLInputElement>('[data-td-expr]')!.value);
+          } else {
+            const g = (k: string) => Number(container.querySelector<HTMLInputElement>(`[data-tc-${k}]`)!.value) || 0;
+            const s1 = g('h1') * 3600 + g('m1') * 60 + g('s1');
+            const s2 = g('h2') * 3600 + g('m2') * 60 + g('s2');
+            const op = container.querySelector<HTMLSelectElement>('[data-tc-op]')!.value;
+            sec = op === 'add' ? s1 + s2 : s1 - s2;
+          }
+          if (sec === null || !Number.isFinite(sec)) {
+            outEl.innerHTML = card('Status', 'Enter valid duration tokens (e.g. 1h 30m + 45m)', true);
+            return;
+          }
+          outEl.innerHTML = [
+            card('HH:MM:SS', fmtHMS(sec), true),
+            card('Total Minutes', (sec / 60).toFixed(2)),
+            card('Decimal Hours', (sec / 3600).toFixed(4)),
+            card('ISO 8601 Duration', fmtIsoDur(sec))
+          ].join('');
+        };
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 2. DATE DIFFERENCE & AGE CALCULATOR
+      if (slug === 'date-difference' || slug === 'age-calculator') {
+        const isAge = slug === 'age-calculator';
+        const today = todayISO();
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>${isAge ? 'Date of Birth' : 'Start Date'}</span>
+              <input type="date" value="${isAge ? '2000-05-15' : '2026-01-01'}" data-dd-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>${isAge ? 'Age As Of Date' : 'End Date'}</span>
+              <input type="date" value="${today}" data-dd-b class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-dd-out></div>
+        `;
+        const aEl = container.querySelector<HTMLInputElement>('[data-dd-a]')!;
+        const bEl = container.querySelector<HTMLInputElement>('[data-dd-b]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-dd-out]')!;
+        const render = () => {
+          const da = parseDateYMD(aEl.value);
+          const db = parseDateYMD(bEl.value);
+          if (!da || !db) return;
+          const ymd = exactYMD(da, db);
+          const totalDays = Math.round(Math.abs(db.getTime() - da.getTime()) / 86400000);
+          if (isAge) {
+            const nextBday = new Date(db.getFullYear(), da.getMonth(), da.getDate());
+            if (nextBday <= db) nextBday.setFullYear(db.getFullYear() + 1);
+            const untilBday = Math.round((nextBday.getTime() - db.getTime()) / 86400000);
+            outEl.innerHTML = [
+              card('Exact Age', `${ymd.years} yrs, ${ymd.months} mos, ${ymd.days} days`, true),
+              card('Next Birthday In', `${untilBday} days`),
+              card('Born On', da.toLocaleDateString(undefined, { weekday: 'long' })),
+              card('Total Days Lived', totalDays.toLocaleString())
+            ].join('');
+          } else {
+            const sign = db < da ? ' (reversed)' : '';
+            outEl.innerHTML = [
+              card('Exact Breakdown', `${ymd.years}y ${ymd.months}m ${ymd.days}d${sign}`, true),
+              card('Total Days', totalDays.toLocaleString()),
+              card('Total Weeks', `${Math.floor(totalDays / 7)}w ${totalDays % 7}d`),
+              card('Total Hours', (totalDays * 24).toLocaleString())
+            ].join('');
+          }
+        };
+        aEl.addEventListener('input', render);
+        bEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 3. WORKING DAYS CALCULATOR
+      if (slug === 'working-days') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Start Date</span>
+              <input type="date" value="2026-12-01" data-wd-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>End Date</span>
+              <input type="date" value="2026-12-31" data-wd-b class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Weekend Rule</span>
+              <select data-wd-wknd class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+                <option value="0,6">Saturday & Sunday</option>
+                <option value="5,6">Friday & Saturday</option>
+                <option value="0">Sunday only</option>
+              </select>
+            </label>
+          </div>
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Excluded Holidays (YYYY-MM-DD, comma or newline separated)</span>
+            <input type="text" value="2026-12-25" data-wd-hol class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-wd-out></div>
+        `;
+        const render = () => {
+          const da = parseDateYMD(container.querySelector<HTMLInputElement>('[data-wd-a]')!.value);
+          const db = parseDateYMD(container.querySelector<HTMLInputElement>('[data-wd-b]')!.value);
+          const wkndSet = new Set(container.querySelector<HTMLSelectElement>('[data-wd-wknd]')!.value.split(',').map(Number));
+          const holSet = new Set(container.querySelector<HTMLInputElement>('[data-wd-hol]')!.value.split(/[\s,;]+/).filter(Boolean));
+          const outEl = container.querySelector<HTMLElement>('[data-wd-out]')!;
+          if (!da || !db) return;
+          const start = da <= db ? new Date(da) : new Date(db);
+          const end = da <= db ? db : da;
+          let total = 0, work = 0, wknd = 0, hol = 0;
+          const cur = new Date(start);
+          while (cur <= end && total < 20000) {
+            total++;
+            const ymd = `${cur.getFullYear()}-${pad2(cur.getMonth() + 1)}-${pad2(cur.getDate())}`;
+            if (wkndSet.has(cur.getDay())) wknd++;
+            else if (holSet.has(ymd)) hol++;
+            else work++;
+            cur.setDate(cur.getDate() + 1);
+          }
+          outEl.innerHTML = [
+            card('Working Days', work.toLocaleString(), true),
+            card('Total Calendar Days', total.toLocaleString()),
+            card('Weekend Days', wknd.toLocaleString()),
+            card('Holidays Excluded', hol.toLocaleString())
+          ].join('');
+        };
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 4. ADD / SUBTRACT DAYS
+      if (slug === 'add-days') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Base Date</span>
+              <input type="date" value="${todayISO()}" data-ad-base class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Operation</span>
+              <select data-ad-op class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+                <option value="1">+ Add</option>
+                <option value="-1">− Subtract</option>
+              </select>
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Years</span>
+              <input type="number" min="0" value="0" data-ad-y class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Months</span>
+              <input type="number" min="0" value="0" data-ad-m class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Days</span>
+              <input type="number" min="0" value="90" data-ad-d class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-ad-out></div>
+        `;
+        const render = () => {
+          const base = parseDateYMD(container.querySelector<HTMLInputElement>('[data-ad-base]')!.value);
+          if (!base) return;
+          const sign = Number(container.querySelector<HTMLSelectElement>('[data-ad-op]')!.value);
+          const y = Number(container.querySelector<HTMLInputElement>('[data-ad-y]')!.value) || 0;
+          const m = Number(container.querySelector<HTMLInputElement>('[data-ad-m]')!.value) || 0;
+          const d = Number(container.querySelector<HTMLInputElement>('[data-ad-d]')!.value) || 0;
+          const res = new Date(base);
+          res.setFullYear(res.getFullYear() + sign * y);
+          res.setMonth(res.getMonth() + sign * m);
+          res.setDate(res.getDate() + sign * d);
+          const iso = `${res.getFullYear()}-${pad2(res.getMonth() + 1)}-${pad2(res.getDate())}`;
+          const info = isoWeekInfo(res);
+          container.querySelector<HTMLElement>('[data-ad-out]')!.innerHTML = [
+            card('Result Date', res.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), true),
+            card('ISO Date', iso),
+            card('Week / Quarter', `ISO W${pad2(info.week)} · Q${info.quarter}`)
+          ].join('');
+        };
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 5. TIMEZONE CONVERTER
+      if (slug === 'timezone-converter') {
+        const tzOpts = (sel: string) => IANA_ZONES.map((z) => `<option value="${esc(z)}" ${z === sel ? 'selected' : ''}>${esc(z)}</option>`).join('');
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Date & Time</span>
+              <input type="datetime-local" value="${todayISO()}T12:00" data-tz-dt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Source Timezone</span>
+              <select data-tz-from class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">${tzOpts('America/New_York')}</select>
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Target Timezone</span>
+              <select data-tz-to class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">${tzOpts('Asia/Tokyo')}</select>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-tz-out></div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" data-tz-grid></div>
+        `;
+        const zonedWallToUtc = (dtStr: string, tz: string): Date => {
+          const [dPart, tPart] = dtStr.split('T');
+          const [Y, M, D] = dPart.split('-').map(Number);
+          const [h, m] = (tPart || '00:00').split(':').map(Number);
+          const approxUtc = new Date(Date.UTC(Y, M - 1, D, h, m, 0));
+          const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+          const parts = Object.fromEntries(fmt.formatToParts(approxUtc).map((p) => [p.type, p.value]));
+          const tzWallAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour === 24 ? 0 : +parts.hour, +parts.minute, +parts.second);
+          const diffMs = tzWallAsUtc - approxUtc.getTime();
+          return new Date(approxUtc.getTime() - diffMs);
+        };
+        const render = () => {
+          const dtStr = container.querySelector<HTMLInputElement>('[data-tz-dt]')!.value;
+          const from = container.querySelector<HTMLSelectElement>('[data-tz-from]')!.value;
+          const to = container.querySelector<HTMLSelectElement>('[data-tz-to]')!.value;
+          if (!dtStr) return;
+          const utcDate = zonedWallToUtc(dtStr, from);
+          const fmtZone = (tz: string) =>
+            new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(utcDate);
+          container.querySelector<HTMLElement>('[data-tz-out]')!.innerHTML = [
+            card(`Target (${to})`, fmtZone(to), true),
+            card('UTC Instant', utcDate.toISOString())
+          ].join('');
+          const majors = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Asia/Kolkata', 'Asia/Tokyo'];
+          container.querySelector<HTMLElement>('[data-tz-grid]')!.innerHTML = majors.map((z) => card(z, fmtZone(z), z === to)).join('');
+        };
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 6. WORLD CLOCK
+      if (slug === 'world-clock') {
+        const zones = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
+        let h24 = false;
+        container.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-ink-muted">Live synchronized global clocks</span>
+            <button type="button" data-wc-fmt class="sk-btn px-3 py-1 text-xs rounded-lg font-medium">Format: 12h</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-wc-grid></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-wc-grid]')!;
+        const fmtBtn = container.querySelector<HTMLButtonElement>('[data-wc-fmt]')!;
+        const tick = () => {
+          const now = new Date();
+          gridEl.innerHTML = zones.map((z) => {
+            const timeStr = new Intl.DateTimeFormat(undefined, { timeZone: z, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !h24 }).format(now);
+            const dateStr = new Intl.DateTimeFormat(undefined, { timeZone: z, weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short' }).format(now);
+            return `<div class="rounded-xl border border-line bg-surface-raised/60 p-3">
+              <div class="text-xs font-semibold text-ink">${esc(z.replace(/_/g, ' '))}</div>
+              <div class="mt-1 text-lg font-bold font-mono text-accent">${esc(timeStr)}</div>
+              <div class="text-[11px] text-ink-muted">${esc(dateStr)}</div>
+            </div>`;
+          }).join('');
+        };
+        fmtBtn.addEventListener('click', () => {
+          h24 = !h24;
+          fmtBtn.textContent = `Format: ${h24 ? '24h' : '12h'}`;
+          tick();
+        });
+        tick();
+        intervalId = window.setInterval(() => {
+          if (!document.body.contains(container) && intervalId) clearInterval(intervalId);
+          else tick();
+        }, 1000);
+        return;
+      }
+
+      // 7. WEEK NUMBER
+      if (slug === 'week-number') {
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Select Date</span>
+            <input type="date" value="${todayISO()}" data-wn-in class="w-full sm:w-64 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" data-wn-out></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-wn-in]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-wn-out]')!;
+        const render = () => {
+          const d = parseDateYMD(inEl.value);
+          if (!d) return;
+          const info = isoWeekInfo(d);
+          outEl.innerHTML = [
+            card('ISO Week Number', `Week ${info.week} (${info.isoYear}-W${pad2(info.week)})`, true),
+            card('Day of Year', `${info.doy} / ${info.isLeap ? 366 : 365}`),
+            card('Days Remaining in Year', String(info.daysLeft)),
+            card('Quarter', `Q${info.quarter}`),
+            card('Day of Week', d.toLocaleDateString(undefined, { weekday: 'long' })),
+            card('Leap Year', info.isLeap ? 'Yes (366 days)' : 'No (365 days)')
+          ].join('');
+        };
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 8. ISO 8601 FORMATTER
+      if (slug === 'iso-8601-formatter') {
+        container.innerHTML = `
+          <div class="flex flex-wrap gap-2 items-end">
+            <label class="flex-1 min-w-[220px] block space-y-1 text-xs font-medium text-ink">
+              <span>Date String, ISO Timestamp, or Unix Epoch (sec/ms)</span>
+              <input type="text" value="${new Date().toISOString()}" data-iso-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <button type="button" data-iso-now class="sk-btn-primary px-3 py-2 text-xs rounded-lg h-10">Now</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-iso-out></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-iso-in]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-iso-out]')!;
+        const render = () => {
+          const v = inEl.value.trim();
+          let d: Date;
+          if (/^-?\d+$/.test(v)) {
+            const n = Number(v);
+            d = new Date(Math.abs(n) < 1e12 ? n * 1000 : n);
+          } else {
+            d = new Date(v);
+          }
+          if (Number.isNaN(d.getTime())) {
+            outEl.innerHTML = card('Status', 'Unrecognized date or timestamp format', true);
+            return;
+          }
+          outEl.innerHTML = [
+            card('ISO 8601 (UTC)', d.toISOString(), true),
+            card('ISO 8601 (Local Offset)', formatTzOffsetIso(d)),
+            card('RFC 2822 / HTTP Date', d.toUTCString()),
+            card('Unix Seconds', String(Math.floor(d.getTime() / 1000))),
+            card('Unix Milliseconds', String(d.getTime())),
+            card('Date Only (YYYY-MM-DD)', d.toISOString().slice(0, 10))
+          ].join('');
+        };
+        container.querySelector('[data-iso-now]')!.addEventListener('click', () => {
+          inEl.value = new Date().toISOString();
+          render();
+        });
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 9. RELATIVE TIME & COUNTDOWN TIMER
+      if (slug === 'relative-time' || slug === 'countdown-timer') {
+        const isCd = slug === 'countdown-timer';
+        const defaultTarget = new Date(Date.now() + (isCd ? 3 * 86400000 + 4500000 : -3600000 * 5));
+        const toLocalInput = (d: Date) =>
+          `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>${isCd ? 'Target Event Date & Time' : 'Compare Timestamp Against Now'}</span>
+              <input type="datetime-local" value="${toLocalInput(defaultTarget)}" data-rt-dt class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-rt-pre="3600" class="sk-btn px-2.5 py-2 text-xs rounded-lg">+1 Hour</button>
+              <button type="button" data-rt-pre="86400" class="sk-btn px-2.5 py-2 text-xs rounded-lg">+1 Day</button>
+              <button type="button" data-rt-pre="-86400" class="sk-btn px-2.5 py-2 text-xs rounded-lg">−1 Day</button>
+              <button type="button" data-rt-pre="ny" class="sk-btn px-2.5 py-2 text-xs rounded-lg">Next Jan 1</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-rt-out></div>
+        `;
+        const dtEl = container.querySelector<HTMLInputElement>('[data-rt-dt]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-rt-out]')!;
+        const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+        const tick = () => {
+          const target = new Date(dtEl.value);
+          if (Number.isNaN(target.getTime())) return;
+          const diffMs = target.getTime() - Date.now();
+          const absSec = Math.floor(Math.abs(diffMs) / 1000);
+          const d = Math.floor(absSec / 86400);
+          const h = Math.floor((absSec % 86400) / 3600);
+          const m = Math.floor((absSec % 3600) / 60);
+          const s = absSec % 60;
+          const diffSec = diffMs / 1000;
+          let phrase = '';
+          if (Math.abs(diffSec) < 60) phrase = rtf.format(Math.round(diffSec), 'second');
+          else if (Math.abs(diffSec) < 3600) phrase = rtf.format(Math.round(diffSec / 60), 'minute');
+          else if (Math.abs(diffSec) < 86400) phrase = rtf.format(Math.round(diffSec / 3600), 'hour');
+          else phrase = rtf.format(Math.round(diffSec / 86400), 'day');
+
+          outEl.innerHTML = isCd ? [
+            card('Days', String(d), true),
+            card('Hours', pad2(h), true),
+            card('Minutes', pad2(m)),
+            card('Seconds', pad2(s))
+          ].join('') : [
+            card('Relative Phrase', phrase, true),
+            card('Delta Breakdown', `${d}d ${pad2(h)}h ${pad2(m)}m ${pad2(s)}s`),
+            card('Total Hours', (diffMs / 3600000).toFixed(2)),
+            card('Direction', diffMs >= 0 ? 'Future' : 'Past')
+          ].join('');
+        };
+        container.querySelectorAll<HTMLElement>('[data-rt-pre]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const p = b.dataset.rtPre!;
+            const next = p === 'ny' ? new Date(new Date().getFullYear() + 1, 0, 1, 0, 0) : new Date(Date.now() + Number(p) * 1000);
+            dtEl.value = toLocalInput(next);
+            tick();
+          });
+        });
+        dtEl.addEventListener('input', tick);
+        tick();
+        intervalId = window.setInterval(() => {
+          if (!document.body.contains(container) && intervalId) clearInterval(intervalId);
+          else tick();
+        }, 1000);
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initUtilTime);
+  if (document.readyState !== 'loading') initUtilTime();
+</script>

@@ -1,0 +1,228 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const isPreviewOnly = tool.slug === 'markdown-preview';
+---
+
+<div class="sk-card rounded-2xl overflow-hidden" data-md-workspace data-mode={isPreviewOnly ? 'preview' : 'editor'}>
+  <!-- Toolbar -->
+  <div class="px-4 py-2.5 border-b border-border-line bg-page/70 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1">
+      {!isPreviewOnly && (
+        <>
+          <button type="button" data-md-fmt="bold" class="px-2 py-1 text-xs font-bold rounded-md hover:bg-search text-ink cursor-pointer" title="Bold">B</button>
+          <button type="button" data-md-fmt="italic" class="px-2 py-1 text-xs italic rounded-md hover:bg-search text-ink cursor-pointer" title="Italic">I</button>
+          <button type="button" data-md-fmt="h2" class="px-2 py-1 text-xs font-semibold rounded-md hover:bg-search text-ink cursor-pointer" title="Heading">H2</button>
+          <button type="button" data-md-fmt="link" class="px-2 py-1 text-xs rounded-md hover:bg-search text-ink cursor-pointer" title="Link">Link</button>
+          <button type="button" data-md-fmt="code" class="px-2 py-1 text-xs font-mono rounded-md hover:bg-search text-ink cursor-pointer" title="Code">&lt;/&gt;</button>
+          <button type="button" data-md-fmt="list" class="px-2 py-1 text-xs rounded-md hover:bg-search text-ink cursor-pointer" title="List">List</button>
+          <button type="button" data-md-fmt="quote" class="px-2 py-1 text-xs rounded-md hover:bg-search text-ink cursor-pointer" title="Quote">Quote</button>
+          <span class="w-px h-4 bg-border-line mx-1 hidden sm:inline-block"></span>
+        </>
+      )}
+      {isPreviewOnly && (
+        <button type="button" data-md-toggle-source class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+          Edit Source
+        </button>
+      )}
+      <label class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+        Open .md
+        <input type="file" accept=".md,.markdown,.txt" class="hidden" data-md-file />
+      </label>
+      <button type="button" data-md-sample class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+        Sample
+      </button>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button type="button" data-md-copy-html class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+        Copy HTML
+      </button>
+      <button type="button" data-md-download class="sk-btn sk-btn-primary px-3 py-1 text-xs">
+        Download .md
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile Mode Tabs -->
+  {!isPreviewOnly && (
+    <div class="flex md:hidden border-b border-border-line bg-page/40">
+      <button type="button" data-md-tab="write" class="flex-1 py-2 text-xs font-semibold text-brand border-b-2 border-brand cursor-pointer">Write</button>
+      <button type="button" data-md-tab="preview" class="flex-1 py-2 text-xs font-semibold text-slate-muted cursor-pointer">Preview</button>
+    </div>
+  )}
+
+  <!-- Panes -->
+  <div class={`grid grid-cols-1 ${isPreviewOnly ? '' : 'md:grid-cols-2'} divide-y md:divide-y-0 md:divide-x divide-border-line`}>
+    <div data-md-editor-pane class={isPreviewOnly ? 'hidden' : ''}>
+      <textarea
+        data-md-input
+        rows="16"
+        class="w-full h-full min-h-[380px] p-4 bg-transparent border-0 text-sm font-mono text-ink focus:outline-hidden resize-y"
+        placeholder="Write or paste Markdown here..."
+      ></textarea>
+    </div>
+
+    <div data-md-preview-pane class={`${isPreviewOnly ? '' : 'hidden md:block'} p-4 sm:p-6 min-h-[380px] max-h-[640px] overflow-y-auto text-sm text-ink leading-relaxed`} data-md-output>
+    </div>
+  </div>
+
+  <!-- Footer Stats -->
+  <div class="px-4 py-2 border-t border-border-line bg-page/50 flex items-center justify-between text-[11px] font-mono text-slate-muted">
+    <span data-md-stats>0 words &middot; 0 chars</span>
+    <span data-md-status class="text-brand font-sans font-medium"></span>
+  </div>
+</div>
+
+<script>
+  import { markdownToHtml } from '../../utils/markdown';
+
+  const SAMPLE_MD = `# Study Notes: Thermodynamics
+
+The **first law of thermodynamics** states that energy cannot be created or destroyed:
+
+> $\Delta U = Q - W$
+
+## Key Concepts
+- **Internal Energy ($U$):** Total kinetic and potential energy of molecules.
+- **Heat ($Q$):** Thermal energy transferred across a system boundary.
+- **Work ($W$):** Energy transferred by mechanical force.
+
+| Process | Constant Quantity | Equation |
+|---|---|---|
+| Isothermal | Temperature | \`PV = const\` |
+| Isobaric | Pressure | \`V / T = const\` |
+| Isochoric | Volume | \`P / T = const\` |
+
+\`\`\`python
+def ideal_gas_pressure(n, T, V, R=8.314):
+    return (n * R * T) / V
+\`\`\`
+
+Learn more at [StudentKit](https://studentkit.in).`;
+
+  const initMdWorkspaces = () => {
+    document.querySelectorAll<HTMLElement>('[data-md-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const isPreviewOnly = root.dataset.mode === 'preview';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-md-input]');
+      const output = root.querySelector<HTMLElement>('[data-md-output]');
+      const stats = root.querySelector<HTMLElement>('[data-md-stats]');
+      const status = root.querySelector<HTMLElement>('[data-md-status]');
+      const editorPane = root.querySelector<HTMLElement>('[data-md-editor-pane]');
+      const previewPane = root.querySelector<HTMLElement>('[data-md-preview-pane]');
+      const fileInput = root.querySelector<HTMLInputElement>('[data-md-file]');
+
+      if (!input || !output) return;
+
+      const setStatus = (msg: string) => {
+        if (!status) return;
+        status.textContent = msg;
+        setTimeout(() => { if (status.textContent === msg) status.textContent = ''; }, 2200);
+      };
+
+      const render = () => {
+        const val = input.value;
+        output.innerHTML = val.trim()
+          ? markdownToHtml(val)
+          : '<p class="text-slate-muted italic">Preview will appear here...</p>';
+        if (stats) {
+          const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+          stats.textContent = `${words} words · ${val.length} chars`;
+        }
+      };
+
+      input.value = SAMPLE_MD;
+      render();
+      input.addEventListener('input', render);
+
+      // Formatting buttons
+      root.querySelectorAll<HTMLButtonElement>('[data-md-fmt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fmt = btn.dataset.mdFmt;
+          const start = input.selectionStart;
+          const end = input.selectionEnd;
+          const sel = input.value.slice(start, end) || 'text';
+          let ins = sel;
+          if (fmt === 'bold') ins = `**${sel}**`;
+          else if (fmt === 'italic') ins = `*${sel}*`;
+          else if (fmt === 'h2') ins = `\n## ${sel}`;
+          else if (fmt === 'link') ins = `[${sel}](https://example.com)`;
+          else if (fmt === 'code') ins = `\`${sel}\``;
+          else if (fmt === 'list') ins = `\n- ${sel}`;
+          else if (fmt === 'quote') ins = `\n> ${sel}`;
+          input.setRangeText(ins, start, end, 'end');
+          input.focus();
+          render();
+        });
+      });
+
+      // Mobile tabs
+      const tabs = root.querySelectorAll<HTMLButtonElement>('[data-md-tab]');
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.dataset.mdTab;
+          tabs.forEach((t) => {
+            const active = t.dataset.mdTab === target;
+            t.classList.toggle('text-brand', active);
+            t.classList.toggle('border-b-2', active);
+            t.classList.toggle('border-brand', active);
+            t.classList.toggle('text-slate-muted', !active);
+          });
+          if (editorPane && previewPane) {
+            editorPane.classList.toggle('hidden', target !== 'write');
+            previewPane.classList.toggle('hidden', target !== 'preview');
+            previewPane.classList.remove('md:block');
+            if (target === 'write') previewPane.classList.add('md:block');
+          }
+        });
+      });
+
+      // Preview-only source toggle
+      const srcBtn = root.querySelector<HTMLButtonElement>('[data-md-toggle-source]');
+      if (srcBtn && editorPane && isPreviewOnly) {
+        srcBtn.addEventListener('click', () => {
+          const showingSource = !editorPane.classList.contains('hidden');
+          editorPane.classList.toggle('hidden', showingSource);
+          previewPane?.classList.toggle('hidden', !showingSource);
+          srcBtn.textContent = showingSource ? 'Edit Source' : 'Show Preview';
+        });
+      }
+
+      root.querySelector('[data-md-sample]')?.addEventListener('click', () => {
+        input.value = SAMPLE_MD;
+        render();
+        setStatus('Sample loaded');
+      });
+
+      fileInput?.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        input.value = await f.text();
+        render();
+        setStatus(`Loaded ${f.name}`);
+      });
+
+      root.querySelector('[data-md-copy-html]')?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(markdownToHtml(input.value));
+        setStatus('HTML copied');
+      });
+
+      root.querySelector('[data-md-download]')?.addEventListener('click', () => {
+        const blob = new Blob([input.value], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'document.md';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    });
+  };
+
+  initMdWorkspaces();
+  document.addEventListener('astro:page-load', initMdWorkspaces);
+</script>

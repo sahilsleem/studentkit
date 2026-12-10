@@ -36,7 +36,7 @@ export interface Props {
           </select>
         </div>
 
-        <button id="gc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="gc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Convert Grade
         </button>
       </div>
@@ -68,64 +68,70 @@ export interface Props {
 </div>
 
 <script>
-  const formatSelect = document.getElementById('gc-format') as HTMLSelectElement;
-  const numInput = document.getElementById('gc-val-num') as HTMLInputElement;
-  const letterSelect = document.getElementById('gc-val-letter') as HTMLSelectElement;
-  const resLetter = document.getElementById('gc-res-letter');
-  const resPct = document.getElementById('gc-res-pct');
-  const resGpa4 = document.getElementById('gc-res-gpa4');
-  const resGpa10 = document.getElementById('gc-res-gpa10');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('gc-format');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function convert() {
-    const fmt = formatSelect.value;
-    let pct = 0;
-
-    if (fmt === 'percentage') {
-      pct = parseFloat(numInput.value || '0');
-    } else if (fmt === 'letter') {
-      const map: Record<string, number> = { 'A+': 98, 'A': 95, 'A-': 91, 'B+': 88, 'B': 85, 'B-': 81, 'C+': 78, 'C': 75, 'C-': 71, 'D': 65, 'F': 50 };
-      pct = map[letterSelect.value] || 0;
-    } else if (fmt === 'gpa4') {
-      const gpa = parseFloat(numInput.value || '0');
-      pct = (gpa / 4.0) * 100;
-    } else if (fmt === 'gpa10') {
-      const gpa = parseFloat(numInput.value || '0');
-      pct = gpa * 10;
-    }
-
-    let letter = 'F';
-    let gpa4 = 0.0;
-    if (pct >= 97) { letter = 'A+'; gpa4 = 4.0; }
-    else if (pct >= 93) { letter = 'A'; gpa4 = 4.0; }
-    else if (pct >= 90) { letter = 'A-'; gpa4 = 3.7; }
-    else if (pct >= 87) { letter = 'B+'; gpa4 = 3.3; }
-    else if (pct >= 83) { letter = 'B'; gpa4 = 3.0; }
-    else if (pct >= 80) { letter = 'B-'; gpa4 = 2.7; }
-    else if (pct >= 77) { letter = 'C+'; gpa4 = 2.3; }
-    else if (pct >= 73) { letter = 'C'; gpa4 = 2.0; }
-    else if (pct >= 70) { letter = 'C-'; gpa4 = 1.7; }
-    else if (pct >= 60) { letter = 'D'; gpa4 = 1.0; }
-    else { letter = 'F'; gpa4 = 0.0; }
-
-    if (resLetter) resLetter.textContent = letter;
-    if (resPct) resPct.textContent = pct.toFixed(1) + '%';
-    if (resGpa4) resGpa4.textContent = gpa4.toFixed(2);
-    if (resGpa10) resGpa10.textContent = (pct / 10).toFixed(2);
-  }
-
-  formatSelect?.addEventListener('change', () => {
-    if (formatSelect.value === 'letter') {
-      numInput.classList.add('hidden');
-      letterSelect.classList.remove('hidden');
-    } else {
-      numInput.classList.remove('hidden');
-      letterSelect.classList.add('hidden');
-    }
-    convert();
+    const formatSelect = document.getElementById('gc-format') as HTMLSelectElement;
+      const numInput = document.getElementById('gc-val-num') as HTMLInputElement;
+      const letterSelect = document.getElementById('gc-val-letter') as HTMLSelectElement;
+      const resLetter = document.getElementById('gc-res-letter');
+      const resPct = document.getElementById('gc-res-pct');
+      const resGpa4 = document.getElementById('gc-res-gpa4');
+      const resGpa10 = document.getElementById('gc-res-gpa10');
+    
+      function convert() {
+        const fmt = formatSelect.value;
+        let pct = 0;
+    
+        if (fmt === 'percentage') {
+          pct = parseFloat(numInput.value || '0');
+        } else if (fmt === 'letter') {
+          const map: Record<string, number> = { 'A+': 98, 'A': 95, 'A-': 91, 'B+': 88, 'B': 85, 'B-': 81, 'C+': 78, 'C': 75, 'C-': 71, 'D': 65, 'F': 50 };
+          pct = map[letterSelect.value] || 0;
+        } else if (fmt === 'gpa4') {
+          const gpa = parseFloat(numInput.value || '0');
+          pct = (gpa / 4.0) * 100;
+        } else if (fmt === 'gpa10') {
+          const gpa = parseFloat(numInput.value || '0');
+          pct = gpa * 10;
+        }
+    
+        let letter = 'F';
+        let gpa4 = 0.0;
+        if (pct >= 97) { letter = 'A+'; gpa4 = 4.0; }
+        else if (pct >= 93) { letter = 'A'; gpa4 = 4.0; }
+        else if (pct >= 90) { letter = 'A-'; gpa4 = 3.7; }
+        else if (pct >= 87) { letter = 'B+'; gpa4 = 3.3; }
+        else if (pct >= 83) { letter = 'B'; gpa4 = 3.0; }
+        else if (pct >= 80) { letter = 'B-'; gpa4 = 2.7; }
+        else if (pct >= 77) { letter = 'C+'; gpa4 = 2.3; }
+        else if (pct >= 73) { letter = 'C'; gpa4 = 2.0; }
+        else if (pct >= 70) { letter = 'C-'; gpa4 = 1.7; }
+        else if (pct >= 60) { letter = 'D'; gpa4 = 1.0; }
+        else { letter = 'F'; gpa4 = 0.0; }
+    
+        if (resLetter) resLetter.textContent = letter;
+        if (resPct) resPct.textContent = pct.toFixed(1) + '%';
+        if (resGpa4) resGpa4.textContent = gpa4.toFixed(2);
+        if (resGpa10) resGpa10.textContent = (pct / 10).toFixed(2);
+      }
+    
+      formatSelect?.addEventListener('change', () => {
+        if (formatSelect.value === 'letter') {
+          numInput.classList.add('hidden');
+          letterSelect.classList.remove('hidden');
+        } else {
+          numInput.classList.remove('hidden');
+          letterSelect.classList.add('hidden');
+        }
+        convert();
+      });
+    
+      numInput?.addEventListener('input', convert);
+      letterSelect?.addEventListener('change', convert);
+      document.getElementById('gc-calc-btn')?.addEventListener('click', convert);
+      convert();
   });
-
-  numInput?.addEventListener('input', convert);
-  letterSelect?.addEventListener('change', convert);
-  document.getElementById('gc-calc-btn')?.addEventListener('click', convert);
-  convert();
 </script>

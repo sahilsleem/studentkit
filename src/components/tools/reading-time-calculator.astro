@@ -18,10 +18,10 @@ export interface Props {
             <label class="text-xs font-semibold uppercase tracking-wider text-slate-muted">Reading Speed (WPM)</label>
             <span id="rt-wpm-display" class="text-xs font-mono font-bold text-brand">225 WPM (Average)</span>
           </div>
-          <input type="range" id="rt-wpm" min="100" max="450" step="25" placeholder="e.g. 225" class="w-full accent-brand" />
+          <input type="range" id="rt-wpm" min="100" max="450" step="25" value="225" class="w-full accent-brand" />
         </div>
 
-        <button id="rt-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="rt-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Reading Time
         </button>
       </div>
@@ -36,11 +36,11 @@ export interface Props {
         <div class="pt-3 border-t border-border-line/80 mt-4 space-y-1.5 text-xs text-slate-muted">
           <div class="flex flex-wrap justify-between gap-2">
             <span>Speaking / Presentation Time (130 WPM):</span>
-            <strong id="rt-speech-time" class="text-ink font-bold">11 min 32 sec</strong>
+            <strong id="rt-speech-time" class="text-ink font-bold">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Slow / Deep Study Time (150 WPM):</span>
-            <strong id="rt-slow-time" class="text-ink font-bold">10 min 0 sec</strong>
+            <strong id="rt-slow-time" class="text-ink font-bold">--</strong>
           </div>
         </div>
       </div>
@@ -49,42 +49,51 @@ export interface Props {
 </div>
 
 <script>
-  const wordsIn = document.getElementById('rt-words') as HTMLInputElement;
-  const wpmIn = document.getElementById('rt-wpm') as HTMLInputElement;
-  const wpmDisplay = document.getElementById('rt-wpm-display');
-  const silentEl = document.getElementById('rt-silent-time');
-  const speechEl = document.getElementById('rt-speech-time');
-  const slowEl = document.getElementById('rt-slow-time');
+  function initReadingTime() {
+    const wordsIn = document.getElementById('rt-words') as HTMLInputElement | null;
+    const wpmIn = document.getElementById('rt-wpm') as HTMLInputElement | null;
+    const wpmDisplay = document.getElementById('rt-wpm-display');
+    const silentEl = document.getElementById('rt-silent-time');
+    const speechEl = document.getElementById('rt-speech-time');
+    const slowEl = document.getElementById('rt-slow-time');
+    const btn = document.getElementById('rt-calc-btn');
+    if (!wordsIn || !wpmIn || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-  function formatTime(totalSec: number) {
-    const min = Math.floor(totalSec / 60);
-    const sec = Math.round(totalSec % 60);
-    if (min === 0) return sec + ' sec';
-    return min + ' min ' + (sec > 0 ? sec + ' sec' : '');
-  }
-
-  function calculate() {
-    const words = parseFloat(wordsIn?.value || '0');
-    const wpm = parseFloat(wpmIn?.value || '225');
-
-    if (wpmDisplay) {
-      let speedDesc = 'Average';
-      if (wpm < 180) speedDesc = 'Slow / Deliberate';
-      else if (wpm > 300) speedDesc = 'Fast / Skimming';
-      wpmDisplay.textContent = wpm + ' WPM (' + speedDesc + ')';
+    function formatTime(totalSec: number) {
+      const min = Math.floor(totalSec / 60);
+      const sec = Math.round(totalSec % 60);
+      if (min === 0) return sec + ' sec';
+      return min + ' min ' + (sec > 0 ? sec + ' sec' : '');
     }
 
-    if (words <= 0) return;
+    function calculate() {
+      const wpm = parseFloat(wpmIn!.value || '225');
+      if (wpmDisplay) {
+        let speedDesc = 'Average';
+        if (wpm < 180) speedDesc = 'Slow / Deliberate';
+        else if (wpm > 300) speedDesc = 'Fast / Skimming';
+        wpmDisplay.textContent = wpm + ' WPM (' + speedDesc + ')';
+      }
 
-    const silentSec = (words / wpm) * 60;
-    const speechSec = (words / 130) * 60;
-    const slowSec = (words / 150) * 60;
+      const words = parseFloat(wordsIn!.value || '');
+      if (isNaN(words) || words <= 0) {
+        if (silentEl) silentEl.textContent = '--';
+        if (speechEl) speechEl.textContent = '--';
+        if (slowEl) slowEl.textContent = '--';
+        return;
+      }
 
-    if (silentEl) silentEl.textContent = formatTime(silentSec);
-    if (speechEl) speechEl.textContent = formatTime(speechSec);
-    if (slowEl) slowEl.textContent = formatTime(slowSec);
+      if (silentEl) silentEl.textContent = formatTime((words / wpm) * 60);
+      if (speechEl) speechEl.textContent = formatTime((words / 130) * 60);
+      if (slowEl) slowEl.textContent = formatTime((words / 150) * 60);
+    }
+
+    wpmIn.addEventListener('input', calculate);
+    wordsIn.addEventListener('input', calculate);
+    btn.addEventListener('click', calculate);
+    calculate();
   }
 
-
-  document.getElementById('rt-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initReadingTime);
 </script>

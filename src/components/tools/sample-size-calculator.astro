@@ -27,7 +27,7 @@ export interface Props {
           <input type="number" id="ss-pop" placeholder="e.g. 50000" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="ss-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="ss-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Required Sample Size
         </button>
       </div>
@@ -44,28 +44,34 @@ export interface Props {
 </div>
 
 <script>
-  const zMap: Record<string, number> = { '90': 1.645, '95': 1.96, '99': 2.576 };
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('ss-me');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const e = parseFloat((document.getElementById('ss-me') as HTMLInputElement)?.value || '5') / 100;
-    const conf = (document.getElementById('ss-conf') as HTMLSelectElement)?.value || '95';
-    const popStr = (document.getElementById('ss-pop') as HTMLInputElement)?.value;
-    const N = popStr ? parseFloat(popStr) : 0;
-
-    const z = zMap[conf] || 1.96;
-    const p = 0.5;
-
-    let n = (z * z * p * (1 - p)) / (e * e);
-
-    if (N > 0) {
-      n = n / (1 + (n - 1) / N);
-    }
-
-    const finalN = Math.ceil(n);
-    const resEl = document.getElementById('ss-result');
-    if (resEl) resEl.textContent = finalN.toLocaleString() + ' respondents';
-  }
-
-
-  document.getElementById('ss-calc-btn')?.addEventListener('click', calculate);
+    const zMap: Record<string, number> = { '90': 1.645, '95': 1.96, '99': 2.576 };
+    
+      function calculate() {
+        const e = parseFloat((document.getElementById('ss-me') as HTMLInputElement)?.value || '5') / 100;
+        const conf = (document.getElementById('ss-conf') as HTMLSelectElement)?.value || '95';
+        const popStr = (document.getElementById('ss-pop') as HTMLInputElement)?.value;
+        const N = popStr ? parseFloat(popStr) : 0;
+    
+        const z = zMap[conf] || 1.96;
+        const p = 0.5;
+    
+        let n = (z * z * p * (1 - p)) / (e * e);
+    
+        if (N > 0) {
+          n = n / (1 + (n - 1) / N);
+        }
+    
+        const finalN = Math.ceil(n);
+        const resEl = document.getElementById('ss-result');
+        if (resEl) resEl.textContent = finalN.toLocaleString() + ' respondents';
+      }
+    
+    
+      document.getElementById('ss-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

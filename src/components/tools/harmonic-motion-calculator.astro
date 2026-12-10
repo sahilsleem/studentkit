@@ -26,7 +26,7 @@ export interface Props {
           <input type="number" id="shm-v2" placeholder="e.g. 200" min="0.1" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
         </div>
 
-        <button id="shm-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="shm-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Period & Frequency
         </button>
       </div>
@@ -40,11 +40,11 @@ export interface Props {
         <div class="pt-3 border-t border-border-line/80 mt-4 space-y-1.5 text-xs text-slate-muted">
           <div class="flex flex-wrap justify-between gap-2">
             <span>Frequency (f = 1/T):</span>
-            <strong id="shm-freq" class="text-ink font-mono break-words">3.18 Hz</strong>
+            <strong id="shm-freq" class="text-ink font-mono break-words">--</strong>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <span>Angular Frequency (ω):</span>
-            <strong id="shm-omega" class="text-ink font-mono break-words">20.00 rad/s</strong>
+            <strong id="shm-omega" class="text-ink font-mono break-words">--</strong>
           </div>
         </div>
       </div>
@@ -53,39 +53,60 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const type = (document.getElementById('shm-type') as HTMLSelectElement)?.value;
-    const v1 = parseFloat((document.getElementById('shm-v1') as HTMLInputElement)?.value || '1');
-    const v2 = parseFloat((document.getElementById('shm-v2') as HTMLInputElement)?.value || '1');
+  function initHarmonic() {
+    const typeEl = document.getElementById('shm-type') as HTMLSelectElement | null;
+    const l1 = document.getElementById('shm-l1');
+    const l2 = document.getElementById('shm-l2');
+    const v1El = document.getElementById('shm-v1') as HTMLInputElement | null;
+    const v2El = document.getElementById('shm-v2') as HTMLInputElement | null;
+    const periodEl = document.getElementById('shm-period');
+    const freqEl = document.getElementById('shm-freq');
+    const omegaEl = document.getElementById('shm-omega');
+    const btn = document.getElementById('shm-calc-btn');
+    if (!typeEl || !v1El || !v2El || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    let T = 0;
-    if (type === 'spring') {
-      T = 2 * Math.PI * Math.sqrt(v1 / v2);
-    } else {
-      T = 2 * Math.PI * Math.sqrt(v1 / 9.80665);
+    function syncFields() {
+      const type = typeEl!.value;
+      if (type === 'pendulum') {
+        if (l1) l1.textContent = 'Pendulum Length (L in meters)';
+        if (l2) l2.textContent = 'Gravity (g in m/s²)';
+        v1El!.placeholder = 'e.g. 1.0';
+        v2El!.placeholder = 'e.g. 9.80665';
+        if (!v2El!.value || v2El!.value === '200') v2El!.value = '9.80665';
+      } else {
+        if (l1) l1.textContent = 'Mass (m in kg)';
+        if (l2) l2.textContent = 'Spring Constant (k in N/m)';
+        v1El!.placeholder = 'e.g. 0.5';
+        v2El!.placeholder = 'e.g. 200';
+        if (v2El!.value === '9.80665') v2El!.value = '';
+      }
     }
 
-    const f = 1 / T;
-    const omega = 2 * Math.PI * f;
+    function calculate() {
+      const type = typeEl!.value;
+      const v1 = parseFloat(v1El!.value || '1');
+      const defaultV2 = type === 'pendulum' ? '9.80665' : '200';
+      const v2 = parseFloat(v2El!.value || defaultV2);
 
-    document.getElementById('shm-period')!.textContent = T.toFixed(3) + ' s';
-    document.getElementById('shm-freq')!.textContent = f.toFixed(2) + ' Hz';
-    document.getElementById('shm-omega')!.textContent = omega.toFixed(2) + ' rad/s';
+      if (isNaN(v1) || isNaN(v2) || v1 <= 0 || v2 <= 0) {
+        if (periodEl) periodEl.textContent = 'Invalid (> 0 required)';
+        return;
+      }
+
+      const T = 2 * Math.PI * Math.sqrt(v1 / v2);
+      const f = 1 / T;
+      const omega = 2 * Math.PI * f;
+
+      if (periodEl) periodEl.textContent = T.toFixed(3) + ' s';
+      if (freqEl) freqEl.textContent = f.toFixed(2) + ' Hz';
+      if (omegaEl) omegaEl.textContent = omega.toFixed(2) + ' rad/s';
+    }
+
+    typeEl.addEventListener('change', syncFields);
+    btn.addEventListener('click', calculate);
+    syncFields();
   }
 
-  document.getElementById('shm-type')?.addEventListener('change', () => {
-    const type = (document.getElementById('shm-type') as HTMLSelectElement)?.value;
-    const l1 = document.getElementById('shm-l1');
-    const v2Box = document.getElementById('shm-v2-box');
-    if (type === 'pendulum') {
-      if (l1) l1.textContent = 'Pendulum Length (L in meters)';
-      if (v2Box) v2Box.classList.add('hidden');
-    } else {
-      if (l1) l1.textContent = 'Mass (m in kg)';
-      if (v2Box) v2Box.classList.remove('hidden');
-    }
-  });
-
-
-  document.getElementById('shm-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initHarmonic);
 </script>

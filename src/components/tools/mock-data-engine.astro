@@ -1,0 +1,241 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const isCsvOnly = tool.slug === 'mock-csv';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-mock-workspace data-slug={tool.slug}>
+  <!-- Presets, row count & format -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs text-ink">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Preset:</span>
+        <select data-mk-preset class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="users">Users</option>
+          <option value="orders">Orders</option>
+          <option value="students">Students</option>
+          <option value="logs">Server Logs</option>
+        </select>
+      </label>
+
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Rows:</span>
+        <input type="number" data-mk-count value="15" min="1" max="500" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+
+      {isCsvOnly ? (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Delimiter:</span>
+          <select data-mk-delim class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="	">Tab (\t)</option>
+          </select>
+        </label>
+      ) : (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Format:</span>
+          <select data-mk-fmt class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="json">JSON</option>
+            <option value="csv">CSV</option>
+            <option value="sql">SQL INSERT</option>
+            <option value="ts">TypeScript</option>
+          </select>
+        </label>
+      )}
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button type="button" data-mk-add class="sk-btn py-1 px-2.5 text-xs">+ Add Column</button>
+      <button type="button" data-mk-gen class="sk-btn-primary py-1.5 px-3 text-xs">Generate</button>
+    </div>
+  </div>
+
+  <!-- Schema Builder -->
+  <div class="space-y-2">
+    <div class="text-xs font-semibold text-slate-muted">Schema Columns</div>
+    <div data-mk-fields class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+  </div>
+
+  <!-- Output -->
+  <div>
+    <div class="flex items-center justify-between mb-1.5 text-xs">
+      <span class="font-semibold text-slate-muted">Generated Dataset</span>
+      <div class="flex items-center gap-2.5">
+        <button type="button" data-mk-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+        <button type="button" data-mk-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+      </div>
+    </div>
+    <textarea data-mk-out rows="13" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+  </div>
+</div>
+
+<script>
+  import { MOCK_PRESETS, generateMockRows, type MockFieldSpec, type MockFieldType } from '../../utils/mockData';
+  import { serializeCsv, rowsToSql } from '../../utils/csv';
+  import { jsonToTypeScript } from '../../utils/jsonTools';
+
+  const FIELD_TYPES: { value: MockFieldType; label: string }[] = [
+    { value: 'id', label: 'Auto ID (1, 2, ...)' },
+    { value: 'uuid', label: 'UUID v4' },
+    { value: 'fullName', label: 'Full Name' },
+    { value: 'firstName', label: 'First Name' },
+    { value: 'lastName', label: 'Last Name' },
+    { value: 'email', label: 'Email' },
+    { value: 'username', label: 'Username' },
+    { value: 'phone', label: 'Phone Number' },
+    { value: 'company', label: 'Company' },
+    { value: 'jobTitle', label: 'Role / Job Title' },
+    { value: 'city', label: 'City' },
+    { value: 'country', label: 'Country' },
+    { value: 'price', label: 'Price ($)' },
+    { value: 'integer', label: 'Integer (1-100)' },
+    { value: 'boolean', label: 'Boolean' },
+    { value: 'date', label: 'Date (YYYY-MM-DD)' },
+    { value: 'status', label: 'Status' },
+    { value: 'url', label: 'URL' },
+    { value: 'ipAddress', label: 'IPv4 Address' }
+  ];
+
+  const initMockEngine = () => {
+    document.querySelectorAll<HTMLElement>('[data-mock-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const isCsvOnly = root.dataset.slug === 'mock-csv';
+      const presetEl = root.querySelector<HTMLSelectElement>('[data-mk-preset]');
+      const countEl = root.querySelector<HTMLInputElement>('[data-mk-count]');
+      const fmtEl = root.querySelector<HTMLSelectElement>('[data-mk-fmt]');
+      const delimEl = root.querySelector<HTMLSelectElement>('[data-mk-delim]');
+      const fieldsEl = root.querySelector<HTMLElement>('[data-mk-fields]');
+      const outEl = root.querySelector<HTMLTextAreaElement>('[data-mk-out]');
+      const addBtn = root.querySelector<HTMLButtonElement>('[data-mk-add]');
+      const genBtn = root.querySelector<HTMLButtonElement>('[data-mk-gen]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-mk-copy]');
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-mk-dl]');
+
+      if (!fieldsEl || !outEl) return;
+
+      let fields: MockFieldSpec[] = [...MOCK_PRESETS.users];
+      let currentExt = isCsvOnly ? 'csv' : 'json';
+
+      const renderFields = () => {
+        fieldsEl.innerHTML = '';
+        fields.forEach((f, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1.5 rounded-xl border border-border-line bg-page/50 p-2';
+
+          const nameIn = document.createElement('input');
+          nameIn.type = 'text';
+          nameIn.value = f.name;
+          nameIn.className = 'w-28 min-w-0 flex-1 px-2 py-1 rounded-lg border border-border-line bg-card text-xs font-mono';
+          nameIn.addEventListener('input', () => {
+            fields[idx].name = nameIn.value;
+          });
+
+          const typeSel = document.createElement('select');
+          typeSel.className = 'px-2 py-1 rounded-lg border border-border-line bg-card text-xs max-w-[130px]';
+          FIELD_TYPES.forEach((ft) => {
+            const opt = document.createElement('option');
+            opt.value = ft.value;
+            opt.textContent = ft.label;
+            if (ft.value === f.type) opt.selected = true;
+            typeSel.appendChild(opt);
+          });
+          typeSel.addEventListener('change', () => {
+            fields[idx].type = typeSel.value as MockFieldType;
+            generate();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = '×';
+          delBtn.className = 'px-1.5 text-slate-muted hover:text-red-600 cursor-pointer font-bold';
+          delBtn.title = 'Remove column';
+          delBtn.addEventListener('click', () => {
+            if (fields.length <= 1) return;
+            fields.splice(idx, 1);
+            renderFields();
+            generate();
+          });
+
+          row.append(nameIn, typeSel, delBtn);
+          fieldsEl.appendChild(row);
+        });
+      };
+
+      const generate = () => {
+        const count = Number(countEl?.value || 15);
+        const rows = generateMockRows(fields, count);
+        const fmt = isCsvOnly ? 'csv' : fmtEl?.value || 'json';
+        const headers = fields.map((f) => f.name.trim()).filter(Boolean);
+        const matrix = rows.map((r) => headers.map((h) => String(r[h] ?? '')));
+
+        if (fmt === 'csv') {
+          const delim = delimEl?.value || ',';
+          outEl.value = serializeCsv(headers, matrix, delim);
+          currentExt = delim === '\t' ? 'tsv' : 'csv';
+        } else if (fmt === 'sql') {
+          outEl.value = rowsToSql(presetEl?.value || 'mock_data', headers, rows.map((r) => headers.map((h) => r[h])), {
+            dialect: 'postgres',
+            includeCreate: true
+          });
+          currentExt = 'sql';
+        } else if (fmt === 'ts') {
+          const iface = jsonToTypeScript(rows, presetEl?.value || 'RecordItem', true);
+          outEl.value = `${iface}\n\nexport const data = ${JSON.stringify(rows, null, 2)};`;
+          currentExt = 'ts';
+        } else {
+          outEl.value = JSON.stringify(rows, null, 2);
+          currentExt = 'json';
+        }
+      };
+
+      presetEl?.addEventListener('change', () => {
+        const p = MOCK_PRESETS[presetEl.value];
+        if (p) {
+          fields = p.map((item) => ({ ...item }));
+          renderFields();
+          generate();
+        }
+      });
+
+      addBtn?.addEventListener('click', () => {
+        fields.push({ name: `col_${fields.length + 1}`, type: 'status' });
+        renderFields();
+        generate();
+      });
+
+      [countEl, fmtEl, delimEl].forEach((el) => {
+        el?.addEventListener('change', generate);
+      });
+      genBtn?.addEventListener('click', generate);
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(outEl.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        const blob = new Blob([outEl.value], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `mock-data.${currentExt}`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      renderFields();
+      generate();
+    });
+  };
+
+  initMockEngine();
+  document.addEventListener('astro:page-load', initMockEngine);
+</script>

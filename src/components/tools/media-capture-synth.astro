@@ -1,0 +1,476 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-media-synth data-slug={slug}>
+  <div data-mcs-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { audioBufferToWav, decodeAudioFile, getAudioContext } from '../../utils/mediaEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function initMediaSynth() {
+    document.querySelectorAll<HTMLElement>('[data-media-synth]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-mcs-root]')!;
+
+      // 1. FREQUENCY SWEEP
+      if (slug === 'frequency-sweep') {
+        let ctx: AudioContext | null = null;
+        let raf = 0;
+        let playing = false;
+
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Start Freq (Hz)</span>
+              <input type="number" min="20" max="20000" value="20" data-sw-f1 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>End Freq (Hz)</span>
+              <input type="number" min="20" max="20000" value="16000" data-sw-f2 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Duration (sec)</span>
+              <input type="number" min="1" max="30" value="8" data-sw-dur class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Sweep Curve</span>
+              <select data-sw-curve class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+                <option value="exp" selected>Logarithmic (Perceptual)</option>
+                <option value="lin">Linear</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-sw-cards>
+            ${card('Current Sweep Frequency', 'Ready (20 Hz → 16,000 Hz)', true)}
+            ${card('Status', 'Idle')}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-sw-play class="sk-btn-primary px-5 py-2 text-xs sm:text-sm rounded-lg font-semibold">▶ Play Sweep</button>
+            <button type="button" data-sw-wav class="sk-btn px-4 py-2 text-xs sm:text-sm rounded-lg">Export Sweep WAV</button>
+          </div>
+        `;
+
+        const playBtn = container.querySelector<HTMLButtonElement>('[data-sw-play]')!;
+        const cardsEl = container.querySelector<HTMLElement>('[data-sw-cards]')!;
+
+        const stop = () => {
+          playing = false;
+          cancelAnimationFrame(raf);
+          ctx?.close().catch(() => {});
+          ctx = null;
+          playBtn.textContent = '▶ Play Sweep';
+        };
+
+        playBtn.addEventListener('click', () => {
+          if (playing) { stop(); return; }
+          const f1 = Math.max(20, Number(container.querySelector<HTMLInputElement>('[data-sw-f1]')!.value) || 20);
+          const f2 = Math.max(20, Number(container.querySelector<HTMLInputElement>('[data-sw-f2]')!.value) || 16000);
+          const dur = Math.max(1, Math.min(30, Number(container.querySelector<HTMLInputElement>('[data-sw-dur]')!.value) || 8));
+          const curve = container.querySelector<HTMLSelectElement>('[data-sw-curve]')!.value;
+
+          ctx = getAudioContext();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          gain.gain.value = 0.25;
+          const now = ctx.currentTime;
+          osc.frequency.setValueAtTime(f1, now);
+          if (curve === 'exp') osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+          else osc.frequency.linearRampToValueAtTime(f2, now + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+          playing = true;
+          playBtn.textContent = '■ Stop Sweep';
+
+          const startT = performance.now();
+          const tick = () => {
+            if (!playing || !document.body.contains(container)) { stop(); return; }
+            const el = (performance.now() - startT) / 1000;
+            if (el >= dur) { stop(); cardsEl.innerHTML = card('Sweep Complete', `${f1} Hz → ${f2} Hz`, true) + card('Status', 'Finished'); return; }
+            const p = el / dur;
+            const cur = curve === 'exp' ? f1 * Math.pow(f2 / f1, p) : f1 + (f2 - f1) * p;
+            cardsEl.innerHTML = card('Current Frequency', `${Math.round(cur).toLocaleString()} Hz`, true) + card('Elapsed', `${el.toFixed(1)}s / ${dur}s`);
+            raf = requestAnimationFrame(tick);
+          };
+          tick();
+        });
+
+        container.querySelector('[data-sw-wav]')!.addEventListener('click', async () => {
+          const f1 = Math.max(20, Number(container.querySelector<HTMLInputElement>('[data-sw-f1]')!.value) || 20);
+          const f2 = Math.max(20, Number(container.querySelector<HTMLInputElement>('[data-sw-f2]')!.value) || 16000);
+          const dur = Math.max(1, Math.min(30, Number(container.querySelector<HTMLInputElement>('[data-sw-dur]')!.value) || 8));
+          const curve = container.querySelector<HTMLSelectElement>('[data-sw-curve]')!.value;
+          const sr = 44100;
+          const off = new OfflineAudioContext(1, Math.floor(dur * sr), sr);
+          const osc = off.createOscillator();
+          const gain = off.createGain();
+          gain.gain.value = 0.5;
+          osc.frequency.setValueAtTime(f1, 0);
+          if (curve === 'exp') osc.frequency.exponentialRampToValueAtTime(f2, dur);
+          else osc.frequency.linearRampToValueAtTime(f2, dur);
+          osc.connect(gain);
+          gain.connect(off.destination);
+          osc.start(0);
+          const rendered = await off.startRendering();
+          const wav = audioBufferToWav(rendered, 16);
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(wav);
+          a.download = `sweep-${f1}-${f2}hz.wav`;
+          a.click();
+        });
+        return;
+      }
+
+      // 2. BINAURAL BEATS
+      if (slug === 'binaural-beats') {
+        let ctx: AudioContext | null = null;
+        let oscL: OscillatorNode | null = null;
+        let oscR: OscillatorNode | null = null;
+        let gainNode: GainNode | null = null;
+        let playing = false;
+
+        container.innerHTML = `
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-bb-pre="2" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Delta (2 Hz · Deep Sleep)</button>
+            <button type="button" data-bb-pre="6" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Theta (6 Hz · Meditation)</button>
+            <button type="button" data-bb-pre="10" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Alpha (10 Hz · Calm Focus)</button>
+            <button type="button" data-bb-pre="18" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Beta (18 Hz · Alert)</button>
+            <button type="button" data-bb-pre="40" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Gamma (40 Hz · Memory)</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Base Carrier (Left Ear Hz)</span>
+              <input type="number" min="50" max="1000" value="200" data-bb-base class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Beat Frequency Offset (Hz)</span>
+              <input type="number" min="0.5" max="50" step="0.5" value="10" data-bb-beat class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <label class="block space-y-1"><span>Volume (<span data-bb-vl>25%</span>)</span>
+              <input type="range" min="0" max="1" step="0.01" value="0.25" data-bb-vol class="w-full mt-2 accent-amber-700" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-bb-cards></div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-bb-toggle class="sk-btn-primary px-5 py-2 text-xs sm:text-sm rounded-lg font-semibold">▶ Play Binaural Beat</button>
+            <button type="button" data-bb-wav class="sk-btn px-4 py-2 text-xs sm:text-sm rounded-lg">Export 10s Stereo WAV</button>
+          </div>
+        `;
+
+        const baseEl = container.querySelector<HTMLInputElement>('[data-bb-base]')!;
+        const beatEl = container.querySelector<HTMLInputElement>('[data-bb-beat]')!;
+        const volEl = container.querySelector<HTMLInputElement>('[data-bb-vol]')!;
+        const cardsEl = container.querySelector<HTMLElement>('[data-bb-cards]')!;
+        const toggleBtn = container.querySelector<HTMLButtonElement>('[data-bb-toggle]')!;
+
+        const updateCards = () => {
+          const b = Number(baseEl.value) || 200;
+          const d = Number(beatEl.value) || 10;
+          cardsEl.innerHTML = [
+            card('Left Ear', `${b} Hz`, true),
+            card('Right Ear', `${b + d} Hz`, true),
+            card('Perceived Brainwave Beat', `${d} Hz (use stereo headphones)`)
+          ].join('');
+          if (oscL && oscR) {
+            oscL.frequency.value = b;
+            oscR.frequency.value = b + d;
+          }
+        };
+
+        toggleBtn.addEventListener('click', () => {
+          if (playing) {
+            playing = false;
+            ctx?.close().catch(() => {});
+            ctx = null; oscL = null; oscR = null; gainNode = null;
+            toggleBtn.textContent = '▶ Play Binaural Beat';
+            return;
+          }
+          ctx = getAudioContext();
+          const b = Number(baseEl.value) || 200;
+          const d = Number(beatEl.value) || 10;
+          oscL = ctx.createOscillator();
+          oscR = ctx.createOscillator();
+          const merger = ctx.createChannelMerger(2);
+          gainNode = ctx.createGain();
+          gainNode.gain.value = Number(volEl.value);
+          oscL.frequency.value = b;
+          oscR.frequency.value = b + d;
+          oscL.connect(merger, 0, 0);
+          oscR.connect(merger, 0, 1);
+          merger.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          oscL.start();
+          oscR.start();
+          playing = true;
+          toggleBtn.textContent = '■ Stop Audio';
+        });
+
+        container.querySelector('[data-bb-wav]')!.addEventListener('click', async () => {
+          const b = Number(baseEl.value) || 200;
+          const d = Number(beatEl.value) || 10;
+          const sr = 44100;
+          const dur = 10;
+          const buf = new AudioBuffer({ numberOfChannels: 2, length: sr * dur, sampleRate: sr });
+          const L = buf.getChannelData(0);
+          const R = buf.getChannelData(1);
+          for (let i = 0; i < L.length; i++) {
+            const t = i / sr;
+            L[i] = Math.sin(2 * Math.PI * b * t) * 0.4;
+            R[i] = Math.sin(2 * Math.PI * (b + d) * t) * 0.4;
+          }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(audioBufferToWav(buf, 16));
+          a.download = `binaural-${b}hz-beat-${d}hz.wav`;
+          a.click();
+        });
+
+        container.querySelectorAll<HTMLElement>('[data-bb-pre]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            beatEl.value = btn.dataset.bbPre!;
+            updateCards();
+          });
+        });
+        volEl.addEventListener('input', () => {
+          container.querySelector('[data-bb-vl]')!.textContent = `${Math.round(+volEl.value * 100)}%`;
+          if (gainNode) gainNode.gain.value = +volEl.value;
+        });
+        [baseEl, beatEl].forEach((e) => e.addEventListener('input', updateCards));
+        updateCards();
+        return;
+      }
+
+      // 3. DTMF TONE GENERATOR
+      if (slug === 'dtmf-generator') {
+        const FREQS: Record<string, [number, number]> = {
+          '1': [697, 1209], '2': [697, 1336], '3': [697, 1477], 'A': [697, 1633],
+          '4': [770, 1209], '5': [770, 1336], '6': [770, 1477], 'B': [770, 1633],
+          '7': [852, 1209], '8': [852, 1336], '9': [852, 1477], 'C': [852, 1633],
+          '*': [941, 1209], '0': [941, 1336], '#': [941, 1477], 'D': [941, 1633]
+        };
+        const keys = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-[260px_1fr] gap-5 items-start">
+            <div class="grid grid-cols-4 gap-2" data-dt-pad>
+              ${keys.map((k) => `<button type="button" data-dt-k="${k}" class="sk-btn py-3 text-sm font-mono font-bold rounded-xl">${k}</button>`).join('')}
+            </div>
+            <div class="space-y-3">
+              <label class="block space-y-1 text-xs font-medium text-ink"><span>Dial Sequence</span>
+                <input type="text" value="555-0199#" data-dt-seq class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base font-mono font-bold text-ink tracking-wider" />
+              </label>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-dt-dial class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">▶ Dial Sequence</button>
+                <button type="button" data-dt-wav class="sk-btn px-4 py-2 text-xs rounded-lg">Download Sequence WAV</button>
+                <button type="button" data-dt-clear class="sk-btn px-3 py-2 text-xs rounded-lg">Clear</button>
+              </div>
+              <div data-dt-info class="grid grid-cols-2 gap-3">${card('Last Key Tone', 'Tap any keypad button', true)}${card('Pair Frequencies', 'Row Hz + Column Hz')}</div>
+            </div>
+          </div>
+        `;
+
+        const seqEl = container.querySelector<HTMLInputElement>('[data-dt-seq]')!;
+        const infoEl = container.querySelector<HTMLElement>('[data-dt-info]')!;
+
+        const playPair = (ch: string, ms = 180) => {
+          const pair = FREQS[ch.toUpperCase()];
+          if (!pair) return;
+          infoEl.innerHTML = card(`Key "${ch.toUpperCase()}"`, `${pair[0]} Hz + ${pair[1]} Hz`, true) + card('DTMF Standard', 'Dual-Tone Multi-Frequency');
+          const ctx = getAudioContext();
+          const g = ctx.createGain();
+          g.gain.value = 0.2;
+          g.connect(ctx.destination);
+          pair.forEach((f) => {
+            const o = ctx.createOscillator();
+            o.frequency.value = f;
+            o.connect(g);
+            o.start();
+            o.stop(ctx.currentTime + ms / 1000);
+          });
+          setTimeout(() => ctx.close().catch(() => {}), ms + 80);
+        };
+
+        container.querySelector('[data-dt-pad]')!.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dt-k]');
+          if (!b) return;
+          const k = b.dataset.dtK!;
+          seqEl.value += k;
+          playPair(k, 160);
+        });
+
+        container.querySelector('[data-dt-dial]')!.addEventListener('click', () => {
+          const chars = seqEl.value.toUpperCase().split('').filter((c) => c in FREQS);
+          chars.forEach((c, idx) => setTimeout(() => playPair(c, 150), idx * 210));
+        });
+
+        container.querySelector('[data-dt-wav]')!.addEventListener('click', () => {
+          const chars = seqEl.value.toUpperCase().split('').filter((c) => c in FREQS);
+          if (!chars.length) return;
+          const sr = 16000;
+          const toneSam = Math.floor(sr * 0.16);
+          const gapSam = Math.floor(sr * 0.06);
+          const total = chars.length * (toneSam + gapSam);
+          const buf = new AudioBuffer({ numberOfChannels: 1, length: total, sampleRate: sr });
+          const d = buf.getChannelData(0);
+          chars.forEach((c, idx) => {
+            const [f1, f2] = FREQS[c];
+            const off = idx * (toneSam + gapSam);
+            for (let i = 0; i < toneSam; i++) {
+              const t = i / sr;
+              d[off + i] = (Math.sin(2 * Math.PI * f1 * t) + Math.sin(2 * Math.PI * f2 * t)) * 0.35;
+            }
+          });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(audioBufferToWav(buf, 16));
+          a.download = 'dtmf-sequence.wav';
+          a.click();
+        });
+
+        container.querySelector('[data-dt-clear]')!.addEventListener('click', () => { seqEl.value = ''; });
+        return;
+      }
+
+      // 4. BROWSER RECORDERS (Voice, Webcam, Screen)
+      const isVoice = slug === 'voice-recorder';
+      const isCam = slug === 'webcam-recorder';
+      let stream: MediaStream | null = null;
+      let recorder: MediaRecorder | null = null;
+      let chunks: BlobPart[] = [];
+      let recStart = 0;
+      let timerId: number | null = null;
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" data-rc-start class="sk-btn-primary px-4 py-2 text-xs sm:text-sm rounded-lg font-semibold">● Start Recording</button>
+          <button type="button" data-rc-stop class="sk-btn px-4 py-2 text-xs sm:text-sm rounded-lg" disabled>■ Stop</button>
+          <span data-rc-status class="text-xs font-mono text-ink-muted">Ready to capture (${isVoice ? 'Microphone' : isCam ? 'Camera + Mic' : 'Screen / Tab'})</span>
+        </div>
+        ${isVoice ? `<canvas width="640" height="100" data-rc-viz class="w-full h-24 rounded-xl border border-line bg-surface-raised/60"></canvas>`
+          : `<video autoplay muted playsinline data-rc-live class="w-full max-h-80 rounded-xl border border-line bg-black/90 object-contain"></video>`}
+        <div data-rc-result class="hidden rounded-xl border border-line bg-surface-raised/60 p-3 space-y-3">
+          <div class="text-xs font-semibold text-ink">Recorded Clip Preview</div>
+          ${isVoice
+            ? `<audio controls data-rc-out class="w-full h-9"></audio>`
+            : `<video controls data-rc-out class="w-full max-h-80 rounded-lg bg-black"></video>`}
+          <div class="flex flex-wrap gap-2">
+            <a data-rc-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg">Download Recording</a>
+            ${isVoice ? `<button type="button" data-rc-wav class="sk-btn px-4 py-2 text-xs rounded-lg">Convert & Download WAV</button>` : ''}
+          </div>
+        </div>
+      `;
+
+      const startBtn = container.querySelector<HTMLButtonElement>('[data-rc-start]')!;
+      const stopBtn = container.querySelector<HTMLButtonElement>('[data-rc-stop]')!;
+      const statusEl = container.querySelector<HTMLElement>('[data-rc-status]')!;
+      const resBox = container.querySelector<HTMLElement>('[data-rc-result]')!;
+      const outMedia = container.querySelector<HTMLMediaElement>('[data-rc-out]')!;
+      const dlEl = container.querySelector<HTMLAnchorElement>('[data-rc-dl]')!;
+      let lastBlob: Blob | null = null;
+
+      startBtn.addEventListener('click', async () => {
+        try {
+          if (isVoice) {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          } else if (isCam) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          } else {
+            stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+          }
+
+          if (!isVoice) {
+            const liveVid = container.querySelector<HTMLVideoElement>('[data-rc-live]')!;
+            liveVid.srcObject = stream;
+          } else {
+            const canvas = container.querySelector<HTMLCanvasElement>('[data-rc-viz]')!;
+            const actx = getAudioContext();
+            const src = actx.createMediaStreamSource(stream);
+            const ana = actx.createAnalyser();
+            ana.fftSize = 128;
+            src.connect(ana);
+            const data = new Uint8Array(ana.frequencyBinCount);
+            const draw = () => {
+              if (!recorder || recorder.state !== 'recording') { actx.close().catch(() => {}); return; }
+              const c2 = canvas.getContext('2d')!;
+              ana.getByteFrequencyData(data);
+              c2.clearRect(0, 0, canvas.width, canvas.height);
+              const bw = canvas.width / data.length;
+              c2.fillStyle = '#B45309';
+              for (let i = 0; i < data.length; i++) {
+                const bh = (data[i] / 255) * canvas.height;
+                c2.fillRect(i * bw, canvas.height - bh, Math.max(2, bw - 2), bh);
+              }
+              requestAnimationFrame(draw);
+            };
+            requestAnimationFrame(draw);
+          }
+
+          chunks = [];
+          recorder = new MediaRecorder(stream);
+          recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+          recorder.onstop = () => {
+            if (timerId) clearInterval(timerId);
+            stream?.getTracks().forEach((t) => t.stop());
+            const mime = recorder?.mimeType || (isVoice ? 'audio/webm' : 'video/webm');
+            lastBlob = new Blob(chunks, { type: mime });
+            const url = URL.createObjectURL(lastBlob);
+            outMedia.src = url;
+            dlEl.href = url;
+            dlEl.download = `${slug}.${mime.includes('mp4') ? 'mp4' : 'webm'}`;
+            resBox.classList.remove('hidden');
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            statusEl.textContent = `Saved (${(lastBlob.size / 1024).toFixed(0)} KB)`;
+          };
+
+          recorder.start();
+          recStart = performance.now();
+          startBtn.disabled = true;
+          stopBtn.disabled = false;
+          timerId = window.setInterval(() => {
+            const s = Math.floor((performance.now() - recStart) / 1000);
+            statusEl.textContent = `Recording: ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+          }, 500);
+        } catch (err) {
+          statusEl.textContent = err instanceof Error ? err.message : 'Capture permission denied or device unavailable';
+        }
+      });
+
+      stopBtn.addEventListener('click', () => {
+        if (recorder && recorder.state !== 'inactive') recorder.stop();
+      });
+
+      container.querySelector('[data-rc-wav]')?.addEventListener('click', async () => {
+        if (!lastBlob) return;
+        try {
+          const decoded = await decodeAudioFile(lastBlob);
+          const wav = audioBufferToWav(decoded, 16);
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(wav);
+          a.download = 'voice-recording.wav';
+          a.click();
+        } catch (err) {
+          statusEl.textContent = err instanceof Error ? err.message : 'WAV export failed';
+        }
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initMediaSynth);
+  if (document.readyState !== 'loading') initMediaSynth();
+</script>

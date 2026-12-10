@@ -1,0 +1,99 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { tools } from '../data/registry';
+
+const toolsList = tools.map((t) => ({
+  id: t.id,
+  title: t.title,
+  description: t.description,
+  slug: t.slug,
+  category: t.category
+}));
+---
+
+<Layout title="Favorites" description="Access your starred StudentKit utilities saved locally in your browser.">
+  <div class="flex items-center justify-between gap-4 mb-6 pb-4 border-b border-border-line">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">Favorite Tools</h1>
+      <p class="text-xs sm:text-sm text-slate-muted mt-1">Star any tool from its workspace header to pin it here.</p>
+    </div>
+    <button
+      type="button"
+      id="sk-clear-favs"
+      class="hidden sk-btn px-3 py-1.5 text-xs border border-border-line bg-card hover:bg-search text-slate-muted hover:text-ink"
+    >
+      Clear all
+    </button>
+  </div>
+
+  <div id="sk-favs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+
+  <div id="sk-favs-empty" class="hidden sk-card rounded-2xl p-8 text-center max-w-md mx-auto my-8">
+    <h2 class="text-sm font-bold text-ink mb-1">No favorites saved yet</h2>
+    <p class="text-xs text-slate-muted mb-4">Click the Favorite button at the top of any tool to pin it here.</p>
+    <a href="/tools" class="sk-btn sk-btn-primary px-4 py-2 text-xs">Browse All Tools</a>
+  </div>
+</Layout>
+
+<script id="sk-favs-data" type="application/json" set:html={JSON.stringify(toolsList).replace(/</g, '\\u003c')} />
+
+<script>
+  const renderFavoritesPage = () => {
+    const raw = document.getElementById('sk-favs-data');
+    const grid = document.getElementById('sk-favs-grid');
+    const empty = document.getElementById('sk-favs-empty');
+    const clearBtn = document.getElementById('sk-clear-favs');
+    if (!raw || !grid || !empty || !clearBtn) return;
+
+    let map = new Map<string, any>();
+    try {
+      const list = JSON.parse(raw.textContent || '[]');
+      map = new Map(list.map((t: any) => [t.id, t]));
+    } catch {}
+
+    const draw = () => {
+      let ids: string[] = [];
+      try {
+        ids = JSON.parse(localStorage.getItem('studentkit_favorites') || '[]');
+      } catch {}
+
+      const items = ids.map((id) => map.get(id)).filter(Boolean);
+      if (items.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        clearBtn.classList.add('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      clearBtn.classList.remove('hidden');
+      grid.innerHTML = items
+        .map(
+          (t: any) => `
+          <a href="/tools/${t.slug}" class="sk-card sk-card-interactive group block p-4 rounded-xl">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-brand">${t.category}</span>
+              <span class="text-xs text-slate-muted group-hover:text-brand">&rarr;</span>
+            </div>
+            <h3 class="text-sm font-bold text-ink group-hover:text-brand transition-colors truncate">${t.title}</h3>
+            <p class="text-xs text-slate-muted mt-1 line-clamp-1">${t.description}</p>
+          </a>
+        `
+        )
+        .join('');
+    };
+
+    draw();
+
+    if (!clearBtn.dataset.bound) {
+      clearBtn.dataset.bound = '1';
+      clearBtn.addEventListener('click', () => {
+        localStorage.removeItem('studentkit_favorites');
+        draw();
+      });
+    }
+  };
+
+  renderFavoritesPage();
+  document.addEventListener('astro:page-load', renderFavoritesPage);
+</script>

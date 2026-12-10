@@ -18,7 +18,7 @@ export interface Props {
           <input type="number" id="mp-total" step="1" min="1" placeholder="e.g. 500" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="mp-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="mp-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Percentage
         </button>
       </div>
@@ -42,32 +42,38 @@ export interface Props {
 </div>
 
 <script>
-  const obtIn = document.getElementById('mp-obtained') as HTMLInputElement;
-  const totIn = document.getElementById('mp-total') as HTMLInputElement;
-  const resEl = document.getElementById('mp-result');
-  const fracEl = document.getElementById('mp-fraction');
-  const divEl = document.getElementById('mp-division');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('mp-obtained');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const obt = parseFloat(obtIn?.value || '0');
-    const tot = parseFloat(totIn?.value || '1');
-
-    if (tot <= 0) return;
-    const pct = (obt / tot) * 100;
-
-    if (resEl) resEl.textContent = pct.toFixed(2) + '%';
-    if (fracEl) fracEl.textContent = 'Fraction: ' + obt + ' / ' + tot + ' = ' + (obt / tot).toFixed(4);
-
-    let classification = 'Pass';
-    if (pct >= 75) classification = 'First Division with Distinction';
-    else if (pct >= 60) classification = 'First Division';
-    else if (pct >= 50) classification = 'Second Division';
-    else if (pct >= 35) classification = 'Third Division / Pass';
-    else classification = 'Fail';
-
-    if (divEl) divEl.textContent = classification;
-  }
-
-
-  document.getElementById('mp-calc-btn')?.addEventListener('click', calculate);
+    const obtIn = document.getElementById('mp-obtained') as HTMLInputElement;
+      const totIn = document.getElementById('mp-total') as HTMLInputElement;
+      const resEl = document.getElementById('mp-result');
+      const fracEl = document.getElementById('mp-fraction');
+      const divEl = document.getElementById('mp-division');
+    
+      function calculate() {
+        const obt = parseFloat(obtIn?.value || '0');
+        const tot = parseFloat(totIn?.value || '1');
+    
+        if (tot <= 0) return;
+        const pct = (obt / tot) * 100;
+    
+        if (resEl) resEl.textContent = pct.toFixed(2) + '%';
+        if (fracEl) fracEl.textContent = 'Fraction: ' + obt + ' / ' + tot + ' = ' + (obt / tot).toFixed(4);
+    
+        let classification = 'Pass';
+        if (pct >= 75) classification = 'First Division with Distinction';
+        else if (pct >= 60) classification = 'First Division';
+        else if (pct >= 50) classification = 'Second Division';
+        else if (pct >= 35) classification = 'Third Division / Pass';
+        else classification = 'Fail';
+    
+        if (divEl) divEl.textContent = classification;
+      }
+    
+    
+      document.getElementById('mp-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

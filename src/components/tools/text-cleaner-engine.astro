@@ -1,0 +1,171 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const isFindReplace = tool.slug === 'find-replace';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-cleaner-workspace data-mode={isFindReplace ? 'find-replace' : 'cleaner'}>
+  {isFindReplace ? (
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-border-line">
+      <div>
+        <label class="block text-xs font-semibold text-slate-muted mb-1">Find</label>
+        <input type="text" data-fr-find class="w-full px-3 py-2 rounded-xl border border-border-line text-sm font-mono focus:outline-hidden focus:border-brand" placeholder="Text or regex pattern..." />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-muted mb-1">Replace with</label>
+        <input type="text" data-fr-replace class="w-full px-3 py-2 rounded-xl border border-border-line text-sm font-mono focus:outline-hidden focus:border-brand" placeholder="Replacement text..." />
+      </div>
+      <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-3 text-xs font-medium text-ink">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" data-fr-regex class="rounded" /> Use Regex
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" data-fr-case class="rounded" /> Case sensitive
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" data-fr-whole class="rounded" /> Whole word
+          </label>
+        </div>
+        <span class="text-xs font-mono text-brand font-semibold" data-fr-matches>0 matches</span>
+      </div>
+    </div>
+  ) : (
+    <div class="pb-3 border-b border-border-line space-y-2">
+      <div class="text-xs font-semibold text-slate-muted">Cleaning Rules</div>
+      <div class="flex flex-wrap gap-3 text-xs font-medium text-ink">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="trim" checked class="rounded" /> Trim lines</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="spaces" checked class="rounded" /> Collapse extra spaces</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="empty" checked class="rounded" /> Remove empty lines</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="dedupe" class="rounded" /> Remove duplicate lines</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="sort" class="rounded" /> Sort lines A–Z</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="html" class="rounded" /> Strip HTML tags</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cl-opt="quotes" checked class="rounded" /> Smart quotes &rarr; straight</label>
+      </div>
+    </div>
+  )}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div>
+      <div class="flex items-center justify-between mb-1.5">
+        <label class="text-xs font-semibold text-slate-muted">Input</label>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" data-cl-sample class="text-brand hover:underline cursor-pointer">Sample</button>
+          <button type="button" data-cl-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+        </div>
+      </div>
+      <textarea data-cl-input rows="10" class="w-full p-3 rounded-xl border border-border-line text-sm font-mono focus:outline-hidden focus:border-brand" placeholder="Paste text here..."></textarea>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-1.5">
+        <label class="text-xs font-semibold text-slate-muted">Output</label>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" data-cl-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+          <button type="button" data-cl-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+        </div>
+      </div>
+      <textarea data-cl-output rows="10" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-sm font-mono focus:outline-hidden"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  const initCleaner = () => {
+    document.querySelectorAll<HTMLElement>('[data-cleaner-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const mode = root.dataset.mode;
+      const input = root.querySelector<HTMLTextAreaElement>('[data-cl-input]');
+      const output = root.querySelector<HTMLTextAreaElement>('[data-cl-output]');
+      if (!input || !output) return;
+
+      const findEl = root.querySelector<HTMLInputElement>('[data-fr-find]');
+      const repEl = root.querySelector<HTMLInputElement>('[data-fr-replace]');
+      const regexEl = root.querySelector<HTMLInputElement>('[data-fr-regex]');
+      const caseEl = root.querySelector<HTMLInputElement>('[data-fr-case]');
+      const wholeEl = root.querySelector<HTMLInputElement>('[data-fr-whole]');
+      const matchesEl = root.querySelector<HTMLElement>('[data-fr-matches]');
+
+      const loadSample = () => {
+        if (mode === 'find-replace') {
+          input.value = `The quick brown fox jumps over the lazy dog.\nThe quick fox runs fast.`;
+          if (findEl) findEl.value = 'fox';
+          if (repEl) repEl.value = 'cat';
+        } else {
+          input.value = `  <p>“Hello   world!”   </p>\n\n  apple  \n  banana\n  apple\n\n  cherry   pie  `;
+        }
+      };
+
+      const run = () => {
+        let text = input.value;
+        if (mode === 'find-replace') {
+          const findVal = findEl?.value || '';
+          const repVal = repEl?.value || '';
+          if (!findVal) {
+            output.value = text;
+            if (matchesEl) matchesEl.textContent = '0 matches';
+            return;
+          }
+          try {
+            let pattern = regexEl?.checked ? findVal : findVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (wholeEl?.checked) pattern = `\\b(?:${pattern})\\b`;
+            const flags = caseEl?.checked ? 'g' : 'gi';
+            const re = new RegExp(pattern, flags);
+            const found = text.match(re);
+            if (matchesEl) matchesEl.textContent = `${found ? found.length : 0} matches`;
+            output.value = text.replace(re, repVal);
+          } catch {
+            if (matchesEl) matchesEl.textContent = 'Invalid regex';
+            output.value = text;
+          }
+          return;
+        }
+
+        const getOpt = (k: string) => root.querySelector<HTMLInputElement>(`[data-cl-opt="${k}"]`)?.checked ?? false;
+        if (getOpt('html')) text = text.replace(/<[^>]+>/g, '');
+        if (getOpt('quotes')) {
+          text = text.replace(/[\u2018\u2019\u201A\u201B]/g, "'").replace(/[\u201C\u201D\u201E\u201F]/g, '"');
+        }
+        let lines = text.replace(/\r\n/g, '\n').split('\n');
+        if (getOpt('trim')) lines = lines.map((l) => l.trim());
+        if (getOpt('spaces')) lines = lines.map((l) => l.replace(/[ \t]{2,}/g, ' '));
+        if (getOpt('empty')) lines = lines.filter((l) => l.trim().length > 0);
+        if (getOpt('dedupe')) lines = [...new Set(lines)];
+        if (getOpt('sort')) lines = [...lines].sort((a, b) => a.localeCompare(b));
+        output.value = lines.join('\n');
+      };
+
+      loadSample();
+      run();
+
+      input.addEventListener('input', run);
+      [findEl, repEl].forEach((el) => el?.addEventListener('input', run));
+      [regexEl, caseEl, wholeEl].forEach((el) => el?.addEventListener('change', run));
+      root.querySelectorAll('[data-cl-opt]').forEach((el) => el.addEventListener('change', run));
+
+      root.querySelector('[data-cl-sample]')?.addEventListener('click', () => { loadSample(); run(); });
+      root.querySelector('[data-cl-clear]')?.addEventListener('click', () => { input.value = ''; run(); });
+      root.querySelector('[data-cl-copy]')?.addEventListener('click', async (e) => {
+        await navigator.clipboard.writeText(output.value);
+        const b = e.currentTarget as HTMLButtonElement;
+        b.textContent = 'Copied!';
+        setTimeout(() => (b.textContent = 'Copy'), 1500);
+      });
+      root.querySelector('[data-cl-dl]')?.addEventListener('click', () => {
+        const blob = new Blob([output.value], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'cleaned-text.txt';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    });
+  };
+
+  initCleaner();
+  document.addEventListener('astro:page-load', initCleaner);
+</script>

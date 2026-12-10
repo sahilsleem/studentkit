@@ -1,0 +1,346 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-sec-gen data-slug={slug}>
+  <!-- Options row -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs text-ink" data-sg-controls></div>
+
+  <!-- Primary output display + strength / entropy -->
+  <div class="rounded-xl border border-border-line bg-page/60 p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="font-semibold text-slate-muted">Entropy:</span>
+        <span class="font-mono font-bold text-brand" data-sg-entropy>— bits</span>
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" data-sg-strength>—</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" data-sg-regen class="sk-btn-primary py-1.5 px-3 text-xs">Regenerate</button>
+        <button type="button" data-sg-copy class="sk-btn py-1.5 px-3 text-xs">Copy</button>
+      </div>
+    </div>
+
+    <div
+      data-sg-main
+      class="p-3.5 rounded-xl border border-border-line bg-card font-mono text-base sm:text-lg font-semibold text-ink break-all select-all"
+    ></div>
+  </div>
+
+  <!-- Batch results -->
+  <div class="space-y-1.5">
+    <div class="text-xs font-semibold text-slate-muted">Additional Generated Results (click to copy)</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" data-sg-batch></div>
+  </div>
+</div>
+
+<script>
+  const WORDS = [
+    'amber','anchor','apple','arrow','atlas','autumn','badge','bamboo','banner','beacon','berry','birch','blade','bloom','breeze','bridge',
+    'brook','bronze','cabin','cactus','candle','canyon','carbon','castle','cedar','chalk','cherry','chime','cider','cipher','circle','citadel',
+    'cliff','cloud','clover','cobalt','comet','compass','copper','coral','cottage','cradle','crane','creek','crest','crown','crystal','cypress',
+    'daisy','dawn','delta','desert','diamond','dolphin','dragon','drift','drum','dune','eagle','earth','echo','eclipse','ember','emerald',
+    'engine','falcon','feather','fern','field','finch','firefly','fjord','flame','flint','flora','forest','fossil','fountain','frost','galaxy',
+    'garden','garnet','gate','gazelle','geyser','glacier','glass','glimmer','globe','gold','granite','grape','gravel','grove','harbor','harvest',
+    'haven','hawk','hazel','hearth','heather','helmet','horizon','hunter','iceberg','indigo','island','ivory','ivy','jade','jaguar','jasmine',
+    'jet','juniper','kayak','kernel','kestrel','kettle','key','kingdom','kite','knoll','koala','lagoon','lantern','larch','lark','laser',
+    'laurel','lava','leaf','lemon','leopard','lichen','light','lilac','lily','linden','linen','lotus','lunar','lynx','magnet','mahogany',
+    'maple','marble','meadow','melon','mercury','mesa','meteor','mineral','mint','mirage','mist','monarch','moon','moss','moth','mountain',
+    'nectar','needle','nebula','nimbus','north','nutmeg','oak','oasis','obsidian','ocean','ochre','olive','onyx','opal','orange','orbit',
+    'orchid','oriole','osprey','otter','owl','oxide','paddle','palace','palm','panther','paper','parchment','pebble','pecan','pelican','pepper',
+    'peridot','petal','pewter','phoenix','piano','pine','pinnacle','planet','plaza','plume','polar','pond','poplar','prairie','prism','puffin',
+    'pulse','pyramid','quartz','quest','quill','quiver','radar','rain','raven','reef','ridge','ripple','river','robin','rocket','rosewood',
+    'ruby','saffron','sage','salmon','sand','sapphire','saturn','scarlet','schooner','scout','scroll','seagull','seal','sequoia','shadow','shell',
+    'shield','shimmer','sierra','silver','sky','slate','snow','solar','solstice','song','sorrel','spark','sparrow','spice','spire','spruce',
+    'star','stone','storm','stream','studio','summit','sun','sundial','surf','swan','sycamore','talon','tangerine','temple','terrace','thistle',
+    'thorn','thunder','tiger','timber','topaz','torch','torrent','trail','tree','trench','trident','tulip','tundra','turtle','twilight','umber',
+    'valley','velvet','veranda','vermillion','vertex','vessel','violet','vista','volcano','voyage','walnut','waterfall','wave','whisper','willow','wind',
+    'wing','winter','wisteria','wolf','wood','wren','yarrow','zenith','zephyr','zinc','zinnia'
+  ];
+
+  function randIndex(maxExclusive: number): number {
+    if (maxExclusive <= 1) return 0;
+    const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+    const buf = new Uint32Array(1);
+    let val = 0;
+    do {
+      crypto.getRandomValues(buf);
+      val = buf[0];
+    } while (val >= limit);
+    return val % maxExclusive;
+  }
+
+  function shuffleStr(str: string): string {
+    const arr = Array.from(str);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randIndex(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr.join('');
+  }
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function strengthMeta(bits: number): { label: string; cls: string } {
+    if (bits >= 90) return { label: 'Very Strong', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' };
+    if (bits >= 64) return { label: 'Strong', cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' };
+    if (bits >= 45) return { label: 'Moderate', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' };
+    return { label: 'Weak / Short', cls: 'bg-red-500/15 text-red-700 dark:text-red-400' };
+  }
+
+  function bytesToBase64(bytes: Uint8Array, urlSafe: boolean): string {
+    let bin = '';
+    bytes.forEach((b) => (bin += String.fromCharCode(b)));
+    const b64 = btoa(bin);
+    return urlSafe ? b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '') : b64;
+  }
+
+  const initSecurityGenerators = () => {
+    document.querySelectorAll<HTMLElement>('[data-sec-gen]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'password-generator';
+      const ctrlEl = root.querySelector<HTMLElement>('[data-sg-controls]')!;
+      const entEl = root.querySelector<HTMLElement>('[data-sg-entropy]')!;
+      const strEl = root.querySelector<HTMLElement>('[data-sg-strength]')!;
+      const mainEl = root.querySelector<HTMLElement>('[data-sg-main]')!;
+      const batchEl = root.querySelector<HTMLElement>('[data-sg-batch]')!;
+      const regenBtn = root.querySelector<HTMLButtonElement>('[data-sg-regen]')!;
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-sg-copy]')!;
+
+      // Build UI per tool
+      if (slug === 'password-generator' || slug === 'random-string') {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2"><span class="text-slate-muted font-semibold">Length: <span data-p-lenv class="font-mono text-ink">18</span></span><input type="range" data-p-len min="8" max="64" value="18" class="w-28" /></label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-p-upper checked class="rounded" /> A-Z</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-p-lower checked class="rounded" /> a-z</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-p-digits checked class="rounded" /> 0-9</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-p-sym checked class="rounded" /> !@#$</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-p-noamb class="rounded" /> Avoid ambiguous (0O1lI)</label>
+          </div>`;
+      } else if (slug === 'passphrase-generator') {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2"><span class="text-slate-muted font-semibold">Words: <span data-pp-cntv class="font-mono text-ink">5</span></span><input type="range" data-pp-cnt min="3" max="12" value="5" class="w-28" /></label>
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Separator:</span>
+              <select data-pp-sep class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="-">Hyphen (-)</option>
+                <option value=".">Dot (.)</option>
+                <option value="_">Underscore (_)</option>
+                <option value=" ">Space</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-pp-cap checked class="rounded" /> Capitalize</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-pp-num class="rounded" /> Add digit</label>
+          </div>`;
+      } else if (slug === 'pin-generator') {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Digits:</span>
+              <select data-pin-len class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="4">4 digits</option>
+                <option value="6" selected>6 digits</option>
+                <option value="8">8 digits</option>
+                <option value="10">10 digits</option>
+                <option value="12">12 digits</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-pin-norep checked class="rounded" /> Avoid adjacent repeats</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-pin-noseq checked class="rounded" /> Avoid sequences (1234)</label>
+          </div>`;
+      } else if (slug === 'random-hex') {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Bytes:</span>
+              <select data-hx-bytes class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="8">8 bytes (16 hex)</option>
+                <option value="16">16 bytes (32 hex · 128-bit)</option>
+                <option value="32" selected>32 bytes (64 hex · 256-bit)</option>
+                <option value="64">64 bytes (128 hex · 512-bit)</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-hx-upper class="rounded" /> Uppercase</label>
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Group separator:</span>
+              <select data-hx-sep class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="">None (continuous)</option>
+                <option value=":">Colon (:)</option>
+                <option value="-">Dash (-)</option>
+              </select>
+            </label>
+          </div>`;
+      } else {
+        ctrlEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Byte length:</span>
+              <select data-b6-bytes class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="16">16 bytes (128-bit)</option>
+                <option value="24">24 bytes (192-bit)</option>
+                <option value="32" selected>32 bytes (256-bit)</option>
+                <option value="48">48 bytes (384-bit)</option>
+                <option value="64">64 bytes (512-bit)</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Encoding:</span>
+              <select data-b6-fmt class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+                <option value="base64url">Base64URL (URL/JWT safe)</option>
+                <option value="base64">Standard Base64 (= padded)</option>
+                <option value="hex">Hexadecimal</option>
+              </select>
+            </label>
+          </div>`;
+      }
+
+      const makeOne = (): { val: string; bits: number } => {
+        if (slug === 'password-generator' || slug === 'random-string') {
+          const len = Number(root.querySelector<HTMLInputElement>('[data-p-len]')?.value || 18);
+          const lenv = root.querySelector('[data-p-lenv]');
+          if (lenv) lenv.textContent = String(len);
+
+          const noAmb = Boolean(root.querySelector<HTMLInputElement>('[data-p-noamb]')?.checked);
+          let upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+          let lower = 'abcdefghijklmnopqrstuvwxyz';
+          let digits = '0123456789';
+          const sym = '!@#$%^&*()-_=+[]{}';
+          if (noAmb) {
+            upper = upper.replace(/[OI]/g, '');
+            lower = lower.replace(/[l]/g, '');
+            digits = digits.replace(/[01]/g, '');
+          }
+
+          const pools: string[] = [];
+          if (root.querySelector<HTMLInputElement>('[data-p-upper]')?.checked) pools.push(upper);
+          if (root.querySelector<HTMLInputElement>('[data-p-lower]')?.checked) pools.push(lower);
+          if (root.querySelector<HTMLInputElement>('[data-p-digits]')?.checked) pools.push(digits);
+          if (root.querySelector<HTMLInputElement>('[data-p-sym]')?.checked) pools.push(sym);
+          if (!pools.length) pools.push(lower, digits);
+
+          const full = pools.join('');
+          let out = pools.map((p) => p[randIndex(p.length)]).join('');
+          while (out.length < len) out += full[randIndex(full.length)];
+          const val = shuffleStr(out).slice(0, len);
+          const bits = Math.round(len * Math.log2(full.length));
+          return { val, bits };
+        }
+
+        if (slug === 'passphrase-generator') {
+          const count = Number(root.querySelector<HTMLInputElement>('[data-pp-cnt]')?.value || 5);
+          const cntv = root.querySelector('[data-pp-cntv]');
+          if (cntv) cntv.textContent = String(count);
+          const sep = root.querySelector<HTMLSelectElement>('[data-pp-sep]')?.value ?? '-';
+          const cap = Boolean(root.querySelector<HTMLInputElement>('[data-pp-cap]')?.checked);
+          const addNum = Boolean(root.querySelector<HTMLInputElement>('[data-pp-num]')?.checked);
+
+          const chosen = Array.from({ length: count }, () => {
+            const w = WORDS[randIndex(WORDS.length)];
+            return cap ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+          });
+          if (addNum) chosen[randIndex(chosen.length)] += String(randIndex(90) + 10);
+          const bits = Math.round(count * Math.log2(WORDS.length) + (addNum ? 6.5 : 0));
+          return { val: chosen.join(sep), bits };
+        }
+
+        if (slug === 'pin-generator') {
+          const len = Number(root.querySelector<HTMLSelectElement>('[data-pin-len]')?.value || 6);
+          const noRep = Boolean(root.querySelector<HTMLInputElement>('[data-pin-norep]')?.checked);
+          const noSeq = Boolean(root.querySelector<HTMLInputElement>('[data-pin-noseq]')?.checked);
+          let pin = '';
+          let guard = 0;
+          while (pin.length < len && guard < 400) {
+            guard++;
+            const d = randIndex(10);
+            if (noRep && pin.length > 0 && Number(pin[pin.length - 1]) === d) continue;
+            if (noSeq && pin.length >= 2) {
+              const p1 = Number(pin[pin.length - 1]);
+              const p2 = Number(pin[pin.length - 2]);
+              if (p1 - p2 === 1 && d - p1 === 1) continue;
+              if (p2 - p1 === 1 && p1 - d === 1) continue;
+            }
+            pin += String(d);
+          }
+          const bits = Math.round(len * Math.log2(10));
+          return { val: pin, bits };
+        }
+
+        if (slug === 'random-hex') {
+          const numBytes = Number(root.querySelector<HTMLSelectElement>('[data-hx-bytes]')?.value || 32);
+          const upper = Boolean(root.querySelector<HTMLInputElement>('[data-hx-upper]')?.checked);
+          const sep = root.querySelector<HTMLSelectElement>('[data-hx-sep]')?.value || '';
+          const buf = new Uint8Array(numBytes);
+          crypto.getRandomValues(buf);
+          const parts = Array.from(buf).map((b) => {
+            const h = b.toString(16).padStart(2, '0');
+            return upper ? h.toUpperCase() : h;
+          });
+          return { val: parts.join(sep), bits: numBytes * 8 };
+        }
+
+        // random-base64
+        const numBytes = Number(root.querySelector<HTMLSelectElement>('[data-b6-bytes]')?.value || 32);
+        const fmt = root.querySelector<HTMLSelectElement>('[data-b6-fmt]')?.value || 'base64url';
+        const buf = new Uint8Array(numBytes);
+        crypto.getRandomValues(buf);
+        const val =
+          fmt === 'hex'
+            ? Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('')
+            : bytesToBase64(buf, fmt === 'base64url');
+        return { val, bits: numBytes * 8 };
+      };
+
+      const generateAll = () => {
+        const primary = makeOne();
+        mainEl.textContent = primary.val;
+        entEl.textContent = `${primary.bits} bits`;
+        const meta = strengthMeta(primary.bits);
+        strEl.textContent = meta.label;
+        strEl.className = `px-2 py-0.5 rounded-full text-[11px] font-semibold ${meta.cls}`;
+
+        const extras = Array.from({ length: 6 }, () => makeOne().val);
+        batchEl.innerHTML = extras
+          .map(
+            (val) => `<button type="button" data-copy-item="${esc(val)}" class="text-left rounded-xl border border-border-line bg-page/55 hover:border-brand px-3 py-2 font-mono text-xs text-ink truncate cursor-pointer transition-colors" title="Click to copy">${esc(val)}</button>`
+          )
+          .join('');
+
+        batchEl.querySelectorAll<HTMLButtonElement>('[data-copy-item]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const v = btn.dataset.copyItem || '';
+            await navigator.clipboard.writeText(v);
+            const prev = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => {
+              btn.textContent = prev;
+            }, 800);
+          });
+        });
+      };
+
+      ctrlEl.querySelectorAll('input, select').forEach((ctrl) => {
+        ctrl.addEventListener('input', generateAll);
+        ctrl.addEventListener('change', generateAll);
+      });
+      regenBtn.addEventListener('click', generateAll);
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(mainEl.textContent || '');
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1000);
+      });
+
+      generateAll();
+    });
+  };
+
+  initSecurityGenerators();
+  document.addEventListener('astro:page-load', initSecurityGenerators);
+</script>

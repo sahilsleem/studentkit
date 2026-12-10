@@ -1,0 +1,255 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isOptimizer = slug === 'svg-optimizer';
+const isInspector = slug === 'svg-inspector';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-svg-studio data-slug={slug}>
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs text-ink">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="sk-btn py-1.5 px-3 cursor-pointer">
+        Upload .svg
+        <input type="file" accept=".svg,image/svg+xml" data-sv-file class="hidden" />
+      </label>
+
+      {isOptimizer ? (
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-sv-opt="comments" checked class="rounded" /> Strip comments</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-sv-opt="meta" checked class="rounded" /> Strip metadata</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-sv-opt="editor" checked class="rounded" /> Strip editor attrs</label>
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-slate-muted font-semibold">Precision:</span>
+            <select data-sv-prec class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+              <option value="1">1 decimal</option>
+              <option value="2" selected>2 decimals</option>
+              <option value="3">3 decimals</option>
+              <option value="-1">Keep exact</option>
+            </select>
+          </label>
+        </div>
+      ) : (
+        <div class="inline-flex rounded-lg border border-border-line p-0.5 bg-page/60">
+          <button type="button" data-sv-bg="checker" class="px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer">Checker</button>
+          <button type="button" data-sv-bg="light" class="px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer">Light</button>
+          <button type="button" data-sv-bg="dark" class="px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer">Dark</button>
+        </div>
+      )}
+
+      <span class="font-mono text-brand font-semibold" data-sv-stat></span>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <button type="button" data-sv-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+      <button type="button" data-sv-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+    </div>
+  </div>
+
+  <!-- Split Input & Output / Visual Stage -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">SVG Source Code</span>
+      </div>
+      <textarea data-sv-input rows="11" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste <svg> markup here..."></textarea>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">{isOptimizer ? 'Optimized SVG' : 'Sanitized Preview'}</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-sv-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy SVG</button>
+          <button type="button" data-sv-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+        </div>
+      </div>
+
+      {isOptimizer ? (
+        <textarea data-sv-out rows="11" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+      ) : (
+        <div
+          data-sv-stage
+          class="min-h-[268px] max-h-[340px] rounded-xl border border-border-line flex items-center justify-center p-6 overflow-auto"
+          style="background-image: linear-gradient(45deg, #e5dfd5 25%, transparent 25%), linear-gradient(-45deg, #e5dfd5 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5dfd5 75%), linear-gradient(-45deg, transparent 75%, #e5dfd5 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px;"
+        ></div>
+      )}
+    </div>
+  </div>
+
+  <div data-sv-report class={`space-y-2 ${isInspector ? '' : ''}`}></div>
+</div>
+
+<script>
+  import { inspectSvgString, optimizeSvgString } from '../../utils/svgTools';
+
+  const SAMPLE_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample academic badge SVG -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 120 120" width="120" height="120">
+  <metadata>Editor metadata block</metadata>
+  <circle cx="60" cy="60" r="52" fill="#fcfaf6" stroke="#a9692e" stroke-width="6"/>
+  <path d="M36 64.500 L52.250 80.750 L85.500 43.250" fill="none" stroke="#2f6f5e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initSvgStudio = () => {
+    document.querySelectorAll<HTMLElement>('[data-svg-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'svg-tools';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-sv-input]');
+      const outEl = root.querySelector<HTMLTextAreaElement>('[data-sv-out]');
+      const stageEl = root.querySelector<HTMLElement>('[data-sv-stage]');
+      const statEl = root.querySelector<HTMLElement>('[data-sv-stat]');
+      const reportEl = root.querySelector<HTMLElement>('[data-sv-report]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-sv-file]');
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-sv-sample]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-sv-clear]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-sv-copy]');
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-sv-dl]');
+
+      if (!input || !reportEl) return;
+
+      let outputSvg = '';
+
+      const render = () => {
+        const raw = input.value;
+        const report = inspectSvgString(raw);
+
+        if (slug === 'svg-optimizer') {
+          const prec = Number(root.querySelector<HTMLSelectElement>('[data-sv-prec]')?.value ?? 2);
+          outputSvg = optimizeSvgString(raw, {
+            stripComments: Boolean(root.querySelector<HTMLInputElement>('[data-sv-opt="comments"]')?.checked),
+            stripMetadata: Boolean(root.querySelector<HTMLInputElement>('[data-sv-opt="meta"]')?.checked),
+            stripEditorAttrs: Boolean(root.querySelector<HTMLInputElement>('[data-sv-opt="editor"]')?.checked),
+            roundDecimals: prec >= 0 ? prec : undefined,
+            collapseWhitespace: true
+          });
+          if (outEl) outEl.value = outputSvg;
+          const beforeB = new Blob([raw]).size;
+          const afterB = new Blob([outputSvg]).size;
+          const saved = beforeB > 0 ? Math.max(0, Math.round(((beforeB - afterB) / beforeB) * 100)) : 0;
+          if (statEl) statEl.textContent = beforeB ? `${beforeB} B -> ${afterB} B (-${saved}%)` : '';
+          reportEl.innerHTML = '';
+          return;
+        }
+
+        outputSvg = report.sanitizedSvg || raw;
+        if (statEl) statEl.textContent = report.valid ? `${report.bytes} B · viewBox: ${report.viewBox}` : '';
+
+        if (stageEl) {
+          stageEl.innerHTML = report.sanitizedSvg
+            ? report.sanitizedSvg
+            : `<span class="text-xs text-slate-muted">${esc(report.error || 'Paste SVG code to preview')}</span>`;
+        }
+
+        if (!raw.trim()) {
+          reportEl.innerHTML = '';
+          return;
+        }
+
+        const elementsList = Object.entries(report.elementCounts)
+          .map(([k, c]) => `<span class="rounded-lg border border-border-line bg-card px-2 py-1 font-mono text-[11px]">&lt;${esc(k)}&gt;: <strong>${c}</strong></span>`)
+          .join('');
+
+        reportEl.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">Status</div><div class="font-semibold ${report.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}">${report.valid ? 'Valid SVG' : 'Invalid'}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">Dimensions</div><div class="font-mono font-semibold text-ink">${esc(report.width)} × ${esc(report.height)}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">viewBox</div><div class="font-mono font-semibold text-ink truncate">${esc(report.viewBox)}</div></div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">Elements</div><div class="font-mono font-semibold text-ink">${report.totalElements} nodes</div></div>
+          </div>
+          ${elementsList ? `<div class="flex flex-wrap gap-1.5 pt-1">${elementsList}</div>` : ''}
+          ${
+            report.warnings.length
+              ? `<div class="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                  <div class="font-semibold">Safety Audit Findings:</div>
+                  ${report.warnings.map((w) => `<div>• ${esc(w)}</div>`).join('')}
+                </div>`
+              : report.valid
+                ? `<div class="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 font-medium">Safety Audit Passed: No scripts, inline handlers, or foreignObject tags detected.</div>`
+                : ''
+          }`;
+      };
+
+      root.querySelectorAll<HTMLButtonElement>('[data-sv-bg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.svBg;
+          root.querySelectorAll<HTMLButtonElement>('[data-sv-bg]').forEach((b) => {
+            const active = b.dataset.svBg === mode;
+            b.className = active
+              ? 'px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer'
+              : 'px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer';
+          });
+          if (!stageEl) return;
+          if (mode === 'light') {
+            stageEl.style.backgroundImage = 'none';
+            stageEl.style.backgroundColor = '#ffffff';
+          } else if (mode === 'dark') {
+            stageEl.style.backgroundImage = 'none';
+            stageEl.style.backgroundColor = '#171411';
+          } else {
+            stageEl.style.backgroundColor = 'transparent';
+            stageEl.style.backgroundImage =
+              'linear-gradient(45deg, #e5dfd5 25%, transparent 25%), linear-gradient(-45deg, #e5dfd5 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5dfd5 75%), linear-gradient(-45deg, transparent 75%, #e5dfd5 75%)';
+          }
+        });
+      });
+
+      input.addEventListener('input', render);
+      root.querySelectorAll('input, select').forEach((ctrl) => {
+        if (ctrl === input || ctrl === fileEl) return;
+        ctrl.addEventListener('change', render);
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        input.value = await f.text();
+        render();
+      });
+
+      sampleBtn?.addEventListener('click', () => {
+        input.value = SAMPLE_SVG;
+        render();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        input.value = '';
+        render();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(outputSvg);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        const blob = new Blob([outputSvg], { type: 'image/svg+xml;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug || 'graphic'}.svg`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      input.value = SAMPLE_SVG;
+      render();
+    });
+  };
+
+  initSvgStudio();
+  document.addEventListener('astro:page-load', initSvgStudio);
+</script>

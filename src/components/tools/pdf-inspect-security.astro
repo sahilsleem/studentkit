@@ -1,0 +1,403 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-pdf-sec data-slug={slug}>
+  <div data-pis-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+  import { createSamplePdfBytes, encryptPdfBytes, pdfjsLib } from '../../utils/pdfEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function matchPaper(wPt: number, hPt: number): string {
+    const lo = Math.min(wPt, hPt), hi = Math.max(wPt, hPt);
+    const papers: [string, number, number][] = [
+      ['US Letter', 612, 792],
+      ['A4', 595.28, 841.89],
+      ['A3', 841.89, 1190.55],
+      ['A5', 419.53, 595.28],
+      ['Legal', 612, 1008]
+    ];
+    for (const [name, pw, ph] of papers) {
+      if (Math.abs(lo - pw) < 6 && Math.abs(hi - ph) < 6) return name;
+    }
+    return 'Custom';
+  }
+
+  function initPdfSec() {
+    document.querySelectorAll<HTMLElement>('[data-pdf-sec]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-pis-root]')!;
+      let curBytes: Uint8Array | null = null;
+      let curName = 'sample.pdf';
+
+      // A. METADATA VIEW / EDIT / REMOVE & COMPRESS (3 tools)
+      if (slug === 'pdf-inspector' || slug === 'pdf-remove-metadata' || slug === 'pdf-compress') {
+        const isComp = slug === 'pdf-compress';
+        const isStrip = slug === 'pdf-remove-metadata';
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-pm-file class="hidden" /></label>
+            <button type="button" data-pm-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample PDF</button>
+            <button type="button" data-pm-save class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">
+              ${isComp ? 'Compress & Download PDF' : isStrip ? 'Strip Metadata & Download' : 'Update Metadata & Download'}
+            </button>
+          </div>
+          ${isComp ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Compression Strategy</span>
+              <select data-pm-cmode class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+                <option value="lossless" selected>Lossless Structural Cleanup + Object Streams</option>
+                <option value="raster">Strong Rasterize (Flatten Pages as JPEG)</option>
+              </select>
+            </label>
+            <label class="block space-y-1"><span>JPEG Quality (Raster Mode: <span data-pm-qv>72%</span>)</span>
+              <input type="range" min="35" max="95" value="72" data-pm-q class="w-full mt-2 accent-amber-700" />
+            </label>
+          </div>` : !isStrip ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Title</span><input type="text" data-pm-title class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" /></label>
+            <label class="block space-y-1"><span>Author</span><input type="text" data-pm-author class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" /></label>
+            <label class="block space-y-1"><span>Subject</span><input type="text" data-pm-subj class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" /></label>
+            <label class="block space-y-1"><span>Creator / Producer</span><input type="text" data-pm-cre class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" /></label>
+          </div>` : ''}
+          <div data-pm-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        `;
+
+        const loadAndShow = async (bytes: Uint8Array, name: string) => {
+          curBytes = bytes;
+          curName = name;
+          const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+          if (!isComp && !isStrip) {
+            container.querySelector<HTMLInputElement>('[data-pm-title]')!.value = doc.getTitle() || '';
+            container.querySelector<HTMLInputElement>('[data-pm-author]')!.value = doc.getAuthor() || '';
+            container.querySelector<HTMLInputElement>('[data-pm-subj]')!.value = doc.getSubject() || '';
+            container.querySelector<HTMLInputElement>('[data-pm-cre]')!.value = doc.getCreator() || '';
+          }
+          container.querySelector('[data-pm-cards]')!.innerHTML = [
+            card('File Name', name, true),
+            card('Original Size', `${(bytes.length / 1024).toFixed(1)} KB`),
+            card('Pages', String(doc.getPageCount())),
+            card('Metadata Present', doc.getTitle() || doc.getAuthor() ? 'Yes' : 'Minimal')
+          ].join('');
+        };
+
+        container.querySelector('[data-pm-q]')?.addEventListener('input', (e) => {
+          container.querySelector('[data-pm-qv]')!.textContent = `${(e.target as HTMLInputElement).value}%`;
+        });
+
+        container.querySelector('[data-pm-save]')!.addEventListener('click', async () => {
+          if (!curBytes) return;
+          let outBytes: Uint8Array;
+          if (isComp && container.querySelector<HTMLSelectElement>('[data-pm-cmode]')!.value === 'raster') {
+            const q = Number(container.querySelector<HTMLInputElement>('[data-pm-q]')!.value) / 100;
+            const src = await pdfjsLib.getDocument({ data: curBytes.slice() }).promise;
+            const outDoc = await PDFDocument.create();
+            for (let p = 1; p <= src.numPages; p++) {
+              const page = await src.getPage(p);
+              const vp = page.getViewport({ scale: 1.25 });
+              const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+              const ctx = c.getContext('2d')!;
+              ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height);
+              await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+              const jb = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', q));
+              const emb = await outDoc.embedJpg(await jb.arrayBuffer());
+              const np = outDoc.addPage([vp.width / 1.25, vp.height / 1.25]);
+              np.drawImage(emb, { x: 0, y: 0, width: vp.width / 1.25, height: vp.height / 1.25 });
+            }
+            outBytes = await outDoc.save({ useObjectStreams: true });
+          } else {
+            const doc = await PDFDocument.load(curBytes, { ignoreEncryption: true });
+            if (isStrip || isComp) {
+              doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]); doc.setCreator(''); doc.setProducer('');
+              doc.catalog.delete(PDFName.of('Metadata'));
+            } else {
+              doc.setTitle(container.querySelector<HTMLInputElement>('[data-pm-title]')!.value);
+              doc.setAuthor(container.querySelector<HTMLInputElement>('[data-pm-author]')!.value);
+              doc.setSubject(container.querySelector<HTMLInputElement>('[data-pm-subj]')!.value);
+              doc.setCreator(container.querySelector<HTMLInputElement>('[data-pm-cre]')!.value);
+            }
+            outBytes = await doc.save({ useObjectStreams: true });
+          }
+          const delta = curBytes.length ? ((outBytes.length - curBytes.length) / curBytes.length) * 100 : 0;
+          container.querySelector('[data-pm-cards]')!.innerHTML = [
+            card('File Name', curName, true),
+            card('Before → After', `${(curBytes.length / 1024).toFixed(1)} → ${(outBytes.length / 1024).toFixed(1)} KB`),
+            card('Size Change', `${delta <= 0 ? '' : '+'}${delta.toFixed(1)}%`, delta < 0),
+            card('Status', isStrip ? 'Metadata Stripped' : 'Saved Cleanly')
+          ].join('');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([new Uint8Array(outBytes)], { type: 'application/pdf' }));
+          a.download = `${slug}.pdf`;
+          a.click();
+        });
+
+        container.querySelector<HTMLInputElement>('[data-pm-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await loadAndShow(new Uint8Array(await f.arrayBuffer()), f.name);
+        });
+        container.querySelector('[data-pm-sample]')!.addEventListener('click', async () => loadAndShow(await createSamplePdfBytes(3), 'sample.pdf'));
+        createSamplePdfBytes(3).then((b) => loadAndShow(b, 'sample.pdf'));
+        return;
+      }
+
+      // B. PROTECT / RESTRICT / UNLOCK / CHANGE PASSWORD (4 tools)
+      if (['pdf-protect', 'pdf-restrict', 'pdf-unlock', 'pdf-change-password'].includes(slug)) {
+        const isUnlock = slug === 'pdf-unlock';
+        const isRestrict = slug === 'pdf-restrict';
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-sc-file class="hidden" /></label>
+            <button type="button" data-sc-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample PDF</button>
+            <button type="button" data-sc-run class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">
+              ${isUnlock ? 'Unlock & Save PDF' : isRestrict ? 'Apply Restrictions & Save' : 'Encrypt & Download PDF'}
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            ${!isRestrict ? `<label class="block space-y-1"><span>${isUnlock ? 'Current Password (if open-locked)' : 'Open (User) Password'}</span>
+              <input type="password" value="study2026" data-sc-user class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>` : ''}
+            ${!isUnlock ? `<label class="block space-y-1"><span>Owner Permissions Password</span>
+              <input type="password" value="owner2026" data-sc-owner class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+            </label>` : ''}
+            ${!isUnlock ? `<div class="space-y-1.5 pt-1">
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" ${isRestrict ? '' : 'checked'} data-sc-print /> Allow Printing</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" ${isRestrict ? '' : 'checked'} data-sc-copy /> Allow Copying Text</label>
+            </div>` : ''}
+          </div>
+          <div data-sc-cards class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        `;
+
+        const loadFile = async (bytes: Uint8Array, name: string) => {
+          curBytes = bytes;
+          curName = name;
+          const encrypted = new TextDecoder('latin1').string ? false : new TextDecoder('latin1').decode(bytes).includes('/Encrypt');
+          void encrypted;
+          const hasEnc = new TextDecoder('latin1').decode(bytes).includes('/Encrypt');
+          container.querySelector('[data-sc-cards]')!.innerHTML = [
+            card('Loaded PDF', name, true),
+            card('Input Size', `${(bytes.length / 1024).toFixed(1)} KB`),
+            card('Encryption Header', hasEnc ? 'Present (/Encrypt)' : 'Unencrypted')
+          ].join('');
+        };
+
+        container.querySelector('[data-sc-run]')!.addEventListener('click', async () => {
+          if (!curBytes) return;
+          const userPw = container.querySelector<HTMLInputElement>('[data-sc-user]')?.value || '';
+          const ownerPw = container.querySelector<HTMLInputElement>('[data-sc-owner]')?.value || 'owner2026';
+
+          if (isUnlock) {
+            try {
+              // Use PDF.js with optional password to cleanly unlock and re-render unlocked PDF pages when password-protected
+              const pdf = await pdfjsLib.getDocument({ data: curBytes.slice(), password: userPw || undefined }).promise;
+              const outDoc = await PDFDocument.create();
+              for (let p = 1; p <= pdf.numPages; p++) {
+                const page = await pdf.getPage(p);
+                const vp = page.getViewport({ scale: 1.5 });
+                const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+                await page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+                const jb = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.94));
+                const emb = await outDoc.embedJpg(await jb.arrayBuffer());
+                const np = outDoc.addPage([vp.width / 1.5, vp.height / 1.5]);
+                np.drawImage(emb, { x: 0, y: 0, width: vp.width / 1.5, height: vp.height / 1.5 });
+              }
+              const unlocked = await outDoc.save();
+              container.querySelector('[data-sc-cards]')!.innerHTML = [
+                card('Status', 'Unlocked Cleanly', true),
+                card('Pages', String(outDoc.getPageCount())),
+                card('Output Size', `${(unlocked.length / 1024).toFixed(1)} KB`)
+              ].join('');
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([new Uint8Array(unlocked)], { type: 'application/pdf' }));
+              a.download = 'unlocked.pdf'; a.click();
+            } catch (err) {
+              container.querySelector('[data-sc-cards]')!.innerHTML = card('Unlock Error', err instanceof Error ? err.message : 'Incorrect password or unreadable PDF', true);
+            }
+            return;
+          }
+
+          const allowPrint = container.querySelector<HTMLInputElement>('[data-sc-print]')?.checked;
+          const allowCopy = container.querySelector<HTMLInputElement>('[data-sc-copy]')?.checked;
+          let perm = -3904; // base ISO R=3 restricted bits
+          if (allowPrint) perm |= 4;
+          if (allowCopy) perm |= 16;
+
+          const protectedBytes = await encryptPdfBytes(curBytes, isRestrict ? '' : userPw, ownerPw, perm);
+          container.querySelector('[data-sc-cards]')!.innerHTML = [
+            card('Security Status', 'RC4-128 Encrypted (/V 2 /R 3)', true),
+            card('Permissions Mask', `P = ${perm} (Print: ${allowPrint ? 'Yes' : 'No'}, Copy: ${allowCopy ? 'Yes' : 'No'})`),
+            card('Protected Size', `${(protectedBytes.length / 1024).toFixed(1)} KB`)
+          ].join('');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([new Uint8Array(protectedBytes)], { type: 'application/pdf' }));
+          a.download = `${slug}.pdf`; a.click();
+        });
+
+        container.querySelector<HTMLInputElement>('[data-sc-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await loadFile(new Uint8Array(await f.arrayBuffer()), f.name);
+        });
+        container.querySelector('[data-sc-sample]')!.addEventListener('click', async () => loadFile(await createSamplePdfBytes(2), 'sample.pdf'));
+        createSamplePdfBytes(2).then((b) => loadFile(b, 'sample.pdf'));
+        return;
+      }
+
+      // C. STRUCTURAL DIAGNOSTICS (8 tools: size-analyzer, structure, page-counter, page-dimensions, version, fonts, attachments, color-space)
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-dg-file class="hidden" /></label>
+          <button type="button" data-dg-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Inspect Sample PDF</button>
+          <span data-dg-name class="text-xs font-mono text-ink-muted ml-auto"></span>
+        </div>
+        <div data-dg-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        <div data-dg-body class="space-y-3"></div>
+      `;
+
+      const inspect = async (bytes: Uint8Array, name: string) => {
+        container.querySelector('[data-dg-name]')!.textContent = `${name} (${(bytes.length / 1024).toFixed(1)} KB)`;
+        const header = new TextDecoder('latin1').decode(bytes.subarray(0, 16)).match(/%PDF-(\d+\.\d+)/)?.[1] || '1.7';
+        const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const pages = doc.getPages();
+        const rawLatin = new TextDecoder('latin1').decode(bytes);
+        const isEnc = Boolean(doc.context.trailerInfo.Encrypt) || rawLatin.includes('/Encrypt');
+        const isTagged = Boolean(doc.catalog.get(PDFName.of('StructTreeRoot')));
+
+        let imageStreamBytes = 0, fontStreamBytes = 0, contentBytes = 0, imgCount = 0, annotCount = 0;
+        const fontList: { name: string; subtype: string; embedded: boolean }[] = [];
+        const colorSpaces = new Set<string>();
+        const attachments: { name: string; bytes: Uint8Array }[] = [];
+
+        for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+          if (obj instanceof PDFRawStream) {
+            const sub = obj.dict.get(PDFName.of('Subtype'))?.toString() || '';
+            const cs = obj.dict.get(PDFName.of('ColorSpace'))?.toString() || '';
+            if (cs) colorSpaces.add(cs.replace('/', ''));
+            if (sub === '/Image') { imageStreamBytes += obj.contents.length; imgCount++; }
+            else if (sub === '/Type1C' || obj.dict.get(PDFName.of('Length1'))) fontStreamBytes += obj.contents.length;
+            else contentBytes += obj.contents.length;
+          } else if (obj instanceof PDFDict) {
+            const typ = obj.get(PDFName.of('Type'))?.toString();
+            if (typ === '/Font') {
+              const base = obj.get(PDFName.of('BaseFont'))?.toString().replace('/', '') || 'Unnamed';
+              const sub = obj.get(PDFName.of('Subtype'))?.toString().replace('/', '') || 'Font';
+              const embedded = Boolean(obj.get(PDFName.of('FontDescriptor')));
+              fontList.push({ name: base, subtype: sub, embedded });
+            } else if (typ === '/Annot') {
+              annotCount++;
+            } else if (typ === '/Filespec') {
+              const fn = obj.get(PDFName.of('UF'))?.toString() || obj.get(PDFName.of('F'))?.toString() || 'attachment.bin';
+              const ef = obj.lookup(PDFName.of('EF'));
+              if (ef instanceof PDFDict) {
+                const fStream = ef.lookup(PDFName.of('UF')) || ef.lookup(PDFName.of('F'));
+                if (fStream instanceof PDFRawStream) {
+                  attachments.push({ name: fn.replace(/^\(|\)$/g, ''), bytes: fStream.contents });
+                }
+              }
+            }
+          }
+        }
+        ['DeviceRGB', 'DeviceCMYK', 'DeviceGray', 'ICCBased'].forEach((cs) => {
+          if (rawLatin.includes('/' + cs)) colorSpaces.add(cs);
+        });
+
+        const cardsEl = container.querySelector<HTMLElement>('[data-dg-cards]')!;
+        const bodyEl = container.querySelector<HTMLElement>('[data-dg-body]')!;
+
+        if (slug === 'pdf-size-analyzer') {
+          const overhead = Math.max(0, bytes.length - imageStreamBytes - fontStreamBytes - contentBytes);
+          cardsEl.innerHTML = [
+            card('Total PDF Size', `${(bytes.length / 1024).toFixed(1)} KB`, true),
+            card('Embedded Images', `${(imageStreamBytes / 1024).toFixed(1)} KB (${imgCount})`),
+            card('Streams / Content', `${(contentBytes / 1024).toFixed(1)} KB`),
+            card('XRef & Overhead', `${(overhead / 1024).toFixed(1)} KB`)
+          ].join('');
+          bodyEl.innerHTML = '';
+        } else if (slug === 'pdf-page-counter' || slug === 'pdf-page-dimensions') {
+          cardsEl.innerHTML = [
+            card('Total Pages', String(pages.length), true),
+            card('Page 1 Paper', matchPaper(pages[0].getSize().width, pages[0].getSize().height)),
+            card('Orientation', pages[0].getSize().width >= pages[0].getSize().height ? 'Landscape' : 'Portrait'),
+            card('PDF Version', `PDF ${header}`)
+          ].join('');
+          bodyEl.innerHTML = `<div class="overflow-x-auto rounded-xl border border-line">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-surface-raised text-ink-muted uppercase text-[10px]">
+                <tr><th class="px-3 py-2">Page</th><th class="px-3 py-2">Points (pt)</th><th class="px-3 py-2">Millimeters</th><th class="px-3 py-2">Paper Format</th><th class="px-3 py-2">Rotation</th></tr>
+              </thead>
+              <tbody class="divide-y divide-line font-mono text-ink">
+                ${pages.map((p, idx) => {
+                  const s = p.getSize();
+                  return `<tr><td class="px-3 py-2">Page ${idx + 1}</td><td class="px-3 py-2">${s.width.toFixed(0)} × ${s.height.toFixed(0)}</td><td class="px-3 py-2">${(s.width * 0.352778).toFixed(0)} × ${(s.height * 0.352778).toFixed(0)} mm</td><td class="px-3 py-2">${matchPaper(s.width, s.height)}</td><td class="px-3 py-2">${p.getRotation().angle}°</td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+        } else if (slug === 'pdf-fonts') {
+          cardsEl.innerHTML = [
+            card('Fonts Detected', String(fontList.length), true),
+            card('Embedded Descriptors', String(fontList.filter((f) => f.embedded).length)),
+            card('Pages', String(pages.length)),
+            card('PDF Version', `PDF ${header}`)
+          ].join('');
+          bodyEl.innerHTML = fontList.length ? `<div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-1.5 text-xs font-mono">
+            ${fontList.map((f) => `<div class="flex justify-between py-1 border-b border-line/40"><span class="font-bold text-ink">${esc(f.name)}</span><span class="text-ink-muted">${esc(f.subtype)} · ${f.embedded ? 'Embedded' : 'Standard 14'}</span></div>`).join('')}
+          </div>` : `<div class="text-xs text-ink-muted">No font objects detected.</div>`;
+        } else if (slug === 'pdf-attachments') {
+          cardsEl.innerHTML = [
+            card('Embedded Attachments', String(attachments.length), true),
+            card('Pages', String(pages.length)),
+            card('PDF Size', `${(bytes.length / 1024).toFixed(1)} KB`)
+          ].join('');
+          bodyEl.innerHTML = attachments.length ? attachments.map((at) => {
+            const url = URL.createObjectURL(new Blob([new Uint8Array(at.bytes)]));
+            return `<div class="flex items-center justify-between rounded-xl border border-line bg-surface-raised/60 px-3 py-2 text-xs font-mono">
+              <span>${esc(at.name)} (${(at.bytes.length / 1024).toFixed(1)} KB)</span>
+              <a href="${url}" download="${esc(at.name)}" class="text-accent underline font-semibold">Extract File</a>
+            </div>`;
+          }).join('') : `<div class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs text-ink-muted">No /Filespec embedded file attachments found in this PDF.</div>`;
+        } else {
+          // pdf-structure, pdf-version, pdf-color-space
+          cardsEl.innerHTML = [
+            card('PDF Version', `PDF ${header}`, true),
+            card('Color Spaces', [...colorSpaces].join(', ') || 'DeviceGray / Default'),
+            card('Encrypted / Tagged', `${isEnc ? 'Yes' : 'No'} / ${isTagged ? 'Tagged' : 'Untagged'}`),
+            card('Fonts / Images / Annots', `${fontList.length} / ${imgCount} / ${annotCount}`)
+          ].join('');
+          bodyEl.innerHTML = `<div class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono space-y-1 text-ink">
+            <div>Pages: <strong>${pages.length}</strong> | Fast Web View (Linearized): <strong>${rawLatin.slice(0, 1024).includes('/Linearized') ? 'Yes' : 'No'}</strong></div>
+            <div>Title: <strong>${esc(doc.getTitle() || '—')}</strong> | Creator: <strong>${esc(doc.getCreator() || '—')}</strong></div>
+          </div>`;
+        }
+      };
+
+      container.querySelector<HTMLInputElement>('[data-dg-file]')!.addEventListener('change', async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+        if (f) await inspect(new Uint8Array(await f.arrayBuffer()), f.name);
+      });
+      container.querySelector('[data-dg-sample]')!.addEventListener('click', async () => inspect(await createSamplePdfBytes(3), 'sample.pdf'));
+      createSamplePdfBytes(3).then((b) => inspect(b, 'sample.pdf'));
+    });
+  }
+
+  document.addEventListener('astro:page-load', initPdfSec);
+  if (document.readyState !== 'loading') initPdfSec();
+</script>

@@ -21,7 +21,7 @@ export interface Props {
           </div>
         </div>
 
-        <button id="st-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="st-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Stoichiometric Product
         </button>
       </div>
@@ -37,17 +37,23 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const molA = parseFloat((document.getElementById('st-a-mol') as HTMLInputElement)?.value || '0');
-    const cA = parseFloat((document.getElementById('st-coeff-a') as HTMLInputElement)?.value || '1');
-    const cB = parseFloat((document.getElementById('st-coeff-b') as HTMLInputElement)?.value || '1');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('st-a-mol');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    if (cA <= 0) return;
-    const molB = molA * (cB / cA);
-
-    document.getElementById('st-res')!.textContent = molB.toFixed(3) + ' mol';
-  }
-
-
-  document.getElementById('st-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const molA = parseFloat((document.getElementById('st-a-mol') as HTMLInputElement)?.value || '0');
+        const cA = parseFloat((document.getElementById('st-coeff-a') as HTMLInputElement)?.value || '1');
+        const cB = parseFloat((document.getElementById('st-coeff-b') as HTMLInputElement)?.value || '1');
+    
+        if (cA <= 0) return;
+        const molB = molA * (cB / cA);
+    
+        document.getElementById('st-res')!.textContent = molB.toFixed(3) + ' mol';
+      }
+    
+    
+      document.getElementById('st-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

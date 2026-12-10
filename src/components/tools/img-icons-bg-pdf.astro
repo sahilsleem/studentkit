@@ -1,0 +1,846 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-img-extra data-slug={slug}>
+  <div data-iex-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { PDFDocument, PDFName, PDFRawStream, StandardFonts, rgb } from 'pdf-lib';
+  import * as pdfjsLib from 'pdfjs-dist';
+  import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+  import {
+    createDemoPhotoCanvas,
+    loadImageFromBlob,
+    canvasToBlob,
+    encodeIcoFromCanvases,
+    removeColorKey,
+    extractInkSignatureData
+  } from '../../utils/imageEngine';
+  import { parseImageMetadata, stripMetadataLossless, createSampleExifJpeg } from '../../utils/exifTools';
+  import { createZipBlob } from '../../utils/zipTools';
+  import { sanitizeSvgString } from '../../utils/svgTools';
+  import { encodeGifFromFrames } from '../../utils/mediaEngine';
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  const CHECKER_STYLE = 'background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0';
+
+  function drawIconMark(text: string, bg: string, fg: string, shape: string, size: number): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d')!;
+    const rad = shape === 'circle' ? size / 2 : shape === 'rounded' ? Math.round(size * 0.22) : 0;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, size, size, rad);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.font = `bold ${Math.round(size * (text.length > 1 ? 0.44 : 0.56))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text || 'SK', size / 2, size / 2 + size * 0.03, size * 0.85);
+    return c;
+  }
+
+  async function buildSamplePdfBytes(): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    const p1 = doc.addPage([612, 420]);
+    p1.drawRectangle({ x: 0, y: 0, width: 612, height: 420, color: rgb(0.98, 0.96, 0.92) });
+    p1.drawText('StudentKit Sample PDF — Page 1', { x: 48, y: 340, size: 22, font, color: rgb(0.12, 0.09, 0.06) });
+    const imgCanvas = createDemoPhotoCanvas(360, 220, 'scenic');
+    const jpgBlob = await canvasToBlob(imgCanvas, 'image/jpeg', 0.9);
+    const jpgImg = await doc.embedJpg(await jpgBlob.arrayBuffer());
+    p1.drawImage(jpgImg, { x: 48, y: 80, width: 360, height: 220 });
+
+    const p2 = doc.addPage([612, 420]);
+    p2.drawRectangle({ x: 0, y: 0, width: 612, height: 420, color: rgb(0.14, 0.11, 0.08) });
+    p2.drawText('Page 2 — Embedded Graphic Asset', { x: 48, y: 340, size: 22, font, color: rgb(0.98, 0.96, 0.92) });
+    const whiteCanvas = createDemoPhotoCanvas(240, 180, 'whitebg');
+    const jpg2Blob = await canvasToBlob(whiteCanvas, 'image/jpeg', 0.9);
+    const jpg2 = await doc.embedJpg(await jpg2Blob.arrayBuffer());
+    p2.drawImage(jpg2, { x: 48, y: 110, width: 240, height: 180 });
+    return await doc.save();
+  }
+
+  function initImgExtra() {
+    document.querySelectorAll<HTMLElement>('[data-img-extra]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-iex-root]')!;
+
+      // 1. IMAGE METADATA & LOSSLESS EXIF STRIPPER
+      if (slug === 'image-metadata' || slug === 'remove-metadata') {
+        const isStrip = slug === 'remove-metadata';
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload JPEG / PNG / WebP<input type="file" accept="image/*" data-md-file class="hidden" /></label>
+            <button type="button" data-md-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample EXIF + GPS Photo</button>
+            ${isStrip ? `<a data-md-dl download="cleaned-image.jpg" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto hidden">Download Clean Image</a>` : ''}
+          </div>
+          <div data-md-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div data-md-tags class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono space-y-1 max-h-64 overflow-y-auto"></div>
+        `;
+        const inspectBytes = async (bytes: Uint8Array, name: string) => {
+          const rep = parseImageMetadata(bytes);
+          let statusVal = rep.hasExif ? 'EXIF Present' : 'Clean (No EXIF)';
+          if (isStrip) {
+            const stripped = stripMetadataLossless(bytes);
+            const cleanRep = parseImageMetadata(stripped.cleaned);
+            statusVal = `Stripped ${stripped.removedSegments} segment(s) (${bytes.length}B → ${stripped.cleaned.length}B)`;
+            const blob = new Blob([new Uint8Array(stripped.cleaned)], { type: rep.format === 'PNG' ? 'image/png' : 'image/jpeg' });
+            const dl = container.querySelector<HTMLAnchorElement>('[data-md-dl]')!;
+            dl.href = URL.createObjectURL(blob);
+            dl.download = `clean-${name}`;
+            dl.classList.remove('hidden');
+            void cleanRep;
+          }
+          container.querySelector('[data-md-cards]')!.innerHTML = [
+            card('Format / File', `${rep.format} (${name})`, true),
+            card('Dimensions', rep.width ? `${rep.width} × ${rep.height}` : '—'),
+            card('GPS Coordinates', rep.hasGps ? 'Embedded (Risk)' : 'None Found'),
+            card('Metadata Status', statusVal)
+          ].join('');
+          container.querySelector('[data-md-tags]')!.innerHTML = rep.tags.length
+            ? rep.tags.map((t) => `<div class="flex justify-between gap-4 border-b border-line/40 py-1"><span class="text-ink-muted">${esc(t.group)} · ${esc(t.tag)}</span><span class="font-bold text-ink">${esc(t.value)}</span></div>`).join('')
+            : `<div class="text-ink-muted">No readable EXIF / TIFF tags found. Segments: ${esc(rep.segments.join(', ') || 'None')}</div>`;
+        };
+        container.querySelector<HTMLInputElement>('[data-md-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await inspectBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+        });
+        container.querySelector('[data-md-sample]')!.addEventListener('click', async () => inspectBytes(await createSampleExifJpeg(), 'sample-gps-exif.jpg'));
+        createSampleExifJpeg().then((b) => inspectBytes(b, 'sample-gps-exif.jpg'));
+        return;
+      }
+
+      // 2. BACKGROUND / WHITE / GREEN SCREEN / SIGNATURE REMOVAL (4 tools)
+      if (['remove-background', 'remove-white-background', 'signature-extractor', 'green-screen-remover'].includes(slug)) {
+        const variant = slug === 'green-screen-remover' ? 'greenscreen' : slug === 'signature-extractor' ? 'signature' : 'whitebg';
+        let src = createDemoPhotoCanvas(640, 420, variant);
+        const defColor = slug === 'green-screen-remover' ? '#00B140' : '#FFFFFF';
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Photo<input type="file" accept="image/*" data-bg-file class="hidden" /></label>
+            <button type="button" data-bg-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
+            <button type="button" data-bg-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Transparent PNG</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Tolerance / Threshold (<span data-bg-tv>${slug === 'signature-extractor' ? 185 : 65}</span>)</span>
+              <input type="range" min="10" max="240" value="${slug === 'signature-extractor' ? 185 : 65}" data-bg-tol class="w-full mt-2 accent-amber-700" />
+            </label>
+            <label class="block space-y-1"><span>Edge Feather (px)</span>
+              <input type="range" min="0" max="80" value="20" data-bg-fea class="w-full mt-2 accent-amber-700" />
+            </label>
+            <label class="block space-y-1"><span>Key Color to Remove</span>
+              <input type="color" value="${defColor}" data-bg-col class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" />
+            </label>
+          </div>
+          <div class="rounded-xl border border-line p-3 flex justify-center" style="${CHECKER_STYLE}">
+            <canvas width="640" height="420" data-bg-canvas class="max-w-full h-auto rounded-lg"></canvas>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-bg-canvas]')!;
+        const tolEl = container.querySelector<HTMLInputElement>('[data-bg-tol]')!;
+        const feaEl = container.querySelector<HTMLInputElement>('[data-bg-fea]')!;
+        const colEl = container.querySelector<HTMLInputElement>('[data-bg-col]')!;
+
+        const render = () => {
+          canvas.width = src.width; canvas.height = src.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(src, 0, 0);
+          const data = ctx.getImageData(0, 0, src.width, src.height);
+          const tol = Number(tolEl.value);
+          container.querySelector('[data-bg-tv]')!.textContent = String(tol);
+          if (slug === 'signature-extractor') {
+            ctx.putImageData(extractInkSignatureData(data, tol), 0, 0);
+          } else {
+            const hex = colEl.value.replace('#', '');
+            const target = {
+              r: parseInt(hex.slice(0, 2), 16),
+              g: parseInt(hex.slice(2, 4), 16),
+              b: parseInt(hex.slice(4, 6), 16)
+            };
+            ctx.putImageData(removeColorKey(data, target, tol, Number(feaEl.value)), 0, 0);
+          }
+        };
+
+        container.querySelector<HTMLInputElement>('[data-bg-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          src = document.createElement('canvas'); src.width = img.naturalWidth; src.height = img.naturalHeight;
+          src.getContext('2d')!.drawImage(img, 0, 0);
+          render();
+        });
+        container.querySelector('[data-bg-sample]')!.addEventListener('click', () => { src = createDemoPhotoCanvas(640, 420, variant); render(); });
+        container.querySelector('[data-bg-dl]')!.addEventListener('click', async () => {
+          const b = await canvasToBlob(canvas, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${slug}.png`; a.click();
+        });
+        [tolEl, feaEl, colEl].forEach((e) => e.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      // 3. ICONS: FAVICON, TEXT FAVICON, IMAGE TO ICO, APP ICON GENERATOR (4 tools)
+      if (['favicon-generator', 'text-favicon', 'image-to-ico', 'app-icon-generator'].includes(slug)) {
+        let customImgCanvas: HTMLCanvasElement | null = null;
+        const sizes = slug === 'image-to-ico'
+          ? [16, 32, 48, 64, 128, 256]
+          : slug === 'app-icon-generator'
+            ? [48, 72, 96, 128, 144, 152, 180, 192, 512]
+            : [16, 32, 48, 180, 192, 512];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            ${slug !== 'text-favicon' ? `<label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Logo Image<input type="file" accept="image/*" data-ic-file class="hidden" /></label>` : ''}
+            <button type="button" data-ic-ico class="sk-btn px-4 py-2 text-xs rounded-lg font-semibold">Download favicon.ico</button>
+            <button type="button" data-ic-zip class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold ml-auto">Download Complete ZIP Pack</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>${slug === 'text-favicon' ? 'Letter / Emoji' : 'Fallback Mark'}</span>
+              <input type="text" maxlength="3" value="SK" data-ic-txt class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-bold" />
+            </label>
+            <label class="block space-y-1"><span>Shape</span>
+              <select data-ic-shp class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+                <option value="rounded" selected>Rounded Square</option>
+                <option value="circle">Circle</option>
+                <option value="square">Square</option>
+              </select>
+            </label>
+            <label class="block space-y-1"><span>Background</span>
+              <input type="color" value="#B45309" data-ic-bg class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" />
+            </label>
+            <label class="block space-y-1"><span>Text Color</span>
+              <input type="color" value="#FFFDF9" data-ic-fg class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" />
+            </label>
+          </div>
+          <div data-ic-previews class="flex flex-wrap items-end gap-4 rounded-xl border border-line p-4" style="${CHECKER_STYLE}"></div>
+        `;
+
+        const buildSizedCanvas = (sz: number) => {
+          if (customImgCanvas) {
+            const c = document.createElement('canvas'); c.width = sz; c.height = sz;
+            c.getContext('2d')!.drawImage(customImgCanvas, 0, 0, sz, sz);
+            return c;
+          }
+          return drawIconMark(
+            container.querySelector<HTMLInputElement>('[data-ic-txt]')!.value,
+            container.querySelector<HTMLInputElement>('[data-ic-bg]')!.value,
+            container.querySelector<HTMLInputElement>('[data-ic-fg]')!.value,
+            container.querySelector<HTMLSelectElement>('[data-ic-shp]')!.value,
+            sz
+          );
+        };
+
+        const render = () => {
+          const prevEl = container.querySelector<HTMLElement>('[data-ic-previews]')!;
+          prevEl.innerHTML = '';
+          sizes.slice(0, 6).forEach((sz) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'flex flex-col items-center gap-1';
+            const c = buildSizedCanvas(Math.min(128, sz));
+            c.style.width = `${Math.max(24, Math.min(96, sz))}px`;
+            c.style.height = `${Math.max(24, Math.min(96, sz))}px`;
+            c.className = 'border border-line/50 shadow-sm';
+            const lbl = document.createElement('span');
+            lbl.className = 'text-[10px] font-mono text-ink bg-surface px-1.5 rounded';
+            lbl.textContent = `${sz}×${sz}`;
+            wrap.append(c, lbl);
+            prevEl.appendChild(wrap);
+          });
+        };
+
+        container.querySelector<HTMLInputElement>('[data-ic-file]')?.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          customImgCanvas = document.createElement('canvas');
+          customImgCanvas.width = 512; customImgCanvas.height = 512;
+          customImgCanvas.getContext('2d')!.drawImage(img, 0, 0, 512, 512);
+          render();
+        });
+
+        container.querySelector('[data-ic-ico]')!.addEventListener('click', async () => {
+          const icoSizes = [16, 32, 48, 64];
+          const entries = icoSizes.map((sz) => ({ size: sz, canvas: buildSizedCanvas(sz) }));
+          const ico = await encodeIcoFromCanvases(entries);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(ico); a.download = 'favicon.ico'; a.click();
+        });
+
+        container.querySelector('[data-ic-zip]')!.addEventListener('click', async () => {
+          const zipEntries: { path: string; data: Uint8Array }[] = [];
+          for (const sz of sizes) {
+            const b = await canvasToBlob(buildSizedCanvas(sz), 'image/png');
+            zipEntries.push({ path: `icon-${sz}x${sz}.png`, data: new Uint8Array(await b.arrayBuffer()) });
+          }
+          const ico = await encodeIcoFromCanvases([16, 32, 48].map((sz) => ({ size: sz, canvas: buildSizedCanvas(sz) })));
+          zipEntries.push({ path: 'favicon.ico', data: new Uint8Array(await ico.arrayBuffer()) });
+          zipEntries.push({
+            path: 'site.webmanifest',
+            data: new TextEncoder().encode(JSON.stringify({ name: 'App', icons: sizes.map((s) => ({ src: `icon-${s}x${s}.png`, sizes: `${s}x${s}`, type: 'image/png' })) }, null, 2))
+          });
+          const zip = await createZipBlob(zipEntries);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = `${slug}-bundle.zip`; a.click();
+        });
+
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 4. SPRITE SHEET GENERATOR
+      if (slug === 'sprite-sheet-generator') {
+        let icons: { name: string; canvas: HTMLCanvasElement }[] = [
+          { name: 'home', canvas: drawIconMark('H', '#B45309', '#FFFDF9', 'rounded', 64) },
+          { name: 'gear', canvas: drawIconMark('G', '#1E1710', '#FFFDF9', 'circle', 64) },
+          { name: 'star', canvas: drawIconMark('★', '#D97706', '#FFFDF9', 'rounded', 64) },
+          { name: 'mail', canvas: drawIconMark('@', '#78350F', '#FFFDF9', 'square', 64) }
+        ];
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Sprite Icons<input type="file" accept="image/*" multiple data-sp-files class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Columns:<input type="number" min="1" max="12" value="4" data-sp-cols class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+            <button type="button" data-sp-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Sprite PNG</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+            <div class="rounded-xl border border-line p-4 flex justify-center" style="${CHECKER_STYLE}">
+              <canvas data-sp-canvas class="max-w-full h-auto border border-line/50"></canvas>
+            </div>
+            <pre data-sp-css class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono text-ink overflow-x-auto max-h-60"></pre>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-sp-canvas]')!;
+        const cssEl = container.querySelector<HTMLElement>('[data-sp-css]')!;
+        const render = () => {
+          const cols = Math.max(1, +(container.querySelector<HTMLInputElement>('[data-sp-cols]')!.value || 4));
+          const sz = 64, pad = 4;
+          const rows = Math.ceil(icons.length / cols);
+          canvas.width = cols * (sz + pad);
+          canvas.height = rows * (sz + pad);
+          const ctx = canvas.getContext('2d')!;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const rules: string[] = [];
+          icons.forEach((ic, i) => {
+            const x = (i % cols) * (sz + pad), y = Math.floor(i / cols) * (sz + pad);
+            ctx.drawImage(ic.canvas, x, y, sz, sz);
+            rules.push(`.sprite-${ic.name.replace(/[^a-z0-9_-]/gi, '')} { width: ${sz}px; height: ${sz}px; background-position: -${x}px -${y}px; }`);
+          });
+          cssEl.textContent = rules.join('\n');
+        };
+        container.querySelector<HTMLInputElement>('[data-sp-files]')!.addEventListener('change', async (e) => {
+          const files = [...((e.target as HTMLInputElement).files || [])];
+          if (!files.length) return;
+          icons = [];
+          for (const f of files) {
+            const img = await loadImageFromBlob(f);
+            const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+            c.getContext('2d')!.drawImage(img, 0, 0, 64, 64);
+            icons.push({ name: f.name.replace(/\.[^.]+$/, ''), canvas: c });
+          }
+          render();
+        });
+        container.querySelector('[data-sp-dl]')!.addEventListener('click', async () => {
+          const b = await canvasToBlob(canvas, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sprite-sheet.png'; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 5. PLACEHOLDER IMAGE & SVG TO PNG
+      if (slug === 'placeholder-image') {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Width</span><input type="number" min="16" max="2400" value="800" data-ph-w class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" /></label>
+            <label class="block space-y-1"><span>Height</span><input type="number" min="16" max="2400" value="450" data-ph-h class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" /></label>
+            <label class="block space-y-1"><span>Label (blank = W×H)</span><input type="text" placeholder="800 × 450" data-ph-t class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" /></label>
+            <label class="block space-y-1"><span>Background</span><input type="color" value="#E7DEC8" data-ph-bg class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" /></label>
+            <label class="block space-y-1"><span>Text Color</span><input type="color" value="#1E1710" data-ph-fg class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" /></label>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex flex-col items-center gap-3">
+            <canvas data-ph-c class="max-w-full max-h-72 rounded-lg border border-line"></canvas>
+            <button type="button" data-ph-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download PNG</button>
+          </div>
+        `;
+        const c = container.querySelector<HTMLCanvasElement>('[data-ph-c]')!;
+        const render = () => {
+          const w = Math.max(16, Math.min(2400, +(container.querySelector<HTMLInputElement>('[data-ph-w]')!.value || 800)));
+          const h = Math.max(16, Math.min(2400, +(container.querySelector<HTMLInputElement>('[data-ph-h]')!.value || 450)));
+          const txt = container.querySelector<HTMLInputElement>('[data-ph-t]')!.value.trim() || `${w} × ${h}`;
+          const bg = container.querySelector<HTMLInputElement>('[data-ph-bg]')!.value;
+          const fg = container.querySelector<HTMLInputElement>('[data-ph-fg]')!.value;
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d')!;
+          ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = fg;
+          ctx.font = `bold ${Math.max(14, Math.min(84, Math.round(Math.min(w, h) * 0.14)))}px sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(txt, w / 2, h / 2, w * 0.88);
+        };
+        container.querySelector('[data-ph-dl]')!.addEventListener('click', async () => {
+          const b = await canvasToBlob(c, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `placeholder-${c.width}x${c.height}.png`; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      if (slug === 'svg-to-png') {
+        const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="40" fill="#B45309"/><circle cx="120" cy="120" r="64" fill="#FFFDF9"/><path d="M96 120l18 18 34-38" stroke="#1E1710" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload .svg<input type="file" accept=".svg,image/svg+xml" data-sv-file class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Output Size (px):<input type="number" min="32" max="2048" value="512" data-sv-sz class="w-24 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+            <button type="button" data-sv-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PNG</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <textarea rows="8" data-sv-in class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono text-ink">${esc(sampleSvg)}</textarea>
+            <div class="rounded-xl border border-line p-4 flex items-center justify-center" style="${CHECKER_STYLE}">
+              <canvas data-sv-c width="512" height="512" class="max-h-60 w-auto rounded-lg"></canvas>
+            </div>
+          </div>
+        `;
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-sv-in]')!;
+        const c = container.querySelector<HTMLCanvasElement>('[data-sv-c]')!;
+        const render = () => {
+          const { safeSvg } = sanitizeSvgString(inEl.value);
+          if (!safeSvg) return;
+          const sz = Math.max(32, Math.min(2048, +(container.querySelector<HTMLInputElement>('[data-sv-sz]')!.value || 512)));
+          const url = URL.createObjectURL(new Blob([safeSvg], { type: 'image/svg+xml' }));
+          const img = new Image();
+          img.onload = () => {
+            c.width = sz; c.height = sz;
+            const ctx = c.getContext('2d')!;
+            ctx.clearRect(0, 0, sz, sz);
+            ctx.drawImage(img, 0, 0, sz, sz);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        };
+        container.querySelector<HTMLInputElement>('[data-sv-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { inEl.value = await f.text(); render(); }
+        });
+        container.querySelector('[data-sv-dl]')!.addEventListener('click', async () => {
+          const b = await canvasToBlob(c, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'rasterized-svg.png'; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 6. GENERATIVE BACKGROUNDS, MESH GRADIENTS, PATTERNS, NOISE & CSS PATTERNS (5 tools)
+      if (['background-generator', 'mesh-gradient-generator', 'pattern-generator', 'noise-texture-generator', 'css-pattern-generator'].includes(slug)) {
+        const isCss = slug === 'css-pattern-generator';
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Color 1</span><input type="color" value="#B45309" data-bg-c1 class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" /></label>
+            <label class="block space-y-1"><span>Color 2</span><input type="color" value="#F59E0B" data-bg-c2 class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" /></label>
+            <label class="block space-y-1"><span>Base / Color 3</span><input type="color" value="#FBF8F1" data-bg-c3 class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" /></label>
+            <label class="block space-y-1"><span>${isCss ? 'Pattern Style' : 'Scale / Density'}</span>
+              ${isCss ? `<select data-bg-pat class="w-full rounded-lg border border-line bg-surface px-2 py-2 text-xs">
+                <option value="dots" selected>Polka Dots</option>
+                <option value="grid">Blueprint Grid</option>
+                <option value="stripes">Diagonal Stripes</option>
+                <option value="checker">Checkerboard</option>
+              </select>` : `<input type="range" min="10" max="100" value="40" data-bg-den class="w-full mt-2 accent-amber-700" />`}
+            </label>
+          </div>
+          ${isCss
+            ? `<div data-css-prev class="h-52 rounded-xl border border-line"></div>
+               <div class="flex justify-between items-center"><span class="text-xs font-semibold text-ink">Pure CSS Output</span><button type="button" data-css-cp class="sk-btn-primary px-3 py-1.5 text-xs rounded-lg">Copy CSS</button></div>
+               <pre data-css-code class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono text-ink overflow-x-auto"></pre>`
+            : `<div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex flex-col items-center gap-3">
+                 <canvas width="720" height="405" data-gen-c class="max-w-full h-auto rounded-lg border border-line"></canvas>
+                 <div class="flex gap-2">
+                   <button type="button" data-gen-seed class="sk-btn px-4 py-2 text-xs rounded-lg">Randomize</button>
+                   <button type="button" data-gen-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download PNG</button>
+                 </div>
+               </div>`}
+        `;
+
+        if (isCss) {
+          const prevEl = container.querySelector<HTMLElement>('[data-css-prev]')!;
+          const codeEl = container.querySelector<HTMLElement>('[data-css-code]')!;
+          let cssOut = '';
+          const renderCss = () => {
+            const c1 = container.querySelector<HTMLInputElement>('[data-bg-c1]')!.value;
+            const c2 = container.querySelector<HTMLInputElement>('[data-bg-c2]')!.value;
+            const c3 = container.querySelector<HTMLInputElement>('[data-bg-c3]')!.value;
+            const pat = container.querySelector<HTMLSelectElement>('[data-bg-pat]')!.value;
+            let bgCss = '';
+            if (pat === 'dots') bgCss = `background-color: ${c3};\nbackground-image: radial-gradient(${c1} 2px, transparent 2px), radial-gradient(${c2} 2px, ${c3} 2px);\nbackground-size: 28px 28px;\nbackground-position: 0 0, 14px 14px;`;
+            else if (pat === 'grid') bgCss = `background-color: ${c3};\nbackground-image: linear-gradient(${c1}33 1px, transparent 1px), linear-gradient(90deg, ${c1}33 1px, transparent 1px);\nbackground-size: 24px 24px;`;
+            else if (pat === 'stripes') bgCss = `background-image: repeating-linear-gradient(45deg, ${c1}, ${c1} 12px, ${c3} 12px, ${c3} 24px);`;
+            else bgCss = `background-color: ${c3};\nbackground-image: conic-gradient(${c1}22 90deg, transparent 90deg 180deg, ${c1}22 180deg 270deg, transparent 270deg);\nbackground-size: 32px 32px;`;
+            prevEl.setAttribute('style', bgCss.replace(/\n/g, ' '));
+            cssOut = `.pattern-bg {\n${bgCss.split('\n').map((l) => `  ${l}`).join('\n')}\n}`;
+            codeEl.textContent = cssOut;
+          };
+          container.querySelector('[data-css-cp]')!.addEventListener('click', (e) => {
+            navigator.clipboard?.writeText(cssOut);
+            (e.target as HTMLElement).textContent = 'Copied!';
+            setTimeout(() => ((e.target as HTMLElement).textContent = 'Copy CSS'), 1200);
+          });
+          container.addEventListener('input', renderCss);
+          container.addEventListener('change', renderCss);
+          renderCss();
+          return;
+        }
+
+        const c = container.querySelector<HTMLCanvasElement>('[data-gen-c]')!;
+        const ctx = c.getContext('2d')!;
+        let seed = 1;
+        const render = () => {
+          const c1 = container.querySelector<HTMLInputElement>('[data-bg-c1]')!.value;
+          const c2 = container.querySelector<HTMLInputElement>('[data-bg-c2]')!.value;
+          const c3 = container.querySelector<HTMLInputElement>('[data-bg-c3]')!.value;
+          const den = +(container.querySelector<HTMLInputElement>('[data-bg-den]')!.value || 40);
+          const w = c.width, h = c.height;
+          ctx.fillStyle = c3; ctx.fillRect(0, 0, w, h);
+
+          if (slug === 'noise-texture-generator') {
+            const img = ctx.getImageData(0, 0, w, h);
+            const d = img.data;
+            const amt = den * 1.1;
+            for (let i = 0; i < d.length; i += 4) {
+              const n = (Math.random() - 0.5) * amt;
+              d[i] = Math.max(0, Math.min(255, d[i] + n));
+              d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+              d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+            }
+            ctx.putImageData(img, 0, 0);
+          } else if (slug === 'pattern-generator') {
+            const step = Math.max(16, Math.round(90 - den * 0.6));
+            ctx.strokeStyle = c1; ctx.fillStyle = c2; ctx.lineWidth = 2;
+            for (let y = step / 2; y < h; y += step) {
+              for (let x = step / 2; x < w; x += step) {
+                ctx.beginPath(); ctx.arc(x, y, step * 0.22, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeRect(x - step / 2, y - step / 2, step, step);
+              }
+            }
+          } else {
+            // Mesh gradient / wallpaper orbs
+            const pts = [
+              [w * ((0.2 + seed * 0.13) % 0.8), h * 0.3, c1],
+              [w * ((0.75 + seed * 0.19) % 0.9), h * 0.35, c2],
+              [w * ((0.45 + seed * 0.29) % 0.85), h * 0.8, c1]
+            ] as const;
+            pts.forEach(([px, py, col]) => {
+              const rg = ctx.createRadialGradient(px, py, 10, px, py, w * (0.45 + den / 300));
+              rg.addColorStop(0, col);
+              rg.addColorStop(1, 'transparent');
+              ctx.fillStyle = rg;
+              ctx.fillRect(0, 0, w, h);
+            });
+          }
+        };
+        container.querySelector('[data-gen-seed]')!.addEventListener('click', () => { seed++; render(); });
+        container.querySelector('[data-gen-dl]')!.addEventListener('click', async () => {
+          const b = await canvasToBlob(c, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${slug}.png`; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 7. GIF MAKER & GIF FRAME EXTRACTOR
+      if (slug === 'gif-maker' || slug === 'gif-frames') {
+        const frames: HTMLCanvasElement[] = [];
+        const addDemoFrames = () => {
+          frames.length = 0;
+          ['#B45309', '#1E1710', '#D97706', '#78350F'].forEach((col, i) => {
+            frames.push(drawIconMark(String(i + 1), col, '#FFFDF9', 'rounded', 240));
+          });
+        };
+        addDemoFrames();
+
+        if (slug === 'gif-maker') {
+          container.innerHTML = `
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Frames<input type="file" accept="image/*" multiple data-gf-in class="hidden" /></label>
+              <label class="text-xs font-medium text-ink">Delay (ms):<input type="number" min="40" max="1500" value="280" data-gf-d class="w-20 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+              <a data-gf-dl download="animated.gif" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download GIF</a>
+            </div>
+            <div class="rounded-xl border border-line bg-surface-raised/60 p-4 flex justify-center">
+              <img data-gf-img alt="Generated GIF" class="max-h-64 rounded-lg border border-line" />
+            </div>
+          `;
+          const render = () => {
+            const delay = Math.max(40, +(container.querySelector<HTMLInputElement>('[data-gf-d]')!.value || 280));
+            const datas = frames.map((f) => {
+              const c = document.createElement('canvas'); c.width = 240; c.height = 240;
+              c.getContext('2d')!.drawImage(f, 0, 0, 240, 240);
+              return c.getContext('2d')!.getImageData(0, 0, 240, 240);
+            });
+            const gif = encodeGifFromFrames(datas, delay);
+            const url = URL.createObjectURL(gif);
+            container.querySelector<HTMLImageElement>('[data-gf-img]')!.src = url;
+            container.querySelector<HTMLAnchorElement>('[data-gf-dl]')!.href = url;
+          };
+          container.querySelector<HTMLInputElement>('[data-gf-in]')!.addEventListener('change', async (e) => {
+            const fs = [...((e.target as HTMLInputElement).files || [])];
+            if (!fs.length) return;
+            frames.length = 0;
+            for (const f of fs) {
+              const img = await loadImageFromBlob(f);
+              const c = document.createElement('canvas'); c.width = 240; c.height = 240;
+              c.getContext('2d')!.drawImage(img, 0, 0, 240, 240);
+              frames.push(c);
+            }
+            render();
+          });
+          container.addEventListener('input', render);
+          render();
+        } else {
+          container.innerHTML = `
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Animated GIF<input type="file" accept="image/gif" data-gx-in class="hidden" /></label>
+              <button type="button" data-gx-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Extract Sample GIF</button>
+              <span data-gx-stat class="text-xs font-mono text-ink-muted ml-auto"></span>
+            </div>
+            <div data-gx-grid class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          `;
+          const decodeGifBlob = async (blob: Blob) => {
+            const gridEl = container.querySelector<HTMLElement>('[data-gx-grid]')!;
+            const statEl = container.querySelector<HTMLElement>('[data-gx-stat]')!;
+            if ('ImageDecoder' in window) {
+              try {
+                // @ts-ignore
+                const dec = new window.ImageDecoder({ data: await blob.arrayBuffer(), type: 'image/gif' });
+                await dec.tracks.ready;
+                const cnt = dec.tracks.selectedTrack.frameCount;
+                const cards: string[] = [];
+                for (let i = 0; i < Math.min(40, cnt); i++) {
+                  const res = await dec.decode({ frameIndex: i });
+                  const c = document.createElement('canvas');
+                  c.width = res.image.displayWidth; c.height = res.image.displayHeight;
+                  c.getContext('2d')!.drawImage(res.image, 0, 0);
+                  res.image.close();
+                  const u = c.toDataURL('image/png');
+                  cards.push(`<a href="${u}" download="frame-${i + 1}.png" class="rounded-xl border border-line p-2 bg-surface text-center text-[11px] font-mono"><img src="${u}" alt="Frame ${i + 1}" class="w-full rounded mb-1"/>Frame ${i + 1}</a>`);
+                }
+                gridEl.innerHTML = cards.join('');
+                statEl.textContent = `Extracted ${cnt} frame(s)`;
+                return;
+              } catch {}
+            }
+            const img = await loadImageFromBlob(blob);
+            const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+            c.getContext('2d')!.drawImage(img, 0, 0);
+            const u = c.toDataURL('image/png');
+            gridEl.innerHTML = `<a href="${u}" download="frame-1.png" class="rounded-xl border border-line p-2 bg-surface text-center text-[11px] font-mono"><img src="${u}" alt="Frame 1" class="w-full rounded mb-1"/>Frame 1</a>`;
+            statEl.textContent = 'Extracted first frame';
+          };
+          container.querySelector<HTMLInputElement>('[data-gx-in]')!.addEventListener('change', (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0];
+            if (f) decodeGifBlob(f);
+          });
+          const runSample = () => {
+            const datas = frames.map((f) => f.getContext('2d')!.getImageData(0, 0, 240, 240));
+            decodeGifBlob(encodeGifFromFrames(datas, 250));
+          };
+          container.querySelector('[data-gx-sample]')!.addEventListener('click', runSample);
+          runSample();
+        }
+        return;
+      }
+
+      // 8. WEBCAM PHOTO
+      if (slug === 'webcam-photo') {
+        let stream: MediaStream | null = null;
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" data-wc-on class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Start Camera</button>
+            <button type="button" data-wc-snap class="sk-btn px-4 py-2 text-xs rounded-lg font-semibold" disabled>Take Photo</button>
+            <span data-wc-msg class="text-xs font-mono text-ink-muted">Camera idle</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <video autoplay muted playsinline data-wc-vid class="w-full rounded-xl border border-line bg-black aspect-video object-cover"></video>
+            <div data-wc-shot class="rounded-xl border border-line bg-surface-raised/60 p-3 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">Captured snapshot appears here.</div>
+          </div>
+        `;
+        const vid = container.querySelector<HTMLVideoElement>('[data-wc-vid]')!;
+        const snapBtn = container.querySelector<HTMLButtonElement>('[data-wc-snap]')!;
+        const msgEl = container.querySelector<HTMLElement>('[data-wc-msg]')!;
+        const shotEl = container.querySelector<HTMLElement>('[data-wc-shot]')!;
+        container.querySelector('[data-wc-on]')!.addEventListener('click', async () => {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            vid.srcObject = stream;
+            snapBtn.disabled = false;
+            msgEl.textContent = 'Camera active';
+          } catch (err) {
+            msgEl.textContent = err instanceof Error ? err.message : 'Camera access denied';
+          }
+        });
+        snapBtn.addEventListener('click', () => {
+          if (!vid.videoWidth) return;
+          const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
+          c.getContext('2d')!.drawImage(vid, 0, 0);
+          const url = c.toDataURL('image/png');
+          shotEl.innerHTML = `<img src="${url}" alt="Webcam photo" class="max-h-60 rounded-lg border border-line" />
+            <a href="${url}" download="webcam-photo.png" class="sk-btn-primary px-4 py-1.5 text-xs rounded-lg">Download PNG</a>`;
+        });
+        return;
+      }
+
+      // 9. IMAGES TO PDF (pdf-lib)
+      if (slug === 'images-to-pdf') {
+        let imgFiles: File[] = [];
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Images<input type="file" accept="image/*" multiple data-ip-files class="hidden" /></label>
+            <select data-ip-page class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="fit" selected>Fit Page to Each Image</option>
+              <option value="a4">A4 Portrait Centered</option>
+            </select>
+            <a data-ip-dl download="images.pdf" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PDF</a>
+          </div>
+          <div data-ip-stats class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        `;
+        const buildPdf = async () => {
+          if (!imgFiles.length) return;
+          const doc = await PDFDocument.create();
+          const mode = container.querySelector<HTMLSelectElement>('[data-ip-page]')!.value;
+          for (const f of imgFiles) {
+            const img = await loadImageFromBlob(f);
+            const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+            c.getContext('2d')!.drawImage(img, 0, 0);
+            const pngBlob = await canvasToBlob(c, 'image/png');
+            const embedded = await doc.embedPng(await pngBlob.arrayBuffer());
+            if (mode === 'fit') {
+              const p = doc.addPage([embedded.width, embedded.height]);
+              p.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
+            } else {
+              const p = doc.addPage([595.28, 841.89]);
+              const scale = Math.min(535 / embedded.width, 780 / embedded.height);
+              const dw = embedded.width * scale, dh = embedded.height * scale;
+              p.drawImage(embedded, { x: (595.28 - dw) / 2, y: (841.89 - dh) / 2, width: dw, height: dh });
+            }
+          }
+          const bytes = await doc.save();
+          const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+          container.querySelector<HTMLAnchorElement>('[data-ip-dl]')!.href = URL.createObjectURL(blob);
+          container.querySelector('[data-ip-stats]')!.innerHTML = [
+            card('PDF Pages', String(doc.getPageCount()), true),
+            card('Input Images', String(imgFiles.length)),
+            card('PDF Size', `${(blob.size / 1024).toFixed(1)} KB`)
+          ].join('');
+        };
+        container.querySelector<HTMLInputElement>('[data-ip-files]')!.addEventListener('change', (e) => {
+          const fs = [...((e.target as HTMLInputElement).files || [])];
+          if (fs.length) { imgFiles = fs; buildPdf(); }
+        });
+        container.querySelector('[data-ip-page]')!.addEventListener('change', buildPdf);
+        Promise.all([
+          canvasToBlob(createDemoPhotoCanvas(640, 420, 'scenic'), 'image/png').then((b) => new File([b], 'slide-1.png', { type: 'image/png' })),
+          canvasToBlob(createDemoPhotoCanvas(640, 420, 'whitebg'), 'image/png').then((b) => new File([b], 'slide-2.png', { type: 'image/png' }))
+        ]).then((fs) => { imgFiles = fs; buildPdf(); });
+        return;
+      }
+
+      // 10. PDF TO IMAGES & EXTRACT PDF IMAGES
+      if (slug === 'pdf-to-images' || slug === 'pdf-images') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-pi-file class="hidden" /></label>
+            <button type="button" data-pi-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample PDF</button>
+            <span data-pi-stat class="text-xs font-mono text-ink-muted ml-auto">Loading sample PDF...</span>
+          </div>
+          <div data-pi-grid class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-pi-grid]')!;
+        const statEl = container.querySelector<HTMLElement>('[data-pi-stat]')!;
+
+        const handlePdf = async (bytes: Uint8Array, name: string) => {
+          gridEl.innerHTML = '';
+          if (slug === 'pdf-to-images') {
+            const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+            statEl.textContent = `${name} · ${pdf.numPages} page(s)`;
+            const cards: string[] = [];
+            for (let p = 1; p <= Math.min(20, pdf.numPages); p++) {
+              const page = await pdf.getPage(p);
+              const viewport = page.getViewport({ scale: 1.4 });
+              const c = document.createElement('canvas');
+              c.width = viewport.width; c.height = viewport.height;
+              const ctx = c.getContext('2d')!;
+              await page.render({ canvas: c, canvasContext: ctx, viewport }).promise;
+              const url = c.toDataURL('image/png');
+              cards.push(`<div class="rounded-xl border border-line bg-surface-raised/60 p-2.5 space-y-2 text-center">
+                <img src="${url}" alt="PDF Page ${p}" class="w-full rounded border border-line" />
+                <a href="${url}" download="page-${p}.png" class="inline-block text-xs font-medium text-accent underline">Download Page ${p} PNG</a>
+              </div>`);
+            }
+            gridEl.innerHTML = cards.join('');
+          } else {
+            const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+            const cards: string[] = [];
+            let count = 0;
+            for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+              if (obj instanceof PDFRawStream) {
+                const subtype = obj.dict.get(PDFName.of('Subtype'));
+                const filter = obj.dict.get(PDFName.of('Filter'));
+                if (subtype === PDFName.of('Image')) {
+                  count++;
+                  const w = obj.dict.get(PDFName.of('Width'))?.toString() || '?';
+                  const h = obj.dict.get(PDFName.of('Height'))?.toString() || '?';
+                  if (filter?.toString().includes('DCTDecode')) {
+                    const jpgBlob = new Blob([new Uint8Array(obj.contents)], { type: 'image/jpeg' });
+                    const url = URL.createObjectURL(jpgBlob);
+                    cards.push(`<div class="rounded-xl border border-line bg-surface-raised/60 p-2.5 space-y-2 text-center">
+                      <img src="${url}" alt="Embedded JPEG ${count}" class="w-full max-h-48 object-contain rounded border border-line bg-white" />
+                      <div class="text-[11px] font-mono text-ink-muted">${w}×${h} JPEG · ${(jpgBlob.size / 1024).toFixed(1)} KB</div>
+                      <a href="${url}" download="pdf-image-${count}.jpg" class="inline-block text-xs font-medium text-accent underline">Download JPG</a>
+                    </div>`);
+                  }
+                }
+              }
+            }
+            statEl.textContent = `${name} · ${cards.length} embedded JPEG(s) found (${count} XObject images)`;
+            gridEl.innerHTML = cards.length ? cards.join('') : `<div class="col-span-full text-xs text-ink-muted">No JPEG XObjects found in this PDF. Try Load Sample PDF or use PDF to Images to rasterize pages.</div>`;
+          }
+        };
+
+        container.querySelector<HTMLInputElement>('[data-pi-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await handlePdf(new Uint8Array(await f.arrayBuffer()), f.name);
+        });
+        container.querySelector('[data-pi-sample]')!.addEventListener('click', async () => handlePdf(await buildSamplePdfBytes(), 'sample-assets.pdf'));
+        buildSamplePdfBytes().then((b) => handlePdf(b, 'sample-assets.pdf'));
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initImgExtra);
+  if (document.readyState !== 'loading') initImgExtra();
+</script>

@@ -1,0 +1,306 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-business-calc data-slug={slug}>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-ink" data-bc-inputs></div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" data-bc-results></div>
+  <div data-bc-extra class="space-y-3"></div>
+</div>
+
+<script>
+  interface FieldDef {
+    key: string;
+    label: string;
+    val: number;
+    step?: string;
+    min?: string;
+  }
+
+  interface MetricCard {
+    label: string;
+    value: string;
+    accent?: boolean;
+  }
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const fmtMoney = (n: number) =>
+    Number.isFinite(n)
+      ? n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+      : '—';
+
+  const CONFIGS: Record<string, { fields: FieldDef[]; compute: (v: Record<string, number>) => { cards: MetricCard[]; note?: string } }> = {
+    'break-even-calculator': {
+      fields: [
+        { key: 'fixed', label: 'Fixed Costs ($)', val: 12000, min: '0', step: '100' },
+        { key: 'price', label: 'Selling Price / Unit ($)', val: 45, min: '0.01', step: '1' },
+        { key: 'varCost', label: 'Variable Cost / Unit ($)', val: 18, min: '0', step: '1' },
+        { key: 'targetProfit', label: 'Target Profit ($ optional)', val: 5000, min: '0', step: '100' }
+      ],
+      compute: (v) => {
+        const cm = v.price - v.varCost;
+        const cmRatio = v.price > 0 ? (cm / v.price) * 100 : 0;
+        const units = cm > 0 ? Math.ceil(v.fixed / cm) : Infinity;
+        const rev = cm > 0 ? units * v.price : Infinity;
+        const targetUnits = cm > 0 ? Math.ceil((v.fixed + v.targetProfit) / cm) : Infinity;
+        return {
+          cards: [
+            { label: 'Break-Even Units', value: Number.isFinite(units) ? `${units.toLocaleString()} units` : 'Price <= Cost', accent: true },
+            { label: 'Break-Even Revenue', value: Number.isFinite(rev) ? fmtMoney(rev) : '—' },
+            { label: 'Contribution Margin', value: `${fmtMoney(cm)} (${cmRatio.toFixed(1)}%)` },
+            { label: 'Units for Target Profit', value: Number.isFinite(targetUnits) ? `${targetUnits.toLocaleString()} units` : '—' }
+          ]
+        };
+      }
+    },
+    'revenue-calculator': {
+      fields: [
+        { key: 'start', label: 'Monthly Starting Revenue ($)', val: 2500, min: '0', step: '100' },
+        { key: 'growth', label: 'Monthly Growth Rate (%)', val: 8, min: '-50', step: '0.5' },
+        { key: 'months', label: 'Projection Period (Months)', val: 12, min: '1', step: '1' },
+        { key: 'churn', label: 'Monthly Churn (%)', val: 1.5, min: '0', step: '0.5' }
+      ],
+      compute: (v) => {
+        const months = Math.max(1, Math.min(60, Math.round(v.months)));
+        const netRate = (v.growth - v.churn) / 100;
+        let cur = v.start;
+        let total = 0;
+        for (let m = 0; m < months; m++) {
+          total += cur;
+          if (m < months - 1) cur *= 1 + netRate;
+        }
+        return {
+          cards: [
+            { label: `Month ${months} Revenue`, value: fmtMoney(cur), accent: true },
+            { label: `Total ${months}-Month Revenue`, value: fmtMoney(total) },
+            { label: 'Annualized Run Rate (End)', value: fmtMoney(cur * 12) },
+            { label: 'Net Monthly Growth', value: `${(netRate * 100).toFixed(1)}%` }
+          ]
+        };
+      }
+    },
+    'commission-calculator': {
+      fields: [
+        { key: 'base', label: 'Base Salary ($)', val: 3000, min: '0', step: '100' },
+        { key: 'sales', label: 'Total Sales ($)', val: 25000, min: '0', step: '100' },
+        { key: 'rate', label: 'Commission Rate (%)', val: 8, min: '0', step: '0.5' },
+        { key: 'bonus', label: 'Flat Bonus ($)', val: 500, min: '0', step: '50' }
+      ],
+      compute: (v) => {
+        const comm = v.sales * (v.rate / 100);
+        const total = v.base + comm + v.bonus;
+        const eff = v.sales > 0 ? ((comm + v.bonus) / v.sales) * 100 : 0;
+        return {
+          cards: [
+            { label: 'Total Earnings', value: fmtMoney(total), accent: true },
+            { label: 'Commission Earned', value: fmtMoney(comm) },
+            { label: 'Commission + Bonus', value: fmtMoney(comm + v.bonus) },
+            { label: 'Effective Variable %', value: `${eff.toFixed(2)}%` }
+          ]
+        };
+      }
+    },
+    'roas-calculator': {
+      fields: [
+        { key: 'spend', label: 'Ad Spend ($)', val: 1500, min: '0.01', step: '50' },
+        { key: 'revenue', label: 'Revenue from Ads ($)', val: 6300, min: '0', step: '50' },
+        { key: 'margin', label: 'Gross Profit Margin (%)', val: 55, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const roas = v.spend > 0 ? v.revenue / v.spend : 0;
+        const grossProfit = v.revenue * (v.margin / 100);
+        const net = grossProfit - v.spend;
+        const roi = v.spend > 0 ? (net / v.spend) * 100 : 0;
+        const breakEvenRoas = v.margin > 0 ? 100 / v.margin : 0;
+        return {
+          cards: [
+            { label: 'ROAS Multiplier', value: `${roas.toFixed(2)}x (${(roas * 100).toFixed(0)}%)`, accent: true },
+            { label: 'Net Ad Profit (after COGS)', value: fmtMoney(net) },
+            { label: 'Campaign ROI', value: `${roi.toFixed(1)}%` },
+            { label: 'Break-Even ROAS', value: `${breakEvenRoas.toFixed(2)}x` }
+          ]
+        };
+      }
+    },
+    'conversion-rate': {
+      fields: [
+        { key: 'visitors', label: 'Total Visitors / Sessions', val: 12400, min: '1', step: '50' },
+        { key: 'conversions', label: 'Total Conversions', val: 434, min: '0', step: '1' },
+        { key: 'aov', label: 'Average Value / Conversion ($)', val: 48, min: '0', step: '1' }
+      ],
+      compute: (v) => {
+        const cvr = v.visitors > 0 ? (v.conversions / v.visitors) * 100 : 0;
+        const perConv = v.conversions > 0 ? v.visitors / v.conversions : 0;
+        const rpv = v.visitors > 0 ? (v.conversions * v.aov) / v.visitors : 0;
+        return {
+          cards: [
+            { label: 'Conversion Rate', value: `${cvr.toFixed(2)}%`, accent: true },
+            { label: 'Revenue / Visitor', value: fmtMoney(rpv) },
+            { label: 'Total Conversion Value', value: fmtMoney(v.conversions * v.aov) },
+            { label: 'Visitors Needed per Sale', value: v.conversions > 0 ? perConv.toFixed(1) : '—' }
+          ]
+        };
+      }
+    },
+    'ctr-calculator': {
+      fields: [
+        { key: 'impressions', label: 'Total Impressions', val: 85000, min: '1', step: '100' },
+        { key: 'clicks', label: 'Total Clicks', val: 2720, min: '0', step: '10' }
+      ],
+      compute: (v) => {
+        const ctr = v.impressions > 0 ? (v.clicks / v.impressions) * 100 : 0;
+        const impPerClick = v.clicks > 0 ? v.impressions / v.clicks : 0;
+        return {
+          cards: [
+            { label: 'Click-Through Rate (CTR)', value: `${ctr.toFixed(2)}%`, accent: true },
+            { label: 'Clicks per 1,000 Impr.', value: (ctr * 10).toFixed(1) },
+            { label: 'Impressions per Click', value: v.clicks > 0 ? impPerClick.toFixed(1) : '—' }
+          ]
+        };
+      }
+    },
+    'cpm-calculator': {
+      fields: [
+        { key: 'spend', label: 'Total Ad Cost ($)', val: 900, min: '0', step: '10' },
+        { key: 'impressions', label: 'Total Impressions', val: 150000, min: '1', step: '500' }
+      ],
+      compute: (v) => {
+        const cpm = v.impressions > 0 ? (v.spend / v.impressions) * 1000 : 0;
+        const cpi = v.impressions > 0 ? v.spend / v.impressions : 0;
+        return {
+          cards: [
+            { label: 'CPM (Cost / 1,000 Impr.)', value: fmtMoney(cpm), accent: true },
+            { label: 'Cost per Impression', value: `$${cpi.toFixed(4)}` },
+            { label: 'Impressions per $1', value: v.spend > 0 ? Math.round(v.impressions / v.spend).toLocaleString() : '—' }
+          ]
+        };
+      }
+    },
+    'cpc-calculator': {
+      fields: [
+        { key: 'spend', label: 'Total Ad Spend ($)', val: 640, min: '0', step: '10' },
+        { key: 'clicks', label: 'Total Clicks', val: 512, min: '1', step: '5' },
+        { key: 'cvr', label: 'Landing Page CVR (%)', val: 4.5, min: '0', step: '0.1' }
+      ],
+      compute: (v) => {
+        const cpc = v.clicks > 0 ? v.spend / v.clicks : 0;
+        const estConvs = v.clicks * (v.cvr / 100);
+        const cpa = estConvs > 0 ? v.spend / estConvs : 0;
+        return {
+          cards: [
+            { label: 'Cost Per Click (CPC)', value: fmtMoney(cpc), accent: true },
+            { label: 'Est. Conversions', value: estConvs.toFixed(1) },
+            { label: 'Est. Cost / Acquisition', value: estConvs > 0 ? fmtMoney(cpa) : '—' }
+          ]
+        };
+      }
+    },
+    'roi-calculator': {
+      fields: [
+        { key: 'invested', label: 'Initial Investment ($)', val: 5000, min: '0.01', step: '100' },
+        { key: 'returned', label: 'Final Value Returned ($)', val: 7800, min: '0', step: '100' },
+        { key: 'years', label: 'Time Horizon (Years)', val: 2.5, min: '0.1', step: '0.5' }
+      ],
+      compute: (v) => {
+        const profit = v.returned - v.invested;
+        const roi = v.invested > 0 ? (profit / v.invested) * 100 : 0;
+        const cagr =
+          v.invested > 0 && v.returned > 0 && v.years > 0
+            ? (Math.pow(v.returned / v.invested, 1 / v.years) - 1) * 100
+            : 0;
+        return {
+          cards: [
+            { label: 'Total ROI', value: `${roi.toFixed(2)}%`, accent: true },
+            { label: 'Net Gain / Loss', value: fmtMoney(profit) },
+            { label: 'Annualized ROI (CAGR)', value: `${cagr.toFixed(2)}% / yr` },
+            { label: 'Multiple on Capital', value: `${v.invested > 0 ? (v.returned / v.invested).toFixed(2) : '0'}x` }
+          ]
+        };
+      }
+    },
+    'freelance-rate-calculator': {
+      fields: [
+        { key: 'targetNet', label: 'Target Annual Net Income ($)', val: 75000, min: '0', step: '1000' },
+        { key: 'expenses', label: 'Annual Overhead / Software ($)', val: 4500, min: '0', step: '250' },
+        { key: 'taxPct', label: 'Tax & Reserve Buffer (%)', val: 25, min: '0', step: '1' },
+        { key: 'billableHrs', label: 'Billable Hours / Week', val: 25, min: '1', step: '1' },
+        { key: 'weeks', label: 'Working Weeks / Year', val: 48, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const taxFactor = Math.max(0.1, 1 - v.taxPct / 100);
+        const grossNeeded = (v.targetNet + v.expenses) / taxFactor;
+        const totalHours = Math.max(1, v.billableHrs * v.weeks);
+        const hourly = grossNeeded / totalHours;
+        const dayRate = hourly * 8;
+        return {
+          cards: [
+            { label: 'Recommended Hourly Rate', value: `${fmtMoney(hourly)} / hr`, accent: true },
+            { label: '8-Hour Day Rate', value: `${fmtMoney(dayRate)} / day` },
+            { label: 'Required Gross Revenue', value: `${fmtMoney(grossNeeded)} / yr` },
+            { label: 'Annual Billable Hours', value: `${totalHours.toLocaleString()} hrs` }
+          ]
+        };
+      }
+    }
+  };
+
+  const initBusinessCalc = () => {
+    document.querySelectorAll<HTMLElement>('[data-business-calc]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'roi-calculator';
+      const cfg = CONFIGS[slug] || CONFIGS['roi-calculator'];
+      const inputsEl = root.querySelector<HTMLElement>('[data-bc-inputs]')!;
+      const resultsEl = root.querySelector<HTMLElement>('[data-bc-results]')!;
+      const state: Record<string, number> = {};
+
+      cfg.fields.forEach((f) => {
+        state[f.key] = f.val;
+        const lbl = document.createElement('label');
+        lbl.className = 'block';
+        const span = document.createElement('span');
+        span.className = 'block text-slate-muted font-semibold mb-1';
+        span.textContent = f.label;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.value = String(f.val);
+        if (f.min) inp.min = f.min;
+        if (f.step) inp.step = f.step;
+        inp.className = 'w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm focus:outline-hidden focus:border-brand';
+        inp.addEventListener('input', () => {
+          state[f.key] = Number(inp.value || 0);
+          renderResults();
+        });
+        lbl.append(span, inp);
+        inputsEl.appendChild(lbl);
+      });
+
+      const renderResults = () => {
+        const { cards } = cfg.compute(state);
+        resultsEl.innerHTML = cards
+          .map(
+            (c) => `<div class="rounded-xl border ${c.accent ? 'border-brand/40 bg-brand/5' : 'border-border-line bg-page/55'} p-3.5">
+              <div class="text-xs font-medium text-slate-muted">${esc(c.label)}</div>
+              <div class="text-xl font-bold font-mono ${c.accent ? 'text-brand' : 'text-ink'} mt-1">${esc(c.value)}</div>
+            </div>`
+          )
+          .join('');
+      };
+
+      renderResults();
+    });
+  };
+
+  initBusinessCalc();
+  document.addEventListener('astro:page-load', initBusinessCalc);
+</script>

@@ -12,29 +12,29 @@ export interface Props {
         <input type="text" id="pd-func" placeholder="e.g. 3x^2*y + 4x*y^3 - 5x + 2y" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent font-mono" />
       </div>
 
-      <button id="pd-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+      <button id="pd-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
         Calculate First & Second Partial Derivatives
       </button>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
         <div class="p-4 bg-page rounded-xl border border-border-line/80">
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">∂f / ∂x (treat y as constant)</div>
-          <div id="pd-fx" class="text-xl font-bold text-brand mt-1 font-mono">6xy + 4y³ - 5</div>
+          <div id="pd-fx" class="text-xl font-bold text-brand mt-1 font-mono break-words">--</div>
         </div>
 
         <div class="p-4 bg-page rounded-xl border border-border-line/80">
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">∂f / ∂y (treat x as constant)</div>
-          <div id="pd-fy" class="text-xl font-bold text-brand mt-1 font-mono">3x² + 12xy² + 2</div>
+          <div id="pd-fy" class="text-xl font-bold text-brand mt-1 font-mono break-words">--</div>
         </div>
 
         <div class="p-4 bg-page rounded-xl border border-border-line/80">
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">∂²f / ∂x²</div>
-          <div id="pd-fxx" class="text-xl font-bold text-ink mt-1 font-mono">6y</div>
+          <div id="pd-fxx" class="text-xl font-bold text-ink mt-1 font-mono break-words">--</div>
         </div>
 
         <div class="p-4 bg-page rounded-xl border border-border-line/80">
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Mixed ∂²f / ∂x∂y (Clairaut's)</div>
-          <div id="pd-fxy" class="text-xl font-bold text-ink mt-1 font-mono">6x + 12y²</div>
+          <div id="pd-fxy" class="text-xl font-bold text-ink mt-1 font-mono break-words">--</div>
         </div>
       </div>
     </div>
@@ -42,18 +42,106 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
+  function initPartialDerivative() {
+    const inputEl = document.getElementById('pd-func') as HTMLInputElement | null;
     const fxEl = document.getElementById('pd-fx');
     const fyEl = document.getElementById('pd-fy');
     const fxxEl = document.getElementById('pd-fxx');
     const fxyEl = document.getElementById('pd-fxy');
+    const btn = document.getElementById('pd-calc-btn');
+    if (!inputEl || !fxEl || !fyEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    // Default template values for demonstration
-    if (fxEl) fxEl.textContent = '6xy + 4y³ - 5';
-    if (fyEl) fyEl.textContent = '3x² + 12xy² + 2';
-    if (fxxEl) fxxEl.textContent = '6y';
-    if (fxyEl) fxyEl.textContent = '6x + 12y²';
+    type Term = { c: number; px: number; py: number };
+
+    function parsePoly2(expr: string): Term[] {
+      const clean = expr.replace(/\s+/g, '').replace(/\*\*/g, '^').replace(/\*/g, '');
+      const rawTerms = clean.match(/[+-]?[^+-]+/g) || [];
+      const terms: Term[] = [];
+      for (const raw of rawTerms) {
+        let s = raw;
+        const cMatch = s.match(/^[+-]?(?:\d+\.?\d*|\.\d+)?/);
+        let cStr = cMatch ? cMatch[0] : '';
+        s = s.slice(cStr.length);
+        let c = cStr === '' || cStr === '+' ? 1 : cStr === '-' ? -1 : parseFloat(cStr);
+        if (isNaN(c)) continue;
+
+        let px = 0;
+        let py = 0;
+        const xMatch = s.match(/x(?:\^([+-]?\d+))?/);
+        if (xMatch) px = xMatch[1] ? parseInt(xMatch[1], 10) : 1;
+        const yMatch = s.match(/y(?:\^([+-]?\d+))?/);
+        if (yMatch) py = yMatch[1] ? parseInt(yMatch[1], 10) : 1;
+        if (!xMatch && !yMatch && s.length > 0) continue;
+        terms.push({ c, px, py });
+      }
+      return combineTerms(terms);
+    }
+
+    function combineTerms(terms: Term[]): Term[] {
+      const map = new Map<string, Term>();
+      for (const t of terms) {
+        if (Math.abs(t.c) < 1e-12) continue;
+        const k = t.px + ',' + t.py;
+        const prev = map.get(k);
+        if (prev) prev.c += t.c;
+        else map.set(k, { ...t });
+      }
+      return Array.from(map.values())
+        .filter(t => Math.abs(t.c) >= 1e-12)
+        .sort((a, b) => (b.px + b.py) - (a.px + a.py) || b.px - a.px);
+    }
+
+    function diffBy(terms: Term[], v: 'x' | 'y'): Term[] {
+      const out: Term[] = [];
+      for (const t of terms) {
+        const p = v === 'x' ? t.px : t.py;
+        if (p === 0) continue;
+        out.push({
+          c: t.c * p,
+          px: v === 'x' ? t.px - 1 : t.px,
+          py: v === 'y' ? t.py - 1 : t.py
+        });
+      }
+      return combineTerms(out);
+    }
+
+    function formatTerms(terms: Term[]): string {
+      if (terms.length === 0) return '0';
+      return terms.map((t, idx) => {
+        const sign = t.c >= 0 ? (idx > 0 ? '+ ' : '') : (idx > 0 ? '- ' : '-');
+        const absC = parseFloat(Math.abs(t.c).toFixed(4));
+        const hasVars = t.px !== 0 || t.py !== 0;
+        const cStr = hasVars && absC === 1 ? '' : absC.toString();
+        const xStr = t.px === 0 ? '' : t.px === 1 ? 'x' : 'x^' + t.px;
+        const yStr = t.py === 0 ? '' : t.py === 1 ? 'y' : 'y^' + t.py;
+        return sign + cStr + xStr + yStr;
+      }).join(' ');
+    }
+
+    function calculate() {
+      const expr = (inputEl!.value || '').trim() || '3x^2*y + 4x*y^3 - 5x + 2y';
+      const terms = parsePoly2(expr);
+      if (terms.length === 0 && !/0/.test(expr)) {
+        fxEl!.textContent = 'Enter polynomial terms in x and y (e.g. 3x^2*y + 4xy^3)';
+        fyEl!.textContent = '--';
+        if (fxxEl) fxxEl.textContent = '--';
+        if (fxyEl) fxyEl.textContent = '--';
+        return;
+      }
+      const fx = diffBy(terms, 'x');
+      const fy = diffBy(terms, 'y');
+      const fxx = diffBy(fx, 'x');
+      const fxy = diffBy(fx, 'y');
+
+      fxEl!.textContent = formatTerms(fx);
+      fyEl!.textContent = formatTerms(fy);
+      if (fxxEl) fxxEl.textContent = formatTerms(fxx);
+      if (fxyEl) fxyEl.textContent = formatTerms(fxy);
+    }
+
+    btn.addEventListener('click', calculate);
   }
 
-  document.getElementById('pd-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initPartialDerivative);
 </script>

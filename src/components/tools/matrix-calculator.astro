@@ -7,41 +7,74 @@ export interface Props {
 <div class="space-y-3 sm:space-y-3.5">
   <div class="bg-card rounded-2xl border border-border-line/90 shadow-sm p-4 sm:p-5">
     <div class="space-y-3.5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Matrix Size</label>
+          <select id="mat-size" class="w-full px-3 py-2 bg-page border border-border-line rounded-xl text-sm text-ink">
+            <option value="2" selected>2 × 2 Matrix</option>
+            <option value="3">3 × 3 Matrix</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Operation</label>
+          <select id="mat-op" class="w-full px-3 py-2 bg-page border border-border-line rounded-xl text-sm text-ink">
+            <option value="mul" selected>Multiply (A × B)</option>
+            <option value="add">Add (A + B)</option>
+            <option value="sub">Subtract (A − B)</option>
+            <option value="scalar">Scalar Multiply (k × A)</option>
+          </select>
+        </div>
+        <div id="mat-k-box" class="hidden">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Scalar (k)</label>
+          <input type="number" id="mat-k" value="2" step="any" class="w-full px-3 py-2 bg-page border border-border-line rounded-xl text-sm text-ink" />
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Matrix A (2×2)</label>
-          <div class="grid grid-cols-2 gap-2">
-            <input type="number" id="mat-a11" placeholder="e.g. 1" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-a12" placeholder="e.g. 2" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-a21" placeholder="e.g. 3" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-a22" placeholder="e.g. 4" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <label id="mat-la" class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Matrix A (2×2)</label>
+          <div id="mat-grid-a" class="grid grid-cols-2 gap-2">
+            <input type="number" id="mat-a11" placeholder="1" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a12" placeholder="2" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a13" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a21" placeholder="3" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a22" placeholder="4" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a23" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a31" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a32" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-a33" placeholder="1" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
           </div>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Matrix B (2×2)</label>
-          <div class="grid grid-cols-2 gap-2">
-            <input type="number" id="mat-b11" placeholder="e.g. 2" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-b12" placeholder="e.g. 0" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-b21" placeholder="e.g. 1" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-            <input type="number" id="mat-b22" placeholder="e.g. 3" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+        <div id="mat-b-wrap">
+          <label id="mat-lb" class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">Matrix B (2×2)</label>
+          <div id="mat-grid-b" class="grid grid-cols-2 gap-2">
+            <input type="number" id="mat-b11" placeholder="2" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b12" placeholder="0" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b13" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b21" placeholder="1" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b22" placeholder="3" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b23" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b31" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b32" placeholder="0" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+            <input type="number" id="mat-b33" placeholder="1" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
           </div>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 pt-2">
-        <button id="mat-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
-          Multiply Matrices (A × B)
+        <button id="mat-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
+          Calculate Matrix Result
         </button>
       </div>
 
       <div class="p-4 sm:p-5 bg-page rounded-xl border border-border-line/80 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Product Matrix (A × B)</div>
+          <div id="mat-res-title" class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Result Matrix (A × B)</div>
           <div id="mat-prod" class="text-2xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
         </div>
         <div class="text-right text-xs text-slate-muted">
-          <div>Sum (A + B): <strong id="mat-sum" class="text-ink">[3, 2], [4, 7]</strong></div>
+          <div>Sum (A + B): <strong id="mat-sum" class="text-ink font-mono">--</strong></div>
         </div>
       </div>
     </div>
@@ -49,34 +82,93 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const a11 = parseFloat((document.getElementById('mat-a11') as HTMLInputElement)?.value || '0');
-    const a12 = parseFloat((document.getElementById('mat-a12') as HTMLInputElement)?.value || '0');
-    const a21 = parseFloat((document.getElementById('mat-a21') as HTMLInputElement)?.value || '0');
-    const a22 = parseFloat((document.getElementById('mat-a22') as HTMLInputElement)?.value || '0');
-
-    const b11 = parseFloat((document.getElementById('mat-b11') as HTMLInputElement)?.value || '0');
-    const b12 = parseFloat((document.getElementById('mat-b12') as HTMLInputElement)?.value || '0');
-    const b21 = parseFloat((document.getElementById('mat-b21') as HTMLInputElement)?.value || '0');
-    const b22 = parseFloat((document.getElementById('mat-b22') as HTMLInputElement)?.value || '0');
-
-    const c11 = a11 * b11 + a12 * b21;
-    const c12 = a11 * b12 + a12 * b22;
-    const c21 = a21 * b11 + a22 * b21;
-    const c22 = a21 * b12 + a22 * b22;
-
-    const s11 = a11 + b11;
-    const s12 = a12 + b12;
-    const s21 = a21 + b21;
-    const s22 = a22 + b22;
-
+  function initMatrixCalc() {
+    const sizeEl = document.getElementById('mat-size') as HTMLSelectElement | null;
+    const opEl = document.getElementById('mat-op') as HTMLSelectElement | null;
+    const kBox = document.getElementById('mat-k-box');
+    const bWrap = document.getElementById('mat-b-wrap');
+    const gridA = document.getElementById('mat-grid-a');
+    const gridB = document.getElementById('mat-grid-b');
+    const la = document.getElementById('mat-la');
+    const lb = document.getElementById('mat-lb');
+    const resTitle = document.getElementById('mat-res-title');
     const prodEl = document.getElementById('mat-prod');
     const sumEl = document.getElementById('mat-sum');
+    const btn = document.getElementById('mat-calc-btn');
+    if (!sizeEl || !opEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (prodEl) prodEl.textContent = '[' + c11 + ', ' + c12 + ']  |  [' + c21 + ', ' + c22 + ']';
-    if (sumEl) sumEl.textContent = '[' + s11 + ', ' + s12 + '], [' + s21 + ', ' + s22 + ']';
+    const extra3Ids = ['13', '23', '31', '32', '33'];
+
+    function syncUI() {
+      const sz = sizeEl!.value === '3' ? 3 : 2;
+      const op = opEl!.value;
+      if (gridA) gridA.className = sz === 3 ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2';
+      if (gridB) gridB.className = sz === 3 ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2';
+      if (la) la.textContent = 'Matrix A (' + sz + '×' + sz + ')';
+      if (lb) lb.textContent = 'Matrix B (' + sz + '×' + sz + ')';
+      extra3Ids.forEach(s => {
+        document.getElementById('mat-a' + s)?.classList.toggle('hidden', sz !== 3);
+        document.getElementById('mat-b' + s)?.classList.toggle('hidden', sz !== 3);
+      });
+      kBox?.classList.toggle('hidden', op !== 'scalar');
+      bWrap?.classList.toggle('hidden', op === 'scalar');
+    }
+
+    function readMat(prefix: string, n: number): number[][] {
+      const m: number[][] = [];
+      for (let r = 1; r <= n; r++) {
+        const row: number[] = [];
+        for (let c = 1; c <= n; c++) {
+          const el = document.getElementById(prefix + r + c) as HTMLInputElement | null;
+          row.push(parseFloat(el?.value || '0') || 0);
+        }
+        m.push(row);
+      }
+      return m;
+    }
+
+    function fmtMat(m: number[][]): string {
+      return m.map(row => '[' + row.map(v => parseFloat(v.toFixed(4)).toString()).join(', ') + ']').join('  |  ');
+    }
+
+    function calculate() {
+      const n = sizeEl!.value === '3' ? 3 : 2;
+      const op = opEl!.value;
+      const A = readMat('mat-a', n);
+      const B = readMat('mat-b', n);
+      const k = parseFloat((document.getElementById('mat-k') as HTMLInputElement)?.value || '2') || 0;
+
+      let res: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
+      const sum: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => A[i][j] + B[i][j]));
+
+      if (op === 'mul') {
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j < n; j++) {
+            for (let t = 0; t < n; t++) res[i][j] += A[i][t] * B[t][j];
+          }
+        }
+        if (resTitle) resTitle.textContent = 'Product Matrix (A × B)';
+      } else if (op === 'add') {
+        res = sum;
+        if (resTitle) resTitle.textContent = 'Sum Matrix (A + B)';
+      } else if (op === 'sub') {
+        res = A.map((row, i) => row.map((v, j) => v - B[i][j]));
+        if (resTitle) resTitle.textContent = 'Difference Matrix (A − B)';
+      } else {
+        res = A.map(row => row.map(v => k * v));
+        if (resTitle) resTitle.textContent = 'Scaled Matrix (' + k + ' × A)';
+      }
+
+      if (prodEl) prodEl.textContent = fmtMat(res);
+      if (sumEl) sumEl.textContent = op === 'scalar' ? 'N/A (Scalar mode)' : fmtMat(sum);
+    }
+
+    sizeEl.addEventListener('change', syncUI);
+    opEl.addEventListener('change', syncUI);
+    btn.addEventListener('click', calculate);
+    syncUI();
   }
 
-
-  document.getElementById('mat-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initMatrixCalc);
 </script>

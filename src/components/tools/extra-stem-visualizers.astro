@@ -1,0 +1,498 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-extra-stem data-slug={slug}>
+  <div data-esv-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { compile } from 'mathjs';
+  import { ELEMENT_MASSES } from '../../utils/chemistryConstants';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  const EL_NAMES = [
+    'Hydrogen','Helium','Lithium','Beryllium','Boron','Carbon','Nitrogen','Oxygen','Fluorine','Neon',
+    'Sodium','Magnesium','Aluminum','Silicon','Phosphorus','Sulfur','Chlorine','Argon','Potassium','Calcium',
+    'Scandium','Titanium','Vanadium','Chromium','Manganese','Iron','Cobalt','Nickel','Copper','Zinc',
+    'Gallium','Germanium','Arsenic','Selenium','Bromine','Krypton','Rubidium','Strontium','Yttrium','Zirconium',
+    'Niobium','Molybdenum','Technetium','Ruthenium','Rhodium','Palladium','Silver','Cadmium','Indium','Tin',
+    'Antimony','Tellurium','Iodine','Xenon','Cesium','Barium','Lanthanum','Cerium','Praseodymium','Neodymium',
+    'Promethium','Samarium','Europium','Gadolinium','Terbium','Dysprosium','Holmium','Erbium','Thulium','Ytterbium',
+    'Lutetium','Hafnium','Tantalum','Tungsten','Rhenium','Osmium','Iridium','Platinum','Gold','Mercury',
+    'Thallium','Lead','Bismuth','Polonium','Astatine','Radon','Francium','Radium','Actinium','Thorium',
+    'Protactinium','Uranium','Neptunium','Plutonium','Americium','Curium','Berkelium','Californium','Einsteinium','Fermium',
+    'Mendelevium','Nobelium','Lawrencium','Rutherfordium','Dubnium','Seaborgium','Bohrium','Hassium','Meitnerium','Darmstadtium',
+    'Roentgenium','Copernicium','Nihonium','Flerovium','Moscovium','Livermorium','Tennessine','Oganesson'
+  ];
+
+  const SYMBOLS = Object.keys(ELEMENT_MASSES);
+
+  function elementCategory(z: number): string {
+    if ([2, 10, 18, 36, 54, 86, 118].includes(z)) return 'noble';
+    if ([3, 11, 19, 37, 55, 87].includes(z)) return 'alkali';
+    if ([4, 12, 20, 38, 56, 88].includes(z)) return 'alkaline';
+    if (z >= 57 && z <= 71) return 'lanthanide';
+    if (z >= 89 && z <= 103) return 'actinide';
+    if ([1, 6, 7, 8, 9, 15, 16, 17, 34, 35, 53].includes(z)) return 'nonmetal';
+    if ([5, 14, 32, 33, 51, 52, 84].includes(z)) return 'metalloid';
+    if ([13, 31, 49, 50, 81, 82, 83, 113, 114, 115, 116].includes(z)) return 'post';
+    if ([85, 117].includes(z)) return 'nonmetal';
+    return 'transition';
+  }
+
+  function gridPos(z: number): [number, number] {
+    if (z === 1) return [1, 1]; if (z === 2) return [18, 1];
+    if (z >= 3 && z <= 4) return [z - 2, 2];
+    if (z >= 5 && z <= 10) return [z + 8, 2];
+    if (z >= 11 && z <= 12) return [z - 10, 3];
+    if (z >= 13 && z <= 18) return [z, 3];
+    if (z >= 19 && z <= 36) return [z - 18, 4];
+    if (z >= 37 && z <= 54) return [z - 36, 5];
+    if (z >= 55 && z <= 56) return [z - 54, 6];
+    if (z >= 57 && z <= 71) return [z - 53, 8]; // Lanthanide row
+    if (z >= 72 && z <= 86) return [z - 68, 6];
+    if (z >= 87 && z <= 88) return [z - 86, 7];
+    if (z >= 89 && z <= 103) return [z - 85, 9]; // Actinide row
+    return [z - 100, 7];
+  }
+
+  const SUBSHELL_ORDER: [number, string, number][] = [
+    [1,'s',2],[2,'s',2],[2,'p',6],[3,'s',2],[3,'p',6],[4,'s',2],[3,'d',10],[4,'p',6],
+    [5,'s',2],[4,'d',10],[5,'p',6],[6,'s',2],[4,'f',14],[5,'d',10],[6,'p',6],[7,'s',2],
+    [5,'f',14],[6,'d',10],[7,'p',6]
+  ];
+
+  const AUFBAU_EXCEPTIONS: Record<number, Record<string, number>> = {
+    24: { '4s': 1, '3d': 5 }, 29: { '4s': 1, '3d': 10 }, 41: { '5s': 1, '4d': 4 },
+    42: { '5s': 1, '4d': 5 }, 44: { '5s': 1, '4d': 7 }, 45: { '5s': 1, '4d': 8 },
+    46: { '5s': 0, '4d': 10 }, 47: { '5s': 1, '4d': 10 }, 78: { '6s': 1, '5d': 9 },
+    79: { '6s': 1, '5d': 10 }
+  };
+
+  function computeElectronConfig(z: number, charge = 0) {
+    const counts = new Map<string, number>();
+    let rem = z;
+    for (const [n, l, cap] of SUBSHELL_ORDER) {
+      if (rem <= 0) break;
+      const take = Math.min(cap, rem);
+      counts.set(`${n}${l}`, take);
+      rem -= take;
+    }
+    const exc = AUFBAU_EXCEPTIONS[z];
+    if (exc) Object.entries(exc).forEach(([k, v]) => (v === 0 ? counts.delete(k) : counts.set(k, v)));
+
+    // Remove/add electrons for ions (outermost n first, then highest l)
+    if (charge > 0) {
+      let toRemove = Math.min(z, charge);
+      const shells = [...counts.keys()].sort((a, b) => {
+        const na = Number(a[0]), nb = Number(b[0]);
+        if (na !== nb) return nb - na;
+        return 'spdf'.indexOf(b[1]) - 'spdf'.indexOf(a[1]);
+      });
+      for (const sh of shells) {
+        if (toRemove <= 0) break;
+        const cur = counts.get(sh) || 0;
+        const drop = Math.min(cur, toRemove);
+        if (cur - drop === 0) counts.delete(sh);
+        else counts.set(sh, cur - drop);
+        toRemove -= drop;
+      }
+    } else if (charge < 0) {
+      let toAdd = -charge;
+      for (const [n, l, cap] of SUBSHELL_ORDER) {
+        if (toAdd <= 0) break;
+        const k = `${n}${l}`;
+        const cur = counts.get(k) || 0;
+        if (cur < cap) {
+          const add = Math.min(cap - cur, toAdd);
+          counts.set(k, cur + add);
+          toAdd -= add;
+        }
+      }
+    }
+
+    const sup = (n: number) => String(n).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]);
+    const orderedKeys = SUBSHELL_ORDER.map(([n, l]) => `${n}${l}`).filter((k) => (counts.get(k) || 0) > 0);
+    const full = orderedKeys.map((k) => `${k}${sup(counts.get(k)!)}`).join(' ') || '0';
+
+    const cores: [number, string, string[]][] = [
+      [86, '[Rn]', ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p','6s','4f','5d','6p']],
+      [54, '[Xe]', ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p']],
+      [36, '[Kr]', ['1s','2s','2p','3s','3p','4s','3d','4p']],
+      [18, '[Ar]', ['1s','2s','2p','3s','3p']],
+      [10, '[Ne]', ['1s','2s','2p']],
+      [2, '[He]', ['1s']]
+    ];
+    let noble = full;
+    const totalElectrons = Math.max(0, z - charge);
+    for (const [cz, sym, dropList] of cores) {
+      if (totalElectrons > cz && dropList.every((k) => counts.has(k))) {
+        const rest = orderedKeys.filter((k) => !dropList.includes(k)).map((k) => `${k}${sup(counts.get(k)!)}`).join(' ');
+        noble = `${sym} ${rest}`.trim();
+        break;
+      }
+    }
+    const lastSub = orderedKeys[orderedKeys.length - 1] || '';
+    const lastCnt = counts.get(lastSub) || 0;
+    return { full, noble, counts, orderedKeys, totalElectrons, lastSub, lastCnt };
+  }
+
+  function initExtraStem() {
+    document.querySelectorAll<HTMLElement>('[data-extra-stem]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-esv-root]')!;
+
+      // 1. 2D FUNCTION GRAPH PLOTTER
+      if (slug === 'function-plotter') {
+        let range = 10;
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span class="text-amber-700 font-bold">f₁(x) (Amber)</span>
+              <input type="text" value="sin(x) * 3" data-fp-1 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+            </label>
+            <label class="block space-y-1"><span class="text-teal-700 font-bold">f₂(x) (Teal)</span>
+              <input type="text" value="0.25 * x^2 - 3" data-fp-2 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+            </label>
+            <label class="block space-y-1"><span class="text-rose-700 font-bold">f₃(x) (Rose, optional)</span>
+              <input type="text" value="cos(2*x)" data-fp-3 class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" data-fp-zm="0.6" class="sk-btn px-3 py-1.5 rounded-lg">Zoom In (+)</button>
+            <button type="button" data-fp-zm="1.5" class="sk-btn px-3 py-1.5 rounded-lg">Zoom Out (−)</button>
+            <button type="button" data-fp-reset class="sk-btn px-3 py-1.5 rounded-lg">Reset [-10, 10]</button>
+            <span data-fp-xy class="font-mono text-ink-muted ml-2">Hover plot to inspect (x, y)</span>
+            <button type="button" data-fp-dl class="sk-btn-primary px-4 py-1.5 rounded-lg ml-auto font-semibold">Download PNG</button>
+          </div>
+          <div class="rounded-xl border border-line bg-white p-2 flex justify-center">
+            <canvas width="740" height="440" data-fp-c class="w-full max-w-[740px] h-auto rounded-lg cursor-crosshair"></canvas>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-fp-c]')!;
+        const ctx = canvas.getContext('2d')!;
+        const colors = ['#B45309', '#0F766E', '#BE123C'];
+        let compiledFns: ((x: number) => number)[] = [];
+
+        const draw = () => {
+          const w = canvas.width, h = canvas.height;
+          ctx.fillStyle = '#FFFDF9'; ctx.fillRect(0, 0, w, h);
+          const xMin = -range, xMax = range;
+          const ySpan = (range * h) / w;
+          const yMin = -ySpan, yMax = ySpan;
+          const toPxX = (x: number) => ((x - xMin) / (xMax - xMin)) * w;
+          const toPxY = (y: number) => h - ((y - yMin) / (yMax - yMin)) * h;
+
+          // Grid
+          const step = range <= 5 ? 1 : range <= 20 ? 2 : 5;
+          ctx.strokeStyle = '#EFE9DA'; ctx.lineWidth = 1;
+          ctx.font = '10px monospace'; ctx.fillStyle = '#78716C';
+          for (let gx = Math.ceil(xMin / step) * step; gx <= xMax; gx += step) {
+            const px = toPxX(gx);
+            ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+            if (gx !== 0) ctx.fillText(String(gx), px + 2, toPxY(0) + 12);
+          }
+          for (let gy = Math.ceil(yMin / step) * step; gy <= yMax; gy += step) {
+            const py = toPxY(gy);
+            ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+            if (gy !== 0) ctx.fillText(String(gy), toPxX(0) + 4, py - 3);
+          }
+
+          // Axes
+          ctx.strokeStyle = '#1E1710'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(0, toPxY(0)); ctx.lineTo(w, toPxY(0)); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(toPxX(0), 0); ctx.lineTo(toPxX(0), h); ctx.stroke();
+
+          // Plot curves
+          const exprs = [1, 2, 3].map((i) => container.querySelector<HTMLInputElement>(`[data-fp-${i}]`)!.value.trim());
+          compiledFns = exprs.map((ex) => {
+            if (!ex) return () => NaN;
+            try {
+              const code = compile(ex);
+              return (x: number) => {
+                const v = code.evaluate({ x });
+                return typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+              };
+            } catch {
+              return () => NaN;
+            }
+          });
+
+          compiledFns.forEach((fn, idx) => {
+            ctx.strokeStyle = colors[idx];
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            let started = false;
+            let prevY = 0;
+            for (let px = 0; px <= w; px += 1.5) {
+              const x = xMin + (px / w) * (xMax - xMin);
+              const y = fn(x);
+              const py = toPxY(y);
+              if (!Number.isFinite(y) || Math.abs(py - prevY) > h * 0.75) {
+                started = false;
+              } else {
+                if (!started) { ctx.moveTo(px, py); started = true; }
+                else ctx.lineTo(px, py);
+              }
+              prevY = py;
+            }
+            ctx.stroke();
+          });
+        };
+
+        canvas.addEventListener('pointermove', (e) => {
+          const r = canvas.getBoundingClientRect();
+          const x = -range + ((e.clientX - r.left) / r.width) * (2 * range);
+          const v1 = compiledFns[0]?.(x);
+          container.querySelector('[data-fp-xy]')!.textContent = `x = ${x.toFixed(2)}, f₁(x) = ${Number.isFinite(v1) ? v1.toFixed(3) : '—'}`;
+        });
+
+        container.querySelectorAll<HTMLElement>('[data-fp-zm]').forEach((b) => {
+          b.addEventListener('click', () => { range = Math.max(1, Math.min(100, range * Number(b.dataset.fpZm))); draw(); });
+        });
+        container.querySelector('[data-fp-reset]')!.addEventListener('click', () => { range = 10; draw(); });
+        container.querySelector('[data-fp-dl]')!.addEventListener('click', () => {
+          const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = 'function-graph.png'; a.click();
+        });
+        container.addEventListener('input', draw);
+        draw();
+        return;
+      }
+
+      // 2. INTERACTIVE PERIODIC TABLE (118 Elements)
+      if (slug === 'periodic-table') {
+        const CAT_COLORS: Record<string, string> = {
+          alkali: 'bg-red-100 border-red-300 text-red-900',
+          alkaline: 'bg-orange-100 border-orange-300 text-orange-900',
+          transition: 'bg-amber-100 border-amber-300 text-amber-900',
+          post: 'bg-emerald-100 border-emerald-300 text-emerald-900',
+          metalloid: 'bg-teal-100 border-teal-300 text-teal-900',
+          nonmetal: 'bg-sky-100 border-sky-300 text-sky-900',
+          noble: 'bg-indigo-100 border-indigo-300 text-indigo-900',
+          lanthanide: 'bg-purple-100 border-purple-300 text-purple-900',
+          actinide: 'bg-pink-100 border-pink-300 text-pink-900'
+        };
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <input type="text" placeholder="Search symbol, name, or Z..." data-pt-q class="w-56 rounded-lg border border-line bg-surface px-3 py-2 text-xs" />
+            <select data-pt-cat class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="all">All Categories (118)</option>
+              <option value="alkali">Alkali Metals</option>
+              <option value="alkaline">Alkaline Earth Metals</option>
+              <option value="transition">Transition Metals</option>
+              <option value="metalloid">Metalloids</option>
+              <option value="nonmetal">Nonmetals & Halogens</option>
+              <option value="noble">Noble Gases</option>
+              <option value="lanthanide">Lanthanides</option>
+              <option value="actinide">Actinides</option>
+            </select>
+          </div>
+          <div data-pt-detail class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+          <div class="overflow-x-auto pb-2">
+            <div data-pt-grid class="grid gap-1 min-w-[780px]" style="grid-template-columns:repeat(18,minmax(0,1fr));"></div>
+          </div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-pt-grid]')!;
+        const detailEl = container.querySelector<HTMLElement>('[data-pt-detail]')!;
+        let selectedZ = 6; // Carbon default
+
+        const showDetail = (z: number) => {
+          selectedZ = z;
+          const sym = SYMBOLS[z - 1];
+          const mass = ELEMENT_MASSES[sym];
+          const [col, row] = gridPos(z);
+          const cfg = computeElectronConfig(z, 0);
+          const cat = elementCategory(z);
+          detailEl.innerHTML = [
+            card(`${sym} — ${EL_NAMES[z - 1]}`, `Atomic # ${z}`, true),
+            card('Atomic Mass', `${mass} u`),
+            card('Group / Category', `G${col} · P${row > 7 ? (row === 8 ? 6 : 7) : row} · ${cat}`),
+            card('Electron Config', cfg.noble)
+          ].join('');
+        };
+
+        const renderTable = () => {
+          const q = container.querySelector<HTMLInputElement>('[data-pt-q]')!.value.trim().toLowerCase();
+          const catFilter = container.querySelector<HTMLSelectElement>('[data-pt-cat]')!.value;
+          gridEl.innerHTML = SYMBOLS.map((sym, idx) => {
+            const z = idx + 1;
+            const name = EL_NAMES[idx];
+            const cat = elementCategory(z);
+            const [col, row] = gridPos(z);
+            const matchQ = !q || sym.toLowerCase().includes(q) || name.toLowerCase().includes(q) || String(z) === q;
+            const matchCat = catFilter === 'all' || cat === catFilter;
+            const dim = matchQ && matchCat ? '' : 'opacity-25';
+            const cls = CAT_COLORS[cat] || 'bg-surface border-line';
+            const selRing = z === selectedZ ? 'ring-2 ring-accent' : '';
+            return `<button type="button" data-pt-z="${z}" style="grid-column:${col};grid-row:${row}" class="rounded border p-1 text-left ${cls} ${dim} ${selRing} hover:scale-105 transition-transform">
+              <div class="text-[9px] font-mono leading-none opacity-75">${z}</div>
+              <div class="text-xs font-bold leading-tight">${esc(sym)}</div>
+              <div class="text-[8px] truncate opacity-75">${esc(name)}</div>
+            </button>`;
+          }).join('');
+        };
+
+        gridEl.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pt-z]');
+          if (b) { showDetail(Number(b.dataset.ptZ)); renderTable(); }
+        });
+        container.addEventListener('input', renderTable);
+        container.addEventListener('change', renderTable);
+        showDetail(6);
+        renderTable();
+        return;
+      }
+
+      // 3. ELECTRON CONFIGURATION & ORBITAL BUILDER
+      if (slug === 'electron-configuration') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Element (Symbol or Z = 1–118)</span>
+              <input type="text" value="Fe" data-ec-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono font-bold" />
+            </label>
+            <label class="block space-y-1"><span>Ionic Charge (0 for neutral)</span>
+              <input type="number" min="-4" max="7" value="0" data-ec-chg class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <div class="flex flex-wrap items-end gap-1.5">
+              <button type="button" data-ec-pre="C,0" class="sk-btn px-2.5 py-2 rounded-lg">C</button>
+              <button type="button" data-ec-pre="Cr,0" class="sk-btn px-2.5 py-2 rounded-lg">Cr</button>
+              <button type="button" data-ec-pre="Cu,0" class="sk-btn px-2.5 py-2 rounded-lg">Cu</button>
+              <button type="button" data-ec-pre="Fe,2" class="sk-btn px-2.5 py-2 rounded-lg">Fe²⁺</button>
+            </div>
+          </div>
+          <div data-ec-cards class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div data-ec-orbs class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-2"></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-ec-in]')!;
+        const chgEl = container.querySelector<HTMLInputElement>('[data-ec-chg]')!;
+
+        const render = () => {
+          const raw = inEl.value.trim();
+          let z = Number(raw);
+          if (!Number.isInteger(z) || z < 1 || z > 118) {
+            const idx = SYMBOLS.findIndex((s) => s.toLowerCase() === raw.toLowerCase());
+            z = idx >= 0 ? idx + 1 : EL_NAMES.findIndex((n) => n.toLowerCase() === raw.toLowerCase()) + 1;
+          }
+          if (z < 1 || z > 118) {
+            container.querySelector('[data-ec-cards]')!.innerHTML = card('Lookup', 'Enter symbol (e.g. Fe, Cu) or Z = 1..118', true);
+            return;
+          }
+          const chg = Math.round(Number(chgEl.value) || 0);
+          const cfg = computeElectronConfig(z, chg);
+          const chgStr = chg === 0 ? '' : chg > 0 ? `${chg === 1 ? '' : chg}+` : `${Math.abs(chg) === 1 ? '' : Math.abs(chg)}-`;
+          container.querySelector('[data-ec-cards]')!.innerHTML = [
+            card(`${SYMBOLS[z - 1]}${chgStr} — ${EL_NAMES[z - 1]}`, `${cfg.totalElectrons} electrons`, true),
+            card('Noble Gas Shorthand', cfg.noble, true),
+            card('Full Ground Config', cfg.full),
+            card('Highest Subshell', cfg.lastSub ? `${cfg.lastSub} (${cfg.lastCnt} e⁻)` : 'Empty')
+          ].join('');
+
+          const boxCap: Record<string, number> = { s: 1, p: 3, d: 5, f: 7 };
+          container.querySelector('[data-ec-orbs]')!.innerHTML = `
+            <div class="text-xs font-semibold text-ink">Orbital Box Filling (Hund's Rule)</div>
+            <div class="flex flex-wrap gap-3 pt-1">
+              ${cfg.orderedKeys.slice(-6).map((sub) => {
+                const boxes = boxCap[sub[1]] || 1;
+                const eCnt = cfg.counts.get(sub) || 0;
+                const slots = Array.from({ length: boxes }, (_, bi) => {
+                  const hasUp = eCnt > bi;
+                  const hasDn = eCnt > boxes + bi;
+                  return `<span class="inline-flex items-center justify-center w-7 h-7 border border-ink/30 bg-surface text-xs font-mono font-bold text-ink">${hasUp ? '↑' : ''}${hasDn ? '↓' : ''}</span>`;
+                }).join('');
+                return `<div class="space-y-1 text-center"><div class="flex">${slots}</div><div class="text-[11px] font-mono text-ink-muted">${sub}</div></div>`;
+              }).join('')}
+            </div>
+          `;
+        };
+        container.querySelectorAll<HTMLElement>('[data-ec-pre]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const [sym, ch] = b.dataset.ecPre!.split(',');
+            inEl.value = sym; chgEl.value = ch; render();
+          });
+        });
+        [inEl, chgEl].forEach((e) => e.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      // 4. CHEMICAL COMPOUND & ION NOMENCLATURE HELPER
+      if (slug === 'chemical-nomenclature') {
+        const KNOWN: { formula: string; name: string; kind: string; ions: string }[] = [
+          { formula: 'NaCl', name: 'Sodium chloride', kind: 'Binary Ionic', ions: 'Na⁺ + Cl⁻' },
+          { formula: 'Fe2O3', name: 'Iron(III) oxide (ferric oxide)', kind: 'Transition Metal Ionic', ions: '2 Fe³⁺ + 3 O²⁻' },
+          { formula: 'FeO', name: 'Iron(II) oxide (ferrous oxide)', kind: 'Transition Metal Ionic', ions: 'Fe²⁺ + O²⁻' },
+          { formula: 'CuSO4', name: 'Copper(II) sulfate', kind: 'Polyatomic Ionic', ions: 'Cu²⁺ + SO₄²⁻' },
+          { formula: 'CaCO3', name: 'Calcium carbonate', kind: 'Polyatomic Ionic', ions: 'Ca²⁺ + CO₃²⁻' },
+          { formula: 'NH4NO3', name: 'Ammonium nitrate', kind: 'Polyatomic Ionic', ions: 'NH₄⁺ + NO₃⁻' },
+          { formula: 'KMnO4', name: 'Potassium permanganate', kind: 'Polyatomic Ionic', ions: 'K⁺ + MnO₄⁻' },
+          { formula: 'H2SO4', name: 'Sulfuric acid', kind: 'Strong Oxyacid', ions: '2 H⁺ + SO₄²⁻' },
+          { formula: 'HNO3', name: 'Nitric acid', kind: 'Strong Oxyacid', ions: 'H⁺ + NO₃⁻' },
+          { formula: 'HCl', name: 'Hydrochloric acid / Hydrogen chloride', kind: 'Binary Acid', ions: 'H⁺ + Cl⁻' },
+          { formula: 'CO2', name: 'Carbon dioxide', kind: 'Covalent Molecular', ions: 'Nonmetal + Nonmetal' },
+          { formula: 'N2O4', name: 'Dinitrogen tetroxide', kind: 'Covalent Molecular', ions: 'Greek prefixes di-/tetra-' },
+          { formula: 'SF6', name: 'Sulfur hexafluoride', kind: 'Covalent Molecular', ions: 'Greek prefix hexa-' },
+          { formula: 'NH3', name: 'Ammonia (Nitrogen trihydride)', kind: 'Covalent Molecular', ions: 'Weak base' },
+          { formula: 'NaOH', name: 'Sodium hydroxide', kind: 'Strong Base', ions: 'Na⁺ + OH⁻' }
+        ];
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Search Formula or Compound Name</span>
+              <input type="text" value="Fe2O3" placeholder="e.g. CO2, Iron(III), sulfate, H2SO4..." data-cn-q class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+            </label>
+            <div class="flex flex-wrap items-end gap-1.5">
+              ${['Fe2O3', 'H2SO4', 'SF6', 'NH4NO3', 'KMnO4'].map((f) => `<button type="button" data-cn-pre="${f}" class="sk-btn px-2.5 py-2 rounded-lg font-mono">${f}</button>`).join('')}
+            </div>
+          </div>
+          <div data-cn-top class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          <div data-cn-tbl></div>
+        `;
+        const qEl = container.querySelector<HTMLInputElement>('[data-cn-q]')!;
+        const render = () => {
+          const q = qEl.value.trim().toLowerCase();
+          const hits = KNOWN.filter((k) => !q || k.formula.toLowerCase().includes(q) || k.name.toLowerCase().includes(q) || k.kind.toLowerCase().includes(q));
+          const first = hits[0] || KNOWN[0];
+          container.querySelector('[data-cn-top]')!.innerHTML = hits.length ? [
+            card('IUPAC / Standard Name', first.name, true),
+            card('Formula & Type', `${first.formula} (${first.kind})`),
+            card('Dissociation / Rule', first.ions)
+          ].join('') : card('No Exact Match', 'Try another formula or browse the common compound directory below.', true);
+
+          container.querySelector('[data-cn-tbl]')!.innerHTML = `<div class="overflow-x-auto rounded-xl border border-line">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-surface-raised text-ink-muted uppercase text-[10px]"><tr><th class="px-3 py-2">Formula</th><th class="px-3 py-2">IUPAC Name</th><th class="px-3 py-2">Class</th><th class="px-3 py-2">Ions / Notes</th></tr></thead>
+              <tbody class="divide-y divide-line text-ink">${(hits.length ? hits : KNOWN).map((k) => `<tr><td class="px-3 py-1.5 font-mono font-bold">${esc(k.formula)}</td><td class="px-3 py-1.5">${esc(k.name)}</td><td class="px-3 py-1.5">${esc(k.kind)}</td><td class="px-3 py-1.5 font-mono text-ink-muted">${esc(k.ions)}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>`;
+        };
+        container.querySelectorAll<HTMLElement>('[data-cn-pre]').forEach((b) => {
+          b.addEventListener('click', () => { qEl.value = b.dataset.cnPre!; render(); });
+        });
+        qEl.addEventListener('input', render);
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initExtraStem);
+  if (document.readyState !== 'loading') initExtraStem();
+</script>

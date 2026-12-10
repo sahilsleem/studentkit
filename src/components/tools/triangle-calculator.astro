@@ -24,7 +24,7 @@ export interface Props {
           </div>
         </div>
 
-        <button id="tri-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="tri-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Solve Triangle Angles & Area
         </button>
       </div>
@@ -52,45 +52,51 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const a = parseFloat((document.getElementById('tri-a') as HTMLInputElement)?.value || '1');
-    const b = parseFloat((document.getElementById('tri-b') as HTMLInputElement)?.value || '1');
-    const c = parseFloat((document.getElementById('tri-c') as HTMLInputElement)?.value || '1');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('tri-a');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    if (a + b <= c || a + c <= b || b + c <= a) {
-      const anglesEl = document.getElementById('tri-angles');
-      if (anglesEl) anglesEl.textContent = 'Invalid Triangle Inequality';
-      return;
-    }
-
-    // Law of cosines
-    const radA = Math.acos((b * b + c * c - a * a) / (2 * b * c));
-    const radB = Math.acos((a * a + c * c - b * b) / (2 * a * c));
-    const radC = Math.acos((a * a + b * b - c * c) / (2 * a * b));
-
-    const degA = (radA * 180) / Math.PI;
-    const degB = (radB * 180) / Math.PI;
-    const degC = (radC * 180) / Math.PI;
-
-    // Heron's formula
-    const s = (a + b + c) / 2;
-    const area = Math.sqrt(s * (s - a) * (s - b) * (s - c));
-
-    const anglesEl = document.getElementById('tri-angles');
-    const areaEl = document.getElementById('tri-area');
-    const perimEl = document.getElementById('tri-perimeter');
-    const typeEl = document.getElementById('tri-type');
-
-    if (anglesEl) anglesEl.textContent = degA.toFixed(1) + '°  |  ' + degB.toFixed(1) + '°  |  ' + degC.toFixed(1) + '°';
-    if (areaEl) areaEl.textContent = 'Area = ' + area.toFixed(2) + ' sq units';
-    if (perimEl) perimEl.textContent = (a + b + c).toFixed(2) + ' units';
-
-    let sideType = (a === b && b === c) ? 'Equilateral' : (a === b || b === c || a === c) ? 'Isosceles' : 'Scalene';
-    let angleType = (degA === 90 || degB === 90 || degC === 90) ? 'Right' : (degA > 90 || degB > 90 || degC > 90) ? 'Obtuse' : 'Acute';
-
-    if (typeEl) typeEl.textContent = angleType + ' ' + sideType;
-  }
-
-
-  document.getElementById('tri-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const a = parseFloat((document.getElementById('tri-a') as HTMLInputElement)?.value || '1');
+        const b = parseFloat((document.getElementById('tri-b') as HTMLInputElement)?.value || '1');
+        const c = parseFloat((document.getElementById('tri-c') as HTMLInputElement)?.value || '1');
+    
+        if (a + b <= c || a + c <= b || b + c <= a) {
+          const anglesEl = document.getElementById('tri-angles');
+          if (anglesEl) anglesEl.textContent = 'Invalid Triangle Inequality';
+          return;
+        }
+    
+        // Law of cosines
+        const radA = Math.acos((b * b + c * c - a * a) / (2 * b * c));
+        const radB = Math.acos((a * a + c * c - b * b) / (2 * a * c));
+        const radC = Math.acos((a * a + b * b - c * c) / (2 * a * b));
+    
+        const degA = (radA * 180) / Math.PI;
+        const degB = (radB * 180) / Math.PI;
+        const degC = (radC * 180) / Math.PI;
+    
+        // Heron's formula
+        const s = (a + b + c) / 2;
+        const area = Math.sqrt(s * (s - a) * (s - b) * (s - c));
+    
+        const anglesEl = document.getElementById('tri-angles');
+        const areaEl = document.getElementById('tri-area');
+        const perimEl = document.getElementById('tri-perimeter');
+        const typeEl = document.getElementById('tri-type');
+    
+        if (anglesEl) anglesEl.textContent = degA.toFixed(1) + '°  |  ' + degB.toFixed(1) + '°  |  ' + degC.toFixed(1) + '°';
+        if (areaEl) areaEl.textContent = 'Area = ' + area.toFixed(2) + ' sq units';
+        if (perimEl) perimEl.textContent = (a + b + c).toFixed(2) + ' units';
+    
+        let sideType = (a === b && b === c) ? 'Equilateral' : (a === b || b === c || a === c) ? 'Isosceles' : 'Scalene';
+        let angleType = (degA === 90 || degB === 90 || degC === 90) ? 'Right' : (degA > 90 || degB > 90 || degC > 90) ? 'Obtuse' : 'Acute';
+    
+        if (typeEl) typeEl.textContent = angleType + ' ' + sideType;
+      }
+    
+    
+      document.getElementById('tri-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

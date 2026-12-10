@@ -1,0 +1,562 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-stats-workspace data-slug={slug}>
+  <!-- Top stats summary strip -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" data-st-cards></div>
+
+  <!-- Mode-specific controls -->
+  {slug === 'duplicate-word-finder' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" data-st-case class="rounded" /> Case sensitive
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" data-st-stopwords checked class="rounded" /> Ignore common stop words (in frequency list)
+      </label>
+      <label class="inline-flex items-center gap-2">
+        <span class="text-slate-muted font-semibold">Min repeats:</span>
+        <input type="number" data-st-min value="2" min="2" max="50" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+    </div>
+  )}
+
+  {slug === 'repeated-phrase-finder' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-2">
+        <span class="text-slate-muted font-semibold">Phrase length (words):</span>
+        <select data-st-ngram class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs font-medium">
+          <option value="2">2 words</option>
+          <option value="3" selected>3 words</option>
+          <option value="4">4 words</option>
+          <option value="5">5 words</option>
+          <option value="2-4">2–4 words (all)</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-2">
+        <span class="text-slate-muted font-semibold">Min occurrences:</span>
+        <input type="number" data-st-min value="2" min="2" max="50" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" data-st-case class="rounded" /> Case sensitive
+      </label>
+    </div>
+  )}
+
+  {slug === 'character-counter' && (
+    <div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs">
+      <label class="inline-flex items-center gap-2">
+        <span class="text-slate-muted font-semibold">Custom limit:</span>
+        <input type="number" data-st-limit value="280" min="1" max="100000" class="w-24 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+      <span class="text-xs font-mono text-slate-muted" data-st-limit-status>280 remaining</span>
+    </div>
+  )}
+
+  <!-- Input area -->
+  <div>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+      <label class="text-xs font-semibold text-slate-muted">Text Input</label>
+      <div class="flex flex-wrap items-center gap-2.5 text-xs">
+        <label class="text-slate-muted hover:text-ink cursor-pointer">
+          Upload .txt
+          <input type="file" accept=".txt,.md,.csv,.log" data-st-file class="hidden" />
+        </label>
+        <button type="button" data-st-sample class="text-brand font-medium hover:underline cursor-pointer">Sample</button>
+        <button type="button" data-st-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy Summary</button>
+        <button type="button" data-st-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+      </div>
+    </div>
+    <textarea
+      data-st-input
+      rows="10"
+      class="w-full p-3.5 rounded-xl border border-border-line text-sm font-sans leading-relaxed focus:outline-hidden focus:border-brand"
+      placeholder="Paste or type your text here to analyze..."
+    ></textarea>
+  </div>
+
+  <!-- Detailed mode-specific breakdown -->
+  <div data-st-details class="space-y-3"></div>
+</div>
+
+<script>
+  const STOP_WORDS = new Set([
+    'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'it', 'for', 'not', 'on', 'with',
+    'he', 'as', 'you', 'do', 'at', 'this', 'but', 'his', 'by', 'from', 'they', 'we', 'say', 'her',
+    'she', 'or', 'an', 'will', 'my', 'one', 'all', 'would', 'there', 'their', 'what', 'so', 'up',
+    'out', 'if', 'about', 'who', 'get', 'which', 'go', 'me', 'is', 'are', 'was', 'were', 'been',
+    'has', 'had', 'can', 'could', 'should', 'into', 'than', 'then', 'its', 'also', 'more', 'very'
+  ]);
+
+  const SAMPLES: Record<string, string> = {
+    'duplicate-word-finder':
+      'Good writing depends on clear editing and careful word choice.\nWhen editing fast, writers sometimes type the the same word twice without noticing.\nCareful editing keeps your essay concise, clear, and engaging for every reader. Editing matters!',
+    'repeated-phrase-finder':
+      'In modern software engineering, clear documentation saves hours of debugging.\nBecause clear documentation saves hours across teams, every API endpoint should have examples.\nWith examples and clear feedback, new contributors ramp up faster. Over time, clear documentation saves hours and improves software engineering quality.',
+    default:
+      'StudentKit helps students write cleaner essays, study faster, and verify their drafts in seconds.\n\nEach sentence is measured locally inside your browser without uploading private notes to any server. Short sentences improve clarity! Longer analytical sentences add nuance when supported by evidence, examples, and clear structure.\n\nUse this analyzer to check word density, reading pace, and structural balance before submitting.'
+  };
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function tokenizeWords(text: string): string[] {
+    const matches = text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu);
+    return matches || [];
+  }
+
+  function splitSentences(text: string): string[] {
+    if (!text.trim()) return [];
+    const normalized = text.replace(/\s+/g, ' ').trim();
+    const parts = normalized
+      .split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])|(?<=[.!?])$/g)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return parts.length ? parts : [normalized];
+  }
+
+  function formatDuration(minutesFloat: number): string {
+    if (minutesFloat <= 0) return '0s';
+    const totalSec = Math.max(1, Math.round(minutesFloat * 60));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    if (m === 0) return `${s}s`;
+    return s === 0 ? `${m}m` : `${m}m ${s}s`;
+  }
+
+  const initTextStats = () => {
+    document.querySelectorAll<HTMLElement>('[data-stats-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'text-analyzer';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-st-input]');
+      const cardsEl = root.querySelector<HTMLElement>('[data-st-cards]');
+      const detailsEl = root.querySelector<HTMLElement>('[data-st-details]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-st-file]');
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-st-sample]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-st-clear]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-st-copy]');
+
+      const caseEl = root.querySelector<HTMLInputElement>('[data-st-case]');
+      const stopEl = root.querySelector<HTMLInputElement>('[data-st-stopwords]');
+      const minEl = root.querySelector<HTMLInputElement>('[data-st-min]');
+      const ngramEl = root.querySelector<HTMLSelectElement>('[data-st-ngram]');
+      const limitEl = root.querySelector<HTMLInputElement>('[data-st-limit]');
+      const limitStatusEl = root.querySelector<HTMLElement>('[data-st-limit-status]');
+
+      if (!input || !cardsEl || !detailsEl) return;
+
+      let lastSummaryText = '';
+
+      const renderCards = (items: { label: string; value: string | number }[]) => {
+        cardsEl.innerHTML = items
+          .map(
+            (item) =>
+              `<div class="rounded-xl border border-border-line bg-page/55 px-3 py-2.5">
+                <div class="text-[11px] font-medium text-slate-muted">${esc(item.label)}</div>
+                <div class="text-lg sm:text-xl font-bold text-ink tabular-nums mt-0.5">${esc(String(item.value))}</div>
+              </div>`
+          )
+          .join('');
+      };
+
+      const render = () => {
+        const text = input.value;
+        const chars = text.length;
+        const charsNoSpace = text.replace(/\s/g, '').length;
+        const words = tokenizeWords(text);
+        const wordCount = words.length;
+        const rawLines = text === '' ? [] : text.split(/\r?\n/);
+        const nonEmptyLines = rawLines.filter((l) => l.trim().length > 0);
+        const paragraphs = text.trim() ? text.trim().split(/\r?\n\s*\r?\n/).filter((p) => p.trim()) : [];
+        const sentences = splitSentences(text);
+
+        if (slug === 'character-counter') {
+          renderCards([
+            { label: 'Characters', value: chars.toLocaleString() },
+            { label: 'Without Spaces', value: charsNoSpace.toLocaleString() },
+            { label: 'Words', value: wordCount.toLocaleString() },
+            { label: 'Lines', value: rawLines.length.toLocaleString() }
+          ]);
+          const customLimit = Math.max(1, Number(limitEl?.value || 280));
+          if (limitStatusEl) {
+            const diff = customLimit - chars;
+            limitStatusEl.textContent =
+              diff >= 0 ? `${diff.toLocaleString()} remaining` : `${Math.abs(diff).toLocaleString()} over limit`;
+            limitStatusEl.className = `text-xs font-mono ${diff >= 0 ? 'text-slate-muted' : 'text-red-600 font-semibold'}`;
+          }
+          const platforms = [
+            { name: 'Custom Target', max: customLimit },
+            { name: 'Meta Title', max: 60 },
+            { name: 'Meta Description', max: 155 },
+            { name: 'SMS Segment', max: 160 },
+            { name: 'X / Post', max: 280 },
+            { name: 'Instagram Caption', max: 2200 },
+            { name: 'LinkedIn Post', max: 3000 }
+          ];
+          detailsEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2.5">
+              <div class="text-xs font-semibold text-slate-muted">Platform & Custom Character Limits</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                ${platforms
+                  .map((p) => {
+                    const pct = Math.min(100, Math.round((chars / p.max) * 100));
+                    const over = chars > p.max;
+                    return `<div class="rounded-lg border border-border-line bg-card p-2.5">
+                      <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-medium text-ink">${esc(p.name)}</span>
+                        <span class="font-mono ${over ? 'text-red-600 font-semibold' : 'text-slate-muted'}">${chars.toLocaleString()} / ${p.max.toLocaleString()}</span>
+                      </div>
+                      <div class="h-1.5 rounded-full bg-border-line/70 overflow-hidden">
+                        <div class="h-full rounded-full ${over ? 'bg-red-500' : 'bg-brand'}" style="width: ${pct}%"></div>
+                      </div>
+                    </div>`;
+                  })
+                  .join('')}
+              </div>
+            </div>`;
+          lastSummaryText = `Characters: ${chars}\nWithout spaces: ${charsNoSpace}\nWords: ${wordCount}\nLines: ${rawLines.length}`;
+          return;
+        }
+
+        if (slug === 'sentence-counter') {
+          const sentWordCounts = sentences.map((s) => tokenizeWords(s).length);
+          const avgWords = sentences.length ? (wordCount / sentences.length).toFixed(1) : '0';
+          const longest = sentWordCounts.length ? Math.max(...sentWordCounts) : 0;
+          renderCards([
+            { label: 'Sentences', value: sentences.length.toLocaleString() },
+            { label: 'Words', value: wordCount.toLocaleString() },
+            { label: 'Avg Words / Sentence', value: avgWords },
+            { label: 'Longest Sentence', value: `${longest} words` }
+          ]);
+          detailsEl.innerHTML = sentences.length
+            ? `<div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                <div class="text-xs font-semibold text-slate-muted">Sentence Breakdown (first ${Math.min(25, sentences.length)})</div>
+                <div class="max-h-64 overflow-y-auto space-y-1.5 text-xs">
+                  ${sentences
+                    .slice(0, 25)
+                    .map(
+                      (s, i) =>
+                        `<div class="flex items-start justify-between gap-3 rounded-lg border border-border-line bg-card px-2.5 py-2">
+                          <span class="text-ink"><span class="font-mono text-slate-muted mr-1.5">#${i + 1}</span>${esc(s)}</span>
+                          <span class="shrink-0 font-mono text-slate-muted">${sentWordCounts[i]}w</span>
+                        </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : '';
+          lastSummaryText = `Sentences: ${sentences.length}\nWords: ${wordCount}\nAvg words/sentence: ${avgWords}\nLongest sentence: ${longest} words`;
+          return;
+        }
+
+        if (slug === 'paragraph-counter') {
+          const paraWords = paragraphs.map((p) => tokenizeWords(p).length);
+          const avgWords = paragraphs.length ? (wordCount / paragraphs.length).toFixed(1) : '0';
+          const avgSents = paragraphs.length ? (sentences.length / paragraphs.length).toFixed(1) : '0';
+          renderCards([
+            { label: 'Paragraphs', value: paragraphs.length.toLocaleString() },
+            { label: 'Words', value: wordCount.toLocaleString() },
+            { label: 'Avg Words / Paragraph', value: avgWords },
+            { label: 'Avg Sentences / Para', value: avgSents }
+          ]);
+          detailsEl.innerHTML = paragraphs.length
+            ? `<div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                <div class="text-xs font-semibold text-slate-muted">Paragraph Breakdown</div>
+                <div class="max-h-64 overflow-y-auto space-y-1.5 text-xs">
+                  ${paragraphs
+                    .slice(0, 30)
+                    .map((p, i) => {
+                      const preview = p.length > 110 ? `${p.slice(0, 110)}...` : p;
+                      return `<div class="flex items-start justify-between gap-3 rounded-lg border border-border-line bg-card px-2.5 py-2">
+                        <span class="text-ink"><span class="font-mono text-slate-muted mr-1.5">P${i + 1}</span>${esc(preview)}</span>
+                        <span class="shrink-0 font-mono text-slate-muted">${paraWords[i]}w · ${p.length}c</span>
+                      </div>`;
+                    })
+                    .join('')}
+                </div>
+              </div>`
+            : '';
+          lastSummaryText = `Paragraphs: ${paragraphs.length}\nWords: ${wordCount}\nAvg words/paragraph: ${avgWords}`;
+          return;
+        }
+
+        if (slug === 'line-counter') {
+          const emptyLines = rawLines.length - nonEmptyLines.length;
+          const maxLen = rawLines.reduce((m, l) => Math.max(m, l.length), 0);
+          renderCards([
+            { label: 'Total Lines', value: rawLines.length.toLocaleString() },
+            { label: 'Non-empty Lines', value: nonEmptyLines.length.toLocaleString() },
+            { label: 'Empty Lines', value: emptyLines.toLocaleString() },
+            { label: 'Longest Line', value: `${maxLen} chars` }
+          ]);
+          detailsEl.innerHTML = rawLines.length
+            ? `<div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                <div class="text-xs font-semibold text-slate-muted">Line Lengths (first ${Math.min(30, rawLines.length)})</div>
+                <div class="max-h-64 overflow-y-auto space-y-1 text-xs font-mono">
+                  ${rawLines
+                    .slice(0, 30)
+                    .map(
+                      (l, i) =>
+                        `<div class="flex items-center justify-between gap-3 rounded-lg border border-border-line bg-card px-2.5 py-1.5">
+                          <span class="truncate text-ink"><span class="text-slate-muted mr-2">${String(i + 1).padStart(2, '0')}</span>${l ? esc(l) : '<span class="italic text-slate-muted">(empty line)</span>'}</span>
+                          <span class="shrink-0 text-slate-muted">${l.length}c</span>
+                        </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : '';
+          lastSummaryText = `Total lines: ${rawLines.length}\nNon-empty lines: ${nonEmptyLines.length}\nEmpty lines: ${emptyLines}\nLongest line: ${maxLen} chars`;
+          return;
+        }
+
+        if (slug === 'duplicate-word-finder') {
+          const caseSensitive = Boolean(caseEl?.checked);
+          const ignoreStop = Boolean(stopEl?.checked);
+          const minRepeats = Math.max(2, Number(minEl?.value || 2));
+
+          // Consecutive duplicates per line
+          const consecutive: { line: number; word: string }[] = [];
+          rawLines.forEach((line, idx) => {
+            const lineWords = tokenizeWords(line);
+            for (let i = 1; i < lineWords.length; i++) {
+              const prev = caseSensitive ? lineWords[i - 1] : lineWords[i - 1].toLowerCase();
+              const curr = caseSensitive ? lineWords[i] : lineWords[i].toLowerCase();
+              if (prev === curr) consecutive.push({ line: idx + 1, word: lineWords[i] });
+            }
+          });
+
+          const freq = new Map<string, number>();
+          for (const w of words) {
+            const norm = caseSensitive ? w : w.toLowerCase();
+            if (ignoreStop && STOP_WORDS.has(norm.toLowerCase())) continue;
+            freq.set(norm, (freq.get(norm) || 0) + 1);
+          }
+          const repeated = Array.from(freq.entries())
+            .filter(([, c]) => c >= minRepeats)
+            .sort((a, b) => b[1] - a[1]);
+
+          const uniqueAll = new Set(words.map((w) => (caseSensitive ? w : w.toLowerCase()))).size;
+          renderCards([
+            { label: 'Total Words', value: wordCount.toLocaleString() },
+            { label: 'Unique Words', value: uniqueAll.toLocaleString() },
+            { label: 'Consecutive Doubles', value: consecutive.length.toLocaleString() },
+            { label: `Repeated (${minRepeats}+x)`, value: repeated.length.toLocaleString() }
+          ]);
+
+          detailsEl.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                <div class="text-xs font-semibold text-slate-muted">Consecutive Accidental Repeats ("the the")</div>
+                ${
+                  consecutive.length
+                    ? `<div class="max-h-56 overflow-y-auto space-y-1.5 text-xs">
+                        ${consecutive
+                          .map(
+                            (c) =>
+                              `<div class="flex items-center justify-between rounded-lg border border-border-line bg-card px-2.5 py-1.5">
+                                <span class="font-mono font-semibold text-ink">"${esc(c.word)} ${esc(c.word)}"</span>
+                                <span class="font-mono text-slate-muted">Line ${c.line}</span>
+                              </div>`
+                          )
+                          .join('')}
+                      </div>`
+                    : `<div class="text-xs text-slate-muted py-3">No consecutive duplicate words detected.</div>`
+                }
+              </div>
+              <div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                <div class="text-xs font-semibold text-slate-muted">Overused Words (${minRepeats}+ occurrences)</div>
+                ${
+                  repeated.length
+                    ? `<div class="max-h-56 overflow-y-auto space-y-1.5 text-xs">
+                        ${repeated
+                          .slice(0, 40)
+                          .map(
+                            ([w, c]) =>
+                              `<div class="flex items-center justify-between rounded-lg border border-border-line bg-card px-2.5 py-1.5">
+                                <span class="font-medium text-ink">${esc(w)}</span>
+                                <span class="font-mono text-brand font-semibold">${c}x</span>
+                              </div>`
+                          )
+                          .join('')}
+                      </div>`
+                    : `<div class="text-xs text-slate-muted py-3">No words meet the ${minRepeats}+ repeat threshold.</div>`
+                }
+              </div>
+            </div>`;
+          lastSummaryText =
+            `Total words: ${wordCount}, Unique: ${uniqueAll}, Consecutive repeats: ${consecutive.length}\n` +
+            repeated
+              .slice(0, 20)
+              .map(([w, c]) => `${w}: ${c}`)
+              .join('\n');
+          return;
+        }
+
+        if (slug === 'repeated-phrase-finder') {
+          const caseSensitive = Boolean(caseEl?.checked);
+          const minOcc = Math.max(2, Number(minEl?.value || 2));
+          const ngramVal = ngramEl?.value || '3';
+          const sizes = ngramVal === '2-4' ? [2, 3, 4] : [Number(ngramVal)];
+          const tokens = words.map((w) => (caseSensitive ? w : w.toLowerCase()));
+          const counts = new Map<string, { count: number; n: number }>();
+
+          for (const n of sizes) {
+            for (let i = 0; i <= tokens.length - n; i++) {
+              const phrase = tokens.slice(i, i + n).join(' ');
+              const prev = counts.get(phrase);
+              counts.set(phrase, { count: (prev?.count || 0) + 1, n });
+            }
+          }
+
+          const matches = Array.from(counts.entries())
+            .filter(([, v]) => v.count >= minOcc)
+            .sort((a, b) => b[1].count - a[1].count || b[1].n - a[1].n);
+
+          renderCards([
+            { label: 'Repeated Phrases', value: matches.length.toLocaleString() },
+            { label: 'Total Words', value: wordCount.toLocaleString() },
+            { label: 'Top Count', value: matches.length ? `${matches[0][1].count}x` : '0x' },
+            { label: 'N-Gram Size', value: ngramVal === '2-4' ? '2–4 words' : `${ngramVal} words` }
+          ]);
+
+          detailsEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+              <div class="text-xs font-semibold text-slate-muted">Ranked Repeated Phrases</div>
+              ${
+                matches.length
+                  ? `<div class="max-h-72 overflow-y-auto space-y-1.5 text-xs">
+                      ${matches
+                        .slice(0, 50)
+                        .map(
+                          ([phrase, info]) =>
+                            `<div class="flex items-center justify-between gap-3 rounded-lg border border-border-line bg-card px-3 py-2">
+                              <span class="font-medium text-ink">${esc(phrase)}</span>
+                              <span class="shrink-0 font-mono text-brand font-semibold">${info.count}x · ${info.n}w</span>
+                            </div>`
+                        )
+                        .join('')}
+                    </div>`
+                  : `<div class="text-xs text-slate-muted py-3">No repeated phrases found with at least ${minOcc} occurrences.</div>`
+              }
+            </div>`;
+          lastSummaryText = matches
+            .slice(0, 30)
+            .map(([p, info]) => `${p} (${info.count}x)`)
+            .join('\n');
+          return;
+        }
+
+        // Default: comprehensive 'text-analyzer'
+        const uniqueWords = new Set(words.map((w) => w.toLowerCase())).size;
+        const avgWordLen = wordCount
+          ? (words.reduce((sum, w) => sum + w.length, 0) / wordCount).toFixed(1)
+          : '0';
+        const readTime = formatDuration(wordCount / 225);
+        const speakTime = formatDuration(wordCount / 135);
+        const freq = new Map<string, number>();
+        for (const w of words) {
+          const lw = w.toLowerCase();
+          if (!STOP_WORDS.has(lw) && lw.length > 2) freq.set(lw, (freq.get(lw) || 0) + 1);
+        }
+        const topKeywords = Array.from(freq.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 12);
+
+        renderCards([
+          { label: 'Words', value: wordCount.toLocaleString() },
+          { label: 'Characters', value: chars.toLocaleString() },
+          { label: 'Sentences', value: sentences.length.toLocaleString() },
+          { label: 'Paragraphs', value: paragraphs.length.toLocaleString() }
+        ]);
+
+        detailsEl.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/40 p-2.5">
+              <div class="text-slate-muted">Chars (no spaces)</div>
+              <div class="font-semibold text-ink font-mono mt-0.5">${charsNoSpace.toLocaleString()}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/40 p-2.5">
+              <div class="text-slate-muted">Unique Words</div>
+              <div class="font-semibold text-ink font-mono mt-0.5">${uniqueWords.toLocaleString()}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/40 p-2.5">
+              <div class="text-slate-muted">Reading / Speaking</div>
+              <div class="font-semibold text-ink font-mono mt-0.5">${readTime} / ${speakTime}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/40 p-2.5">
+              <div class="text-slate-muted">Avg Word Length</div>
+              <div class="font-semibold text-ink font-mono mt-0.5">${avgWordLen} chars</div>
+            </div>
+          </div>
+          ${
+            topKeywords.length
+              ? `<div class="rounded-xl border border-border-line bg-page/40 p-3.5 space-y-2">
+                  <div class="text-xs font-semibold text-slate-muted">Top Keywords (excluding common stop words)</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${topKeywords
+                      .map(([w, c]) => {
+                        const pct = wordCount ? ((c / wordCount) * 100).toFixed(1) : '0';
+                        return `<span class="inline-flex items-center gap-1.5 rounded-lg border border-border-line bg-card px-2.5 py-1 text-xs">
+                          <span class="font-medium text-ink">${esc(w)}</span>
+                          <span class="font-mono text-brand font-semibold">${c} (${pct}%)</span>
+                        </span>`;
+                      })
+                      .join('')}
+                  </div>
+                </div>`
+              : ''
+          }`;
+
+        lastSummaryText = `Words: ${wordCount}\nCharacters: ${chars} (${charsNoSpace} without spaces)\nSentences: ${sentences.length}\nParagraphs: ${paragraphs.length}\nUnique words: ${uniqueWords}\nReading time: ${readTime}`;
+      };
+
+      input.addEventListener('input', render);
+      [caseEl, stopEl, minEl, ngramEl, limitEl].forEach((el) => {
+        el?.addEventListener('input', render);
+        el?.addEventListener('change', render);
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const file = fileEl.files?.[0];
+        if (!file) return;
+        input.value = await file.text();
+        render();
+      });
+
+      sampleBtn?.addEventListener('click', () => {
+        input.value = SAMPLES[slug] || SAMPLES.default;
+        render();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        input.value = '';
+        render();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(lastSummaryText || 'No text analyzed yet.');
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      render();
+    });
+  };
+
+  initTextStats();
+  document.addEventListener('astro:page-load', initTextStats);
+</script>

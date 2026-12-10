@@ -17,7 +17,7 @@ export interface Props {
           <input type="number" id="fc-acc" placeholder="e.g. 3.5" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
         </div>
 
-        <button id="fc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="fc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Net Force
         </button>
       </div>
@@ -32,7 +32,7 @@ export interface Props {
         <div class="pt-3 border-t border-border-line/80 mt-4 space-y-1.5 text-xs text-slate-muted">
           <div class="flex flex-wrap justify-between gap-2">
             <span>Force in Pounds-Force (lbf):</span>
-            <strong id="fc-lbf" class="text-ink font-mono break-words">9.44 lbf</strong>
+            <strong id="fc-lbf" class="text-ink font-mono break-words">--</strong>
           </div>
         </div>
       </div>
@@ -41,17 +41,23 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const m = parseFloat((document.getElementById('fc-mass') as HTMLInputElement)?.value || '0');
-    const a = parseFloat((document.getElementById('fc-acc') as HTMLInputElement)?.value || '0');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('fc-mass');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const f = m * a;
-    const lbf = f * 0.224809;
-
-    document.getElementById('fc-force')!.textContent = f.toFixed(2) + ' N';
-    document.getElementById('fc-lbf')!.textContent = lbf.toFixed(2) + ' lbf';
-  }
-
-
-  document.getElementById('fc-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const m = parseFloat((document.getElementById('fc-mass') as HTMLInputElement)?.value || '0');
+        const a = parseFloat((document.getElementById('fc-acc') as HTMLInputElement)?.value || '0');
+    
+        const f = m * a;
+        const lbf = f * 0.224809;
+    
+        document.getElementById('fc-force')!.textContent = f.toFixed(2) + ' N';
+        document.getElementById('fc-lbf')!.textContent = lbf.toFixed(2) + ' lbf';
+      }
+    
+    
+      document.getElementById('fc-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

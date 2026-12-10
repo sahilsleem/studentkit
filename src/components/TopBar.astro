@@ -1,0 +1,349 @@
+---
+import BrandLogo from './BrandLogo.astro';
+
+export interface Props {
+  contextTitle?: string;
+  isToolPage?: boolean;
+  backHref?: string;
+  backLabel?: string;
+}
+
+const {
+  contextTitle = '',
+  isToolPage = false,
+  backHref = '/tools',
+  backLabel = 'Tools'
+} = Astro.props;
+---
+
+<header class="sticky top-0 z-30 h-14 border-b border-border-line bg-card/85 backdrop-blur-md">
+  <div class="relative h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+    <!-- Left -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      {isToolPage ? (
+        <a
+          href={backHref}
+          class="lg:hidden h-9 min-h-0 px-2.5 rounded-lg border border-border-line bg-card hover:bg-search inline-flex items-center gap-1.5 text-xs font-semibold text-ink transition-colors truncate"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+          </svg>
+          <span class="truncate">{backLabel}</span>
+        </a>
+      ) : (
+        <a href="/" class="lg:hidden inline-flex items-center shrink-0 group focus:outline-hidden">
+          <BrandLogo size="sm" />
+        </a>
+      )}
+
+      {contextTitle && (
+        <span class="hidden lg:inline-flex items-center text-xs font-semibold text-ink truncate">
+          {contextTitle}
+        </span>
+      )}
+    </div>
+
+    <!-- Right (Notes Drawer trigger + symmetrical 36x36 Search & Theme controls) -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        id="sk-notes-toggle"
+        aria-expanded="false"
+        aria-controls="sk-notes-drawer"
+        aria-label="Open quick study notes"
+        title="Quick study notes"
+        class="relative h-9 w-9 sm:w-auto sm:px-2.5 min-h-0 rounded-lg border border-transparent hover:border-border-line/80 hover:bg-search/80 inline-flex items-center justify-center gap-1.5 text-ink/75 hover:text-ink text-xs font-medium transition-colors cursor-pointer shrink-0"
+      >
+        <svg class="w-[17px] h-[17px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 18.55 2.8a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+        </svg>
+        <span class="hidden sm:inline">Notes</span>
+        <span id="sk-notes-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand shrink-0" aria-hidden="true"></span>
+      </button>
+
+      <button
+        type="button"
+        data-open-cmd
+        class="h-9 w-9 min-h-0 rounded-lg border border-transparent hover:border-border-line/80 hover:bg-search/80 inline-flex items-center justify-center text-ink/75 hover:text-ink transition-colors cursor-pointer shrink-0"
+        aria-label="Search tools"
+        title="Search tools"
+      >
+        <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        id="sk-theme-toggle"
+        class="h-9 w-9 min-h-0 rounded-lg border border-transparent hover:border-border-line/80 hover:bg-search/80 inline-flex items-center justify-center text-ink/75 hover:text-ink transition-colors cursor-pointer shrink-0"
+        aria-label="Toggle light and dark theme"
+        title="Switch light / dark theme"
+      >
+        <svg id="sk-icon-sun" class="w-[18px] h-[18px] hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
+        </svg>
+        <svg id="sk-icon-moon" class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Quick Study Notes Popover Drawer -->
+    <section
+      id="sk-notes-drawer"
+      aria-label="Quick study notes"
+      class="hidden absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] w-[calc(100%-2rem)] sm:w-[390px] sk-card rounded-2xl border border-border-line shadow-xl overflow-hidden z-40"
+    >
+      <div class="px-4 py-2.5 border-b border-border-line bg-page/55 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-[13px] font-bold text-ink">Quick Notes</span>
+          <span id="sk-notes-status" class="text-[11px] font-medium text-brand truncate"></span>
+        </div>
+        <button
+          type="button"
+          id="sk-notes-close"
+          class="h-7 w-7 min-h-0 rounded-md hover:bg-search inline-flex items-center justify-center text-slate-muted hover:text-ink transition-colors cursor-pointer shrink-0"
+          aria-label="Close quick notes"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-3.5">
+        <textarea
+          id="sk-notes-input"
+          rows="7"
+          placeholder="Jot down formulas, intermediate results, or links while switching tools..."
+          class="w-full p-3 rounded-xl border border-border-line text-[13px] leading-relaxed resize-y min-h-[150px] max-h-[340px] focus:outline-hidden focus:border-brand transition-colors"
+        ></textarea>
+      </div>
+
+      <div class="px-3.5 py-2.5 border-t border-border-line bg-page/45 flex items-center justify-between gap-2">
+        <span id="sk-notes-count" class="text-[11px] font-medium text-slate-muted tabular-nums">0 words · 0 chars</span>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            id="sk-notes-copy"
+            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+          >
+            Copy
+          </button>
+          <button
+            type="button"
+            id="sk-notes-download"
+            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+          >
+            Save .txt
+          </button>
+          <button
+            type="button"
+            id="sk-notes-clear"
+            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-red-500/60 hover:text-red-500 text-[11px] font-medium text-slate-muted transition-colors cursor-pointer"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</header>
+
+<script>
+  const syncThemeIcons = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const sun = document.getElementById('sk-icon-sun');
+    const moon = document.getElementById('sk-icon-moon');
+    if (sun && moon) {
+      sun.classList.toggle('hidden', !isDark);
+      moon.classList.toggle('hidden', isDark);
+    }
+  };
+
+  const bindThemeToggle = () => {
+    syncThemeIcons();
+    const btn = document.getElementById('sk-theme-toggle');
+    if (!btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      const nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
+      if (nextDark) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('sk-theme', 'dark');
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('sk-theme', 'light');
+      }
+      syncThemeIcons();
+    });
+  };
+
+  const NOTES_KEY = 'sk-scratchpad-notes';
+
+  const setupNotesDrawer = () => {
+    const toggle = document.getElementById('sk-notes-toggle');
+    const drawer = document.getElementById('sk-notes-drawer');
+    const closeBtn = document.getElementById('sk-notes-close');
+    const input = document.getElementById('sk-notes-input') as HTMLTextAreaElement | null;
+    const countEl = document.getElementById('sk-notes-count');
+    const statusEl = document.getElementById('sk-notes-status');
+    const dotEl = document.getElementById('sk-notes-dot');
+    const copyBtn = document.getElementById('sk-notes-copy');
+    const dlBtn = document.getElementById('sk-notes-download');
+    const clearBtn = document.getElementById('sk-notes-clear') as HTMLButtonElement | null;
+
+    if (!toggle || !drawer || !input) return;
+
+    const readNotes = (): string => {
+      try {
+        return localStorage.getItem(NOTES_KEY) || '';
+      } catch {
+        return '';
+      }
+    };
+
+    const writeNotes = (val: string) => {
+      try {
+        if (val) localStorage.setItem(NOTES_KEY, val);
+        else localStorage.removeItem(NOTES_KEY);
+      } catch {}
+    };
+
+    let statusTimer: number | undefined;
+    const flashStatus = (msg: string) => {
+      if (!statusEl) return;
+      statusEl.textContent = msg;
+      if (statusTimer) window.clearTimeout(statusTimer);
+      statusTimer = window.setTimeout(() => {
+        statusEl.textContent = '';
+      }, 1500);
+    };
+
+    const syncMeta = (val: string) => {
+      const trimmed = val.trim();
+      const words = trimmed ? trimmed.split(/\s+/).length : 0;
+      if (countEl) {
+        countEl.textContent = `${words} word${words === 1 ? '' : 's'} · ${val.length} char${val.length === 1 ? '' : 's'}`;
+      }
+      dotEl?.classList.toggle('hidden', val.length === 0);
+      if (clearBtn) {
+        clearBtn.disabled = val.length === 0;
+        clearBtn.classList.toggle('opacity-45', val.length === 0);
+        clearBtn.classList.toggle('pointer-events-none', val.length === 0);
+      }
+    };
+
+    const setOpen = (open: boolean) => {
+      drawer.classList.toggle('hidden', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.classList.toggle('bg-search', open);
+      toggle.classList.toggle('text-ink', open);
+      if (open) {
+        const latest = readNotes();
+        if (input.value !== latest) input.value = latest;
+        syncMeta(input.value);
+        window.setTimeout(() => input.focus(), 20);
+      }
+    };
+
+    input.value = readNotes();
+    syncMeta(input.value);
+
+    if (!toggle.dataset.bound) {
+      toggle.dataset.bound = '1';
+      toggle.addEventListener('click', () => {
+        setOpen(drawer.classList.contains('hidden'));
+      });
+    }
+
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = '1';
+      closeBtn.addEventListener('click', () => setOpen(false));
+    }
+
+    if (!input.dataset.bound) {
+      input.dataset.bound = '1';
+      input.addEventListener('input', () => {
+        writeNotes(input.value);
+        syncMeta(input.value);
+        flashStatus('Saved');
+      });
+    }
+
+    if (copyBtn && !copyBtn.dataset.bound) {
+      copyBtn.dataset.bound = '1';
+      copyBtn.addEventListener('click', async () => {
+        if (!input.value.trim()) return;
+        try {
+          await navigator.clipboard.writeText(input.value);
+          flashStatus('Copied');
+        } catch {
+          input.select();
+          flashStatus('Selected');
+        }
+      });
+    }
+
+    if (dlBtn && !dlBtn.dataset.bound) {
+      dlBtn.dataset.bound = '1';
+      dlBtn.addEventListener('click', () => {
+        if (!input.value.trim()) return;
+        const blob = new Blob([input.value], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'studentkit-notes.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+        flashStatus('Downloaded');
+      });
+    }
+
+    if (clearBtn && !clearBtn.dataset.bound) {
+      clearBtn.dataset.bound = '1';
+      clearBtn.addEventListener('click', () => {
+        if (!input.value) return;
+        input.value = '';
+        writeNotes('');
+        syncMeta('');
+        flashStatus('Cleared');
+        input.focus();
+      });
+    }
+
+    const win = window as unknown as { __skNotesGlobalBound?: boolean };
+    if (!win.__skNotesGlobalBound) {
+      win.__skNotesGlobalBound = true;
+      document.addEventListener('click', (e) => {
+        const curDrawer = document.getElementById('sk-notes-drawer');
+        const curToggle = document.getElementById('sk-notes-toggle');
+        if (!curDrawer || !curToggle || curDrawer.classList.contains('hidden')) return;
+        const target = e.target as Node | null;
+        if (target && !curDrawer.contains(target) && !curToggle.contains(target)) {
+          curDrawer.classList.add('hidden');
+          curToggle.setAttribute('aria-expanded', 'false');
+          curToggle.classList.remove('bg-search', 'text-ink');
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const curDrawer = document.getElementById('sk-notes-drawer');
+        const curToggle = document.getElementById('sk-notes-toggle');
+        if (!curDrawer || !curToggle || curDrawer.classList.contains('hidden')) return;
+        curDrawer.classList.add('hidden');
+        curToggle.setAttribute('aria-expanded', 'false');
+        curToggle.classList.remove('bg-search', 'text-ink');
+        curToggle.focus();
+      });
+    }
+  };
+
+  bindThemeToggle();
+  setupNotesDrawer();
+  document.addEventListener('astro:page-load', () => {
+    bindThemeToggle();
+    setupNotesDrawer();
+  });
+</script>

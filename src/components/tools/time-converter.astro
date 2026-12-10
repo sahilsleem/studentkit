@@ -13,9 +13,13 @@ export interface Props {
           <input type="number" id="time-val" placeholder="e.g. 2.5" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
           <select id="time-from" class="px-3 py-2 bg-page border border-border-line rounded-xl text-sm">
             <option value="hr" selected>Hours (hr)</option>
-            <option value="min">Minutes (min)</option>
+            <option value="ms">Milliseconds (ms)</option>
             <option value="sec">Seconds (s)</option>
+            <option value="min">Minutes (min)</option>
             <option value="day">Days (d)</option>
+            <option value="wk">Weeks (wk)</option>
+            <option value="mo">Months (30.44d)</option>
+            <option value="yr">Years (365.25d)</option>
           </select>
         </div>
       </div>
@@ -26,9 +30,13 @@ export interface Props {
           <div id="time-res" class="w-full px-3.5 py-2.5 bg-brand-light border border-brand-accent rounded-xl text-sm font-bold text-brand flex items-center">--</div>
           <select id="time-to" class="px-3 py-2 bg-page border border-border-line rounded-xl text-sm">
             <option value="min" selected>Minutes (min)</option>
-            <option value="hr">Hours (hr)</option>
+            <option value="ms">Milliseconds (ms)</option>
             <option value="sec">Seconds (s)</option>
+            <option value="hr">Hours (hr)</option>
             <option value="day">Days (d)</option>
+            <option value="wk">Weeks (wk)</option>
+            <option value="mo">Months (30.44d)</option>
+            <option value="yr">Years (365.25d)</option>
           </select>
         </div>
       </div>
@@ -37,23 +45,33 @@ export interface Props {
 </div>
 
 <script>
-  const toSec: Record<string, number> = { sec: 1, min: 60, hr: 3600, day: 86400 };
+  function initTimeConv() {
+    const valEl = document.getElementById('time-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('time-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('time-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('time-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
 
-  function convert() {
-    const raw = (document.getElementById('time-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('time-res')!.textContent = '--';
-      return;
+    const toSec: Record<string, number> = { ms: 0.001, sec: 1, min: 60, hr: 3600, day: 86400, wk: 604800, mo: 2629746, yr: 31557600 };
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const res = (val * (toSec[fromEl!.value] || 1)) / (toSec[toEl!.value] || 1);
+      resEl!.textContent = parseFloat(res.toFixed(6)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('time-from') as HTMLSelectElement)?.value || 'hr';
-    const to = (document.getElementById('time-to') as HTMLSelectElement)?.value || 'min';
 
-    const sec = val * (toSec[from] || 1);
-    const res = sec / (toSec[to] || 1);
-
-    document.getElementById('time-res')!.textContent = res.toFixed(2);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['time-val', 'time-from', 'time-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initTimeConv);
 </script>

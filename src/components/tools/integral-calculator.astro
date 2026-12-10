@@ -23,7 +23,7 @@ export interface Props {
         </div>
       </div>
 
-      <button id="ic-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+      <button id="ic-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
         Compute Definite & Indefinite Integral
       </button>
 
@@ -34,7 +34,7 @@ export interface Props {
         </div>
         <div class="p-5 bg-page rounded-xl border border-border-line/80">
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Definite Value ∫ₐᵇ f(x) dx</div>
-          <div id="ic-def" class="text-2xl font-extrabold text-ink mt-1 font-mono">24.00</div>
+          <div id="ic-def" class="text-2xl font-extrabold text-ink mt-1 font-mono break-words">--</div>
         </div>
       </div>
     </div>
@@ -42,53 +42,78 @@ export interface Props {
 </div>
 
 <script>
-  function integratePoly(str: string): { expr: string, evalFn: (x: number) => number } {
-    str = str.replace(/\s+/g, '');
-    const termRegex = /([+-]?[0-9]*\.?[0-9]*)x(?:\^([+-]?[0-9]+))?|([+-]?[0-9]+)/g;
-    let match;
-    const terms: { coeff: number, power: number }[] = [];
-
-    while ((match = termRegex.exec(str)) !== null) {
-      if (!match[0]) continue;
-      if (match[3]) {
-        let c = parseFloat(match[3]);
-        terms.push({ coeff: c, power: 1 });
-      } else {
-        let coeffStr = match[1];
-        let coeff = coeffStr === '' || coeffStr === '+' ? 1 : coeffStr === '-' ? -1 : parseFloat(coeffStr);
-        let power = match[2] !== undefined ? parseInt(match[2], 10) : 1;
-        terms.push({ coeff: coeff / (power + 1), power: power + 1 });
-      }
-    }
-
-    const strList = terms.map((t, idx) => {
-      let sign = t.coeff >= 0 ? (idx > 0 ? '+ ' : '') : '- ';
-      let mag = Math.abs(t.coeff);
-      let pStr = t.power === 1 ? 'x' : 'x^' + t.power;
-      return sign + (mag === 1 ? '' : mag.toFixed(2)) + pStr;
-    });
-
-    const expr = (strList.join(' ') || '0') + ' + C';
-    const evalFn = (x: number) => terms.reduce((sum, t) => sum + t.coeff * Math.pow(x, t.power), 0);
-
-    return { expr, evalFn };
-  }
-
-  function calculate() {
-    const funcStr = (document.getElementById('ic-func') as HTMLInputElement)?.value || '';
-    const a = parseFloat((document.getElementById('ic-a') as HTMLInputElement)?.value || '0');
-    const b = parseFloat((document.getElementById('ic-b') as HTMLInputElement)?.value || '1');
-
-    const { expr, evalFn } = integratePoly(funcStr);
-    const defVal = evalFn(b) - evalFn(a);
-
+  function initIntegral() {
+    const funcEl = document.getElementById('ic-func') as HTMLInputElement | null;
+    const aEl = document.getElementById('ic-a') as HTMLInputElement | null;
+    const bEl = document.getElementById('ic-b') as HTMLInputElement | null;
     const indefEl = document.getElementById('ic-indef');
     const defEl = document.getElementById('ic-def');
+    const btn = document.getElementById('ic-calc-btn');
+    if (!funcEl || !indefEl || !defEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (indefEl) indefEl.textContent = expr;
-    if (defEl) defEl.textContent = defVal.toFixed(2);
+    function integrateExpr(str: string): { expr: string; evalFn: (x: number) => number } {
+      const clean = str.replace(/\s+/g, '').replace(/\*\*/g, '^').replace(/\*/g, '');
+      const tokens = clean.match(/[+-]?[^+-]+/g) || [];
+      const pieces: { str: string; fn: (x: number) => number }[] = [];
+
+      const fmtCoeff = (c: number, hasBody: boolean) => {
+        const abs = Math.abs(parseFloat(c.toFixed(4)));
+        const sign = c >= 0 ? (pieces.length > 0 ? '+ ' : '') : (pieces.length > 0 ? '- ' : '-');
+        if (hasBody && abs === 1) return sign;
+        return sign + abs;
+      };
+
+      for (const tok of tokens) {
+        let m: RegExpMatchArray | null;
+        if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)sin\(x\)$/i))) {
+          const c = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+          pieces.push({ str: fmtCoeff(-c, true) + 'cos(x)', fn: (x) => -c * Math.cos(x) });
+        } else if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)cos\(x\)$/i))) {
+          const c = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+          pieces.push({ str: fmtCoeff(c, true) + 'sin(x)', fn: (x) => c * Math.sin(x) });
+        } else if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)e\^x$/i))) {
+          const c = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+          pieces.push({ str: fmtCoeff(c, true) + 'e^x', fn: (x) => c * Math.exp(x) });
+        } else if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)\/x$/i))) {
+          const c = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+          pieces.push({ str: fmtCoeff(c, true) + 'ln|x|', fn: (x) => c * Math.log(Math.abs(x)) });
+        } else if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+)?)x(?:\^([+-]?\d+))?$/i))) {
+          const c = m[1] === '' || m[1] === '+' ? 1 : m[1] === '-' ? -1 : parseFloat(m[1]);
+          const p = m[2] !== undefined ? parseInt(m[2], 10) : 1;
+          if (p === -1) {
+            pieces.push({ str: fmtCoeff(c, true) + 'ln|x|', fn: (x) => c * Math.log(Math.abs(x)) });
+          } else {
+            const np = p + 1;
+            const nc = c / np;
+            const pStr = np === 1 ? 'x' : 'x^' + np;
+            pieces.push({ str: fmtCoeff(nc, true) + pStr, fn: (x) => nc * Math.pow(x, np) });
+          }
+        } else if ((m = tok.match(/^([+-]?(?:\d+\.?\d*|\.\d+))$/))) {
+          const c = parseFloat(m[1]);
+          if (c !== 0) pieces.push({ str: fmtCoeff(c, true) + 'x', fn: (x) => c * x });
+        }
+      }
+
+      const expr = (pieces.map(p => p.str).join(' ') || '0') + ' + C';
+      const evalFn = (x: number) => pieces.reduce((sum, p) => sum + p.fn(x), 0);
+      return { expr, evalFn };
+    }
+
+    function calculate() {
+      const funcStr = (funcEl!.value || '').trim() || '3x^2 - 4x + 5';
+      const a = parseFloat(aEl?.value || '0');
+      const b = parseFloat(bEl?.value || '3');
+
+      const { expr, evalFn } = integrateExpr(funcStr);
+      const defVal = evalFn(b) - evalFn(a);
+
+      indefEl!.textContent = expr;
+      defEl!.textContent = isFinite(defVal) ? defVal.toFixed(4) : 'Undefined on interval';
+    }
+
+    btn.addEventListener('click', calculate);
   }
 
-
-  document.getElementById('ic-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initIntegral);
 </script>

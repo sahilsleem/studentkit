@@ -30,7 +30,7 @@ export interface Props {
           </select>
         </div>
 
-        <button id="uc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="uc-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Inspect Angle Coordinates
         </button>
       </div>
@@ -58,44 +58,50 @@ export interface Props {
 </div>
 
 <script>
-  const exactMap: Record<number, { rad: string, exact: string, quad: string, ref: string }> = {
-    0: { rad: '0 rad', exact: '(1, 0)', quad: 'Positive X-Axis', ref: '0°' },
-    30: { rad: 'π/6 rad', exact: '(√3/2, 1/2)', quad: 'Quadrant I', ref: '30°' },
-    45: { rad: 'π/4 rad', exact: '(√2/2, √2/2)', quad: 'Quadrant I', ref: '45°' },
-    60: { rad: 'π/3 rad', exact: '(1/2, √3/2)', quad: 'Quadrant I', ref: '60°' },
-    90: { rad: 'π/2 rad', exact: '(0, 1)', quad: 'Positive Y-Axis', ref: '90°' },
-    120: { rad: '2π/3 rad', exact: '(-1/2, √3/2)', quad: 'Quadrant II', ref: '60°' },
-    135: { rad: '3π/4 rad', exact: '(-√2/2, √2/2)', quad: 'Quadrant II', ref: '45°' },
-    150: { rad: '5π/6 rad', exact: '(-√3/2, 1/2)', quad: 'Quadrant II', ref: '30°' },
-    180: { rad: 'π rad', exact: '(-1, 0)', quad: 'Negative X-Axis', ref: '0°' },
-    210: { rad: '7π/6 rad', exact: '(-√3/2, -1/2)', quad: 'Quadrant III', ref: '30°' },
-    225: { rad: '5π/4 rad', exact: '(-√2/2, -√2/2)', quad: 'Quadrant III', ref: '45°' },
-    240: { rad: '4π/3 rad', exact: '(-1/2, -√3/2)', quad: 'Quadrant III', ref: '60°' },
-    270: { rad: '3π/2 rad', exact: '(0, -1)', quad: 'Negative Y-Axis', ref: '90°' },
-    300: { rad: '5π/3 rad', exact: '(1/2, -√3/2)', quad: 'Quadrant IV', ref: '60°' },
-    315: { rad: '7π/4 rad', exact: '(√2/2, -√2/2)', quad: 'Quadrant IV', ref: '45°' },
-    330: { rad: '11π/6 rad', exact: '(√3/2, -1/2)', quad: 'Quadrant IV', ref: '30°' }
-  };
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('uc-angle');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function update() {
-    const angle = parseInt((document.getElementById('uc-angle') as HTMLSelectElement)?.value || '45', 10);
-    const info = exactMap[angle];
-
-    const rad = (angle * Math.PI) / 180;
-    const x = Math.cos(rad);
-    const y = Math.sin(rad);
-
-    const coordsEl = document.getElementById('uc-coords');
-    const quadEl = document.getElementById('uc-quadrant');
-    const radEl = document.getElementById('uc-rad');
-    const exactEl = document.getElementById('uc-exact');
-
-    if (coordsEl) coordsEl.textContent = '(' + x.toFixed(4) + ', ' + y.toFixed(4) + ')';
-    if (quadEl && info) quadEl.textContent = info.quad + '  |  Ref: ' + info.ref;
-    if (radEl && info) radEl.textContent = info.rad;
-    if (exactEl && info) exactEl.textContent = info.exact;
-  }
-
-
-  document.getElementById('uc-calc-btn')?.addEventListener('click', update);
+    const exactMap: Record<number, { rad: string, exact: string, quad: string, ref: string }> = {
+        0: { rad: '0 rad', exact: '(1, 0)', quad: 'Positive X-Axis', ref: '0°' },
+        30: { rad: 'π/6 rad', exact: '(√3/2, 1/2)', quad: 'Quadrant I', ref: '30°' },
+        45: { rad: 'π/4 rad', exact: '(√2/2, √2/2)', quad: 'Quadrant I', ref: '45°' },
+        60: { rad: 'π/3 rad', exact: '(1/2, √3/2)', quad: 'Quadrant I', ref: '60°' },
+        90: { rad: 'π/2 rad', exact: '(0, 1)', quad: 'Positive Y-Axis', ref: '90°' },
+        120: { rad: '2π/3 rad', exact: '(-1/2, √3/2)', quad: 'Quadrant II', ref: '60°' },
+        135: { rad: '3π/4 rad', exact: '(-√2/2, √2/2)', quad: 'Quadrant II', ref: '45°' },
+        150: { rad: '5π/6 rad', exact: '(-√3/2, 1/2)', quad: 'Quadrant II', ref: '30°' },
+        180: { rad: 'π rad', exact: '(-1, 0)', quad: 'Negative X-Axis', ref: '0°' },
+        210: { rad: '7π/6 rad', exact: '(-√3/2, -1/2)', quad: 'Quadrant III', ref: '30°' },
+        225: { rad: '5π/4 rad', exact: '(-√2/2, -√2/2)', quad: 'Quadrant III', ref: '45°' },
+        240: { rad: '4π/3 rad', exact: '(-1/2, -√3/2)', quad: 'Quadrant III', ref: '60°' },
+        270: { rad: '3π/2 rad', exact: '(0, -1)', quad: 'Negative Y-Axis', ref: '90°' },
+        300: { rad: '5π/3 rad', exact: '(1/2, -√3/2)', quad: 'Quadrant IV', ref: '60°' },
+        315: { rad: '7π/4 rad', exact: '(√2/2, -√2/2)', quad: 'Quadrant IV', ref: '45°' },
+        330: { rad: '11π/6 rad', exact: '(√3/2, -1/2)', quad: 'Quadrant IV', ref: '30°' }
+      };
+    
+      function update() {
+        const angle = parseInt((document.getElementById('uc-angle') as HTMLSelectElement)?.value || '45', 10);
+        const info = exactMap[angle];
+    
+        const rad = (angle * Math.PI) / 180;
+        const x = Math.cos(rad);
+        const y = Math.sin(rad);
+    
+        const coordsEl = document.getElementById('uc-coords');
+        const quadEl = document.getElementById('uc-quadrant');
+        const radEl = document.getElementById('uc-rad');
+        const exactEl = document.getElementById('uc-exact');
+    
+        if (coordsEl) coordsEl.textContent = '(' + x.toFixed(4) + ', ' + y.toFixed(4) + ')';
+        if (quadEl && info) quadEl.textContent = info.quad + '  |  Ref: ' + info.ref;
+        if (radEl && info) radEl.textContent = info.rad;
+        if (exactEl && info) exactEl.textContent = info.exact;
+      }
+    
+    
+      document.getElementById('uc-calc-btn')?.addEventListener('click', update);
+  });
 </script>

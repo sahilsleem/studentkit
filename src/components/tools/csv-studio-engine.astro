@@ -1,0 +1,993 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+
+const isChartMode = slug === 'csv-chart';
+const isStudio = slug === 'csv-studio';
+const isTextTransform = [
+  'csv-to-json',
+  'tsv-to-csv',
+  'csv-to-tsv',
+  'csv-delimiter-converter',
+  'csv-formatter'
+].includes(slug);
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-csv-workspace data-slug={slug}>
+  <!-- Top bar: file upload, delimiter, sample, clear -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="sk-btn py-1.5 px-3 cursor-pointer">
+        Upload CSV / TSV
+        <input type="file" accept=".csv,.tsv,.txt" data-cs-file class="hidden" />
+      </label>
+      <label class="inline-flex items-center gap-1.5 text-ink">
+        <span class="text-slate-muted font-semibold">Input delim:</span>
+        <select data-cs-in-delim class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="auto" selected={slug !== 'tsv-to-csv'}>Auto-detect</option>
+          <option value=",">Comma (,)</option>
+          <option value="	" selected={slug === 'tsv-to-csv'}>Tab (\t)</option>
+          <option value=";">Semicolon (;)</option>
+          <option value="|">Pipe (|)</option>
+        </select>
+      </label>
+      <span class="font-mono text-brand font-semibold" data-cs-summary>0 rows · 0 cols</span>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <button type="button" data-cs-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+      <button type="button" data-cs-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+    </div>
+  </div>
+
+  <!-- Studio mode tabs -->
+  {isStudio && (
+    <div class="flex flex-wrap gap-1.5 rounded-xl border border-border-line p-1 bg-page/60 text-xs">
+      <button type="button" data-cs-tab="table" class="px-3 py-1.5 rounded-lg bg-card font-semibold text-ink shadow-xs cursor-pointer">Table Preview</button>
+      <button type="button" data-cs-tab="profile" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">Column Stats</button>
+      <button type="button" data-cs-tab="clean" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">Quick Clean</button>
+      <button type="button" data-cs-tab="chart" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">Chart</button>
+      <button type="button" data-cs-tab="export" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">JSON Export</button>
+    </div>
+  )}
+
+  <!-- Tool-specific controls -->
+  {slug === 'csv-to-json' && (
+    <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Format:</span>
+        <select data-cs-json-fmt class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="objects">Array of Objects</option>
+          <option value="arrays">2D Array (Rows)</option>
+          <option value="keyed">Keyed by First Column</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="inferNum" checked class="rounded" /> Parse numbers &amp; booleans</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="minify" class="rounded" /> Minify JSON</label>
+    </div>
+  )}
+
+  {(slug === 'csv-delimiter-converter' || slug === 'csv-formatter' || slug === 'tsv-to-csv' || slug === 'csv-to-tsv') && (
+    <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
+      {slug === 'csv-delimiter-converter' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Target delimiter:</span>
+          <select data-cs-out-delim class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="	">Tab (\t)</option>
+            <option value="|">Pipe (|)</option>
+          </select>
+        </label>
+      )}
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="trim" checked class="rounded" /> Trim cell whitespace</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="quoteAll" class="rounded" /> Quote all cells</label>
+    </div>
+  )}
+
+  {(slug === 'csv-cleaner' || isStudio) && (
+    <div class={`flex flex-wrap items-center gap-3 text-xs text-ink ${isStudio ? 'hidden' : ''}`} data-cs-clean-bar>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="trim" checked class="rounded" /> Trim whitespace</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="dedupe" checked class="rounded" /> Remove duplicate rows</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="dropEmptyRows" checked class="rounded" /> Drop rows with all blanks</label>
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Text case:</span>
+        <select data-cs-case class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="keep">Keep original</option>
+          <option value="lower">lowercase</option>
+          <option value="upper">UPPERCASE</option>
+          <option value="title">Title Case</option>
+        </select>
+      </label>
+    </div>
+  )}
+
+  {slug === 'csv-duplicates' && (
+    <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Match by:</span>
+        <select data-cs-dup-col class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="__all__">Entire row (exact match)</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="ignoreCase" class="rounded" /> Ignore case</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="removeDups" checked class="rounded" /> Output deduplicated CSV</label>
+    </div>
+  )}
+
+  {slug === 'csv-missing' && (
+    <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Handling:</span>
+        <select data-cs-missing-mode class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="report">Report only (keep all)</option>
+          <option value="drop">Drop rows with missing cells</option>
+          <option value="fill">Fill blank cells with value:</option>
+        </select>
+      </label>
+      <input type="text" data-cs-fill-val value="N/A" class="w-24 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" />
+    </div>
+  )}
+
+  {slug === 'csv-split-column' && (
+    <div class="flex flex-wrap items-center gap-3 text-xs text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Column:</span>
+        <select data-cs-split-col class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs"></select>
+      </label>
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Split by:</span>
+        <input type="text" data-cs-split-sep value=" " class="w-20 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="keepOrigSplit" class="rounded" /> Keep original column</label>
+    </div>
+  )}
+
+  {slug === 'csv-merge-columns' && (
+    <div class="space-y-2 text-xs text-ink">
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">New column name:</span>
+          <input type="text" data-cs-merge-name value="merged" class="w-32 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" />
+        </label>
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Separator:</span>
+          <input type="text" data-cs-merge-sep value=" " class="w-20 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" />
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cs-opt="dropMerged" class="rounded" /> Remove source columns</label>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" data-cs-merge-cols></div>
+    </div>
+  )}
+
+  {slug === 'csv-sort-filter' && (
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs text-ink">
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Sort by column</span>
+        <select data-cs-sort-col class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs"></select>
+      </label>
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Sort direction</span>
+        <select data-cs-sort-dir class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs">
+          <option value="asc">Ascending (A-Z / 0-9)</option>
+          <option value="desc">Descending (Z-A / 9-0)</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Filter column</span>
+        <select data-cs-filter-col class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs">
+          <option value="__any__">Any column</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Filter query (=, &gt;, &lt;, text)</span>
+        <input type="text" data-cs-filter-q class="w-full px-2.5 py-1.5 rounded-lg border border-border-line text-xs font-mono" placeholder="e.g. >80 or Engineering" />
+      </label>
+    </div>
+  )}
+
+  <!-- Input / Output editors for text-based tools OR Input textarea above results -->
+  {isTextTransform ? (
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div>
+        <div class="flex items-center justify-between mb-1.5 text-xs">
+          <span class="font-semibold text-slate-muted">Input Data</span>
+        </div>
+        <textarea data-cs-input rows="11" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste CSV or delimited data here..."></textarea>
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-1.5 text-xs">
+          <span class="font-semibold text-slate-muted">Converted Output</span>
+          <div class="flex items-center gap-2.5">
+            <button type="button" data-cs-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+            <button type="button" data-cs-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+          </div>
+        </div>
+        <textarea data-cs-output rows="11" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+      </div>
+    </div>
+  ) : (
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">CSV Input</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-cs-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy Output CSV</button>
+          <button type="button" data-cs-dl class="text-slate-muted hover:text-ink cursor-pointer">Download CSV</button>
+        </div>
+      </div>
+      <textarea data-cs-input rows="6" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste CSV rows here or click Sample..."></textarea>
+    </div>
+  )}
+
+  <!-- Chart controls + Canvas -->
+  {(isChartMode || isStudio) && (
+    <div class={`space-y-3 ${isStudio ? 'hidden' : ''}`} data-cs-chart-wrap>
+      <div class="flex flex-wrap items-center gap-3 text-xs text-ink">
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Chart:</span>
+          <select data-cs-chart-type class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="bar">Bar Chart</option>
+            <option value="line">Line Chart</option>
+            <option value="pie">Pie / Donut</option>
+            <option value="scatter">Scatter Plot</option>
+            <option value="histogram">Histogram</option>
+          </select>
+        </label>
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">X / Label:</span>
+          <select data-cs-chart-x class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs"></select>
+        </label>
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Y / Value:</span>
+          <select data-cs-chart-y class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs"></select>
+        </label>
+        <button type="button" data-cs-chart-dl class="sk-btn py-1 px-3 text-xs">Download PNG</button>
+      </div>
+      <div class="rounded-xl border border-border-line bg-card p-3 overflow-x-auto">
+        <canvas data-cs-canvas width="760" height="360" class="w-full max-w-full h-auto"></canvas>
+      </div>
+    </div>
+  )}
+
+  <!-- JSON export box for CSV Studio -->
+  {isStudio && (
+    <div class="hidden space-y-2" data-cs-studio-json>
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-semibold text-slate-muted">JSON Records Preview</span>
+        <button type="button" data-cs-copy-json class="text-brand font-semibold hover:underline cursor-pointer">Copy JSON</button>
+      </div>
+      <textarea data-cs-studio-json-out rows="10" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+    </div>
+  )}
+
+  <!-- Dynamic diagnostics / profiler / preview table container -->
+  <div data-cs-view class="space-y-3"></div>
+</div>
+
+<script>
+  import { parseCsv, serializeCsv, profileCsv } from '../../utils/csv';
+
+  const SAMPLE_CSV = `id,name,department,gpa,credits,enrolled,joined
+101,Aarav Sharma,Computer Science,3.85,18,true,2024-09-01
+102,Maya Patel,Data Science,3.92,16,true,2024-09-01
+103,Liam Rivera,Mechanical Eng,3.41,15,true,2023-09-04
+104,Sophia Chen,Computer Science,3.78,17,true,2024-01-15
+105,Noah Kim,Mathematics,,14,false,2023-09-04
+102,Maya Patel,Data Science,3.92,16,true,2024-09-01
+106,Zara Foster,Physics,3.64,16,true,2025-01-10
+107,Ethan Walker,Data Science,3.95,19,true,2024-09-01`;
+
+  const SAMPLE_TSV = SAMPLE_CSV.replace(/,/g, '\t');
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function coerceVal(v: string): unknown {
+    const t = v.trim();
+    if (t === '') return null;
+    if (t === 'true') return true;
+    if (t === 'false') return false;
+    if (/^-?\d+(?:\.\d+)?$/.test(t)) return Number(t);
+    return v;
+  }
+
+  function applyTextCase(s: string, mode: string): string {
+    if (mode === 'lower') return s.toLowerCase();
+    if (mode === 'upper') return s.toUpperCase();
+    if (mode === 'title') return s.replace(/\b\w/g, (c) => c.toUpperCase());
+    return s;
+  }
+
+  const initCsvWorkspace = () => {
+    document.querySelectorAll<HTMLElement>('[data-csv-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'csv-studio';
+      const isStudio = slug === 'csv-studio';
+      const isChartMode = slug === 'csv-chart';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-cs-input]');
+      const output = root.querySelector<HTMLTextAreaElement>('[data-cs-output]');
+      const viewEl = root.querySelector<HTMLElement>('[data-cs-view]');
+      const summaryEl = root.querySelector<HTMLElement>('[data-cs-summary]');
+      const inDelimEl = root.querySelector<HTMLSelectElement>('[data-cs-in-delim]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-cs-file]');
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-cs-sample]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-cs-clear]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-cs-copy]');
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-cs-dl]');
+
+      const canvas = root.querySelector<HTMLCanvasElement>('[data-cs-canvas]');
+      const chartWrap = root.querySelector<HTMLElement>('[data-cs-chart-wrap]');
+      const chartTypeEl = root.querySelector<HTMLSelectElement>('[data-cs-chart-type]');
+      const chartXEl = root.querySelector<HTMLSelectElement>('[data-cs-chart-x]');
+      const chartYEl = root.querySelector<HTMLSelectElement>('[data-cs-chart-y]');
+      const chartDlBtn = root.querySelector<HTMLButtonElement>('[data-cs-chart-dl]');
+
+      const cleanBar = root.querySelector<HTMLElement>('[data-cs-clean-bar]');
+      const studioJsonWrap = root.querySelector<HTMLElement>('[data-cs-studio-json]');
+      const studioJsonOut = root.querySelector<HTMLTextAreaElement>('[data-cs-studio-json-out]');
+      const copyJsonBtn = root.querySelector<HTMLButtonElement>('[data-cs-copy-json]');
+
+      if (!input || !viewEl) return;
+
+      let studioTab = 'table';
+      let lastOutputText = '';
+      let lastDownloadExt = slug === 'csv-to-json' ? 'json' : slug === 'csv-to-tsv' ? 'tsv' : 'csv';
+      let lastHeaderSignature = '';
+
+      const opt = (name: string) => Boolean(root.querySelector<HTMLInputElement>(`[data-cs-opt="${name}"]`)?.checked);
+      const selVal = (attr: string) => root.querySelector<HTMLSelectElement | HTMLInputElement>(`[${attr}]`)?.value || '';
+
+      const syncColumnSelectors = (headers: string[]) => {
+        const sig = headers.join('|');
+        if (sig === lastHeaderSignature) return;
+        lastHeaderSignature = sig;
+
+        const populate = (el: HTMLSelectElement | null, prefixOptions?: { value: string; label: string }[]) => {
+          if (!el) return;
+          const prev = el.value;
+          el.innerHTML = '';
+          prefixOptions?.forEach((o) => {
+            const optEl = document.createElement('option');
+            optEl.value = o.value;
+            optEl.textContent = o.label;
+            el.appendChild(optEl);
+          });
+          headers.forEach((h, idx) => {
+            const optEl = document.createElement('option');
+            optEl.value = String(idx);
+            optEl.textContent = h;
+            el.appendChild(optEl);
+          });
+          if (Array.from(el.options).some((o) => o.value === prev)) el.value = prev;
+        };
+
+        populate(root.querySelector('[data-cs-dup-col]'), [{ value: '__all__', label: 'Entire row (exact match)' }]);
+        populate(root.querySelector('[data-cs-split-col]'));
+        populate(root.querySelector('[data-cs-sort-col]'));
+        populate(root.querySelector('[data-cs-filter-col]'), [{ value: '__any__', label: 'Any column' }]);
+        populate(chartXEl);
+        populate(chartYEl);
+
+        if (chartXEl && headers.length > 1) chartXEl.value = '1';
+        if (chartYEl && headers.length > 3) chartYEl.value = '3';
+        else if (chartYEl && headers.length > 1) chartYEl.value = '1';
+
+        const mergeBox = root.querySelector<HTMLElement>('[data-cs-merge-cols]');
+        if (mergeBox) {
+          mergeBox.innerHTML = headers
+            .map(
+              (h, idx) =>
+                `<label class="inline-flex items-center gap-1.5 rounded-lg border border-border-line bg-page/60 px-2.5 py-1 cursor-pointer">
+                  <input type="checkbox" data-cs-merge-idx="${idx}" ${idx < 2 ? 'checked' : ''} class="rounded" />
+                  <span>${esc(h)}</span>
+                </label>`
+            )
+            .join('');
+          mergeBox.querySelectorAll('input').forEach((cb) => cb.addEventListener('change', render));
+        }
+      };
+
+      const drawChart = (headers: string[], rows: string[][]) => {
+        if (!canvas || !headers.length || !rows.length) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#fcfaf6';
+        ctx.fillRect(0, 0, W, H);
+
+        const type = chartTypeEl?.value || 'bar';
+        const xIdx = Math.max(0, Number(chartXEl?.value || 0));
+        const yIdx = Math.max(0, Number(chartYEl?.value || 0));
+
+        const palette = ['#a9692e', '#2f6f5e', '#3b5998', '#c24d3b', '#7b5ea7', '#d18f2c', '#457b9d', '#6b705c'];
+        const pad = { top: 28, right: 24, bottom: 52, left: 56 };
+        const plotW = W - pad.left - pad.right;
+        const plotH = H - pad.top - pad.bottom;
+
+        ctx.font = '12px Inter, system-ui, sans-serif';
+
+        if (type === 'histogram') {
+          const vals = rows.map((r) => Number(r[yIdx])).filter((n) => Number.isFinite(n));
+          if (!vals.length) return;
+          const min = Math.min(...vals);
+          const max = Math.max(...vals);
+          const bins = Math.min(10, Math.max(4, Math.ceil(Math.sqrt(vals.length))));
+          const step = (max - min) / bins || 1;
+          const counts = Array(bins).fill(0);
+          vals.forEach((v) => {
+            const bi = Math.min(bins - 1, Math.floor((v - min) / step));
+            counts[bi]++;
+          });
+          const maxC = Math.max(...counts, 1);
+          const bw = plotW / bins;
+          counts.forEach((c, i) => {
+            const bh = (c / maxC) * plotH;
+            ctx.fillStyle = palette[0];
+            ctx.fillRect(pad.left + i * bw + 3, pad.top + plotH - bh, Math.max(4, bw - 6), bh);
+            ctx.fillStyle = '#5c5349';
+            ctx.textAlign = 'center';
+            ctx.fillText(String((min + i * step).toFixed(1)), pad.left + i * bw + bw / 2, H - 20);
+            ctx.fillStyle = '#221f1b';
+            ctx.fillText(String(c), pad.left + i * bw + bw / 2, pad.top + plotH - bh - 5);
+          });
+          return;
+        }
+
+        if (type === 'scatter') {
+          const pts = rows
+            .map((r) => ({ x: Number(r[xIdx]), y: Number(r[yIdx]) }))
+            .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+          if (!pts.length) return;
+          const minX = Math.min(...pts.map((p) => p.x));
+          const maxX = Math.max(...pts.map((p) => p.x)) || minX + 1;
+          const minY = Math.min(...pts.map((p) => p.y));
+          const maxY = Math.max(...pts.map((p) => p.y)) || minY + 1;
+          ctx.strokeStyle = '#d6cec2';
+          ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+          pts.forEach((p, idx) => {
+            const cx = pad.left + ((p.x - minX) / (maxX - minX || 1)) * plotW;
+            const cy = pad.top + plotH - ((p.y - minY) / (maxY - minY || 1)) * plotH;
+            ctx.fillStyle = palette[idx % palette.length];
+            ctx.beginPath();
+            ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = '#5c5349';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${headers[xIdx]} vs ${headers[yIdx]}`, pad.left + plotW / 2, H - 16);
+          return;
+        }
+
+        // Group/aggregate by X label
+        const grouped = new Map<string, number>();
+        rows.forEach((r) => {
+          const label = (r[xIdx] || '(blank)').trim();
+          const num = Number(r[yIdx]);
+          grouped.set(label, (grouped.get(label) || 0) + (Number.isFinite(num) ? num : 1));
+        });
+        const entries = Array.from(grouped.entries()).slice(0, 14);
+        if (!entries.length) return;
+
+        if (type === 'pie') {
+          const total = entries.reduce((s, [, v]) => s + Math.max(0, v), 0) || 1;
+          const cx = W * 0.36;
+          const cy = H * 0.5;
+          const r = Math.min(cx - 24, cy - 24);
+          let angle = -Math.PI / 2;
+          entries.forEach(([label, val], idx) => {
+            const slice = (Math.max(0, val) / total) * Math.PI * 2;
+            ctx.fillStyle = palette[idx % palette.length];
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.arc(cx, cy, r, angle, angle + slice);
+            ctx.closePath();
+            ctx.fill();
+            angle += slice;
+
+            // Legend
+            const ly = 36 + idx * 22;
+            if (ly < H - 16) {
+              ctx.fillRect(W * 0.68, ly - 9, 12, 12);
+              ctx.fillStyle = '#221f1b';
+              ctx.textAlign = 'left';
+              ctx.fillText(`${label.slice(0, 18)} (${Math.round((val / total) * 100)}%)`, W * 0.68 + 18, ly + 1);
+            }
+          });
+          return;
+        }
+
+        const maxVal = Math.max(...entries.map(([, v]) => v), 1);
+        ctx.strokeStyle = '#e4ddd2';
+        for (let g = 0; g <= 4; g++) {
+          const gy = pad.top + (plotH * g) / 4;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, gy);
+          ctx.lineTo(W - pad.right, gy);
+          ctx.stroke();
+          ctx.fillStyle = '#756b5e';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(Number((maxVal * (1 - g / 4)).toFixed(1))), pad.left - 8, gy + 4);
+        }
+
+        const step = plotW / entries.length;
+        if (type === 'line') {
+          ctx.strokeStyle = palette[0];
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          entries.forEach(([, v], i) => {
+            const px = pad.left + step * i + step / 2;
+            const py = pad.top + plotH - (Math.max(0, v) / maxVal) * plotH;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+
+        entries.forEach(([label, val], i) => {
+          const px = pad.left + step * i;
+          const bh = (Math.max(0, val) / maxVal) * plotH;
+          if (type === 'bar') {
+            ctx.fillStyle = palette[i % palette.length];
+            const bw = Math.min(48, step * 0.68);
+            ctx.fillRect(px + (step - bw) / 2, pad.top + plotH - bh, bw, bh);
+          } else {
+            ctx.fillStyle = palette[0];
+            ctx.beginPath();
+            ctx.arc(px + step / 2, pad.top + plotH - bh, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#5c5349';
+          ctx.textAlign = 'center';
+          ctx.fillText(label.slice(0, 12), px + step / 2, H - 18);
+        });
+      };
+
+      const renderTableHtml = (headers: string[], rows: string[][], maxRows = 60): string => {
+        if (!headers.length) return '<div class="text-xs text-slate-muted py-4 text-center">No rows to display.</div>';
+        const slice = rows.slice(0, maxRows);
+        return `
+          <div class="rounded-xl border border-border-line overflow-x-auto max-h-96">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-page sticky top-0 border-b border-border-line">
+                <tr>
+                  <th class="px-2.5 py-2 font-mono text-slate-muted">#</th>
+                  ${headers.map((h) => `<th class="px-2.5 py-2 font-semibold text-ink whitespace-nowrap">${esc(h)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border-line/70">
+                ${slice
+                  .map(
+                    (r, rIdx) =>
+                      `<tr class="hover:bg-page/40">
+                        <td class="px-2.5 py-1.5 font-mono text-slate-muted">${rIdx + 1}</td>
+                        ${headers
+                          .map((_h, cIdx) => {
+                            const val = r[cIdx] ?? '';
+                            return `<td class="px-2.5 py-1.5 font-mono text-ink whitespace-nowrap max-w-[220px] truncate">${
+                              val === '' ? '<span class="italic text-slate-muted">empty</span>' : esc(val)
+                            }</td>`;
+                          })
+                          .join('')}
+                      </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+          ${rows.length > maxRows ? `<div class="text-[11px] text-slate-muted mt-1">Showing first ${maxRows} of ${rows.length} rows (full data included on copy/download).</div>` : ''}`;
+      };
+
+      const renderProfileHtml = (headers: string[], rows: string[][]): string => {
+        const profiles = profileCsv(headers, rows);
+        if (!profiles.length) return '<div class="text-xs text-slate-muted py-4 text-center">No columns to profile.</div>';
+        return `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${profiles
+              .map(
+                (p) =>
+                  `<div class="rounded-xl border border-border-line bg-page/45 p-3 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold text-ink">${esc(p.name)}</span>
+                      <span class="px-2 py-0.5 rounded-full bg-card border border-border-line font-mono text-[11px] text-brand">${esc(p.type)}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-[11px] font-mono text-slate-muted pt-1">
+                      <div>Unique: <span class="text-ink font-semibold">${p.unique}</span></div>
+                      <div>Missing: <span class="${p.missing > 0 ? 'text-red-600 font-semibold' : 'text-ink'}">${p.missing} (${p.missingPct}%)</span></div>
+                      <div>Non-empty: <span class="text-ink">${p.nonEmpty}</span></div>
+                    </div>
+                    ${
+                      p.type === 'number'
+                        ? `<div class="grid grid-cols-3 gap-2 text-[11px] font-mono text-slate-muted border-t border-border-line/70 pt-1.5">
+                            <div>Min/Max: <span class="text-ink">${p.min} / ${p.max}</span></div>
+                            <div>Mean/Med: <span class="text-ink">${p.mean} / ${p.median}</span></div>
+                            <div>Std/Outliers: <span class="text-ink">${p.stdDev} / ${p.outliers}</span></div>
+                          </div>`
+                        : ''
+                    }
+                    ${
+                      p.topValues.length
+                        ? `<div class="text-[11px] text-slate-muted pt-1 truncate">Top: ${p.topValues
+                            .map((tv) => `<span class="text-ink font-mono">${esc(tv.value)}</span> (${tv.count})`)
+                            .join(', ')}</div>`
+                        : ''
+                    }
+                  </div>`
+              )
+              .join('')}
+          </div>`;
+      };
+
+      const render = () => {
+        const raw = input.value;
+        const inDelim = inDelimEl?.value || 'auto';
+        const parsed = parseCsv(raw, inDelim, { trimCells: false, skipEmptyRows: true });
+        syncColumnSelectors(parsed.headers);
+
+        if (summaryEl) {
+          const delimName =
+            parsed.delimiter === '\t' ? 'Tab' : parsed.delimiter === ';' ? 'Semicolon' : parsed.delimiter === '|' ? 'Pipe' : 'Comma';
+          summaryEl.textContent = `${parsed.rows.length} rows · ${parsed.headers.length} cols · Delim: ${delimName}`;
+        }
+
+        let activeHeaders = parsed.headers;
+        let activeRows = parsed.rows.map((r) => parsed.headers.map((_, i) => r[i] ?? ''));
+
+        if (slug === 'csv-to-json') {
+          const fmt = selVal('data-cs-json-fmt') || 'objects';
+          const inferNum = opt('inferNum');
+          const minify = opt('minify');
+          const conv = (v: string) => (inferNum ? coerceVal(v) : v);
+
+          let data: unknown = [];
+          if (fmt === 'arrays') {
+            data = [activeHeaders, ...activeRows.map((r) => r.map(conv))];
+          } else if (fmt === 'keyed') {
+            const dict: Record<string, Record<string, unknown>> = {};
+            activeRows.forEach((r, idx) => {
+              const key = r[0] || `row_${idx + 1}`;
+              const obj: Record<string, unknown> = {};
+              activeHeaders.forEach((h, i) => {
+                obj[h] = conv(r[i] ?? '');
+              });
+              dict[key] = obj;
+            });
+            data = dict;
+          } else {
+            data = activeRows.map((r) => {
+              const obj: Record<string, unknown> = {};
+              activeHeaders.forEach((h, i) => {
+                obj[h] = conv(r[i] ?? '');
+              });
+              return obj;
+            });
+          }
+          lastOutputText = minify ? JSON.stringify(data) : JSON.stringify(data, null, 2);
+          if (output) output.value = lastOutputText;
+          viewEl.innerHTML = '';
+          return;
+        }
+
+        if (slug === 'tsv-to-csv' || slug === 'csv-to-tsv' || slug === 'csv-delimiter-converter' || slug === 'csv-formatter') {
+          const trim = opt('trim');
+          const quoteAll = opt('quoteAll');
+          const cleanHeaders = trim ? activeHeaders.map((h) => h.trim()) : activeHeaders;
+          const cleanRows = trim ? activeRows.map((r) => r.map((c) => c.trim())) : activeRows;
+          const outDelim =
+            slug === 'csv-to-tsv'
+              ? '\t'
+              : slug === 'tsv-to-csv' || slug === 'csv-formatter'
+                ? ','
+                : selVal('data-cs-out-delim') || ',';
+          lastOutputText = cleanHeaders.length ? serializeCsv(cleanHeaders, cleanRows, outDelim, quoteAll) : '';
+          if (output) output.value = lastOutputText;
+          viewEl.innerHTML = renderTableHtml(cleanHeaders, cleanRows, 25);
+          return;
+        }
+
+        if (slug === 'csv-validator') {
+          const ok = !parsed.unclosedQuote && parsed.raggedRows.length === 0 && parsed.duplicateHeaders.length === 0 && activeHeaders.length > 0;
+          lastOutputText = serializeCsv(activeHeaders, activeRows, ',');
+          viewEl.innerHTML = `
+            <div class="rounded-xl border ${ok ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-red-500/40 bg-red-500/5'} p-3.5 text-xs space-y-1.5">
+              <div class="font-semibold ${ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}">
+                ${raw.trim() ? (ok ? 'Valid CSV structure — 0 syntax or ragged-row issues.' : 'Issues detected in CSV input:') : 'Paste CSV to validate.'}
+              </div>
+              ${parsed.unclosedQuote ? '<div>Unclosed double quote detected before end of input.</div>' : ''}
+              ${parsed.duplicateHeaders.length ? `<div>Duplicate headers: ${parsed.duplicateHeaders.map(esc).join(', ')}</div>` : ''}
+              ${parsed.raggedRows.map((rr) => `<div>Line ${rr.rowNumber}: expected ${rr.expected} cells, found ${rr.actual}.</div>`).join('')}
+            </div>
+            ${renderTableHtml(activeHeaders, activeRows, 30)}`;
+          return;
+        }
+
+        if (slug === 'csv-cleaner' || (isStudio && studioTab === 'clean')) {
+          const trim = opt('trim');
+          const dedupe = opt('dedupe');
+          const dropEmptyRows = opt('dropEmptyRows');
+          const caseMode = selVal('data-cs-case') || 'keep';
+
+          let rows = activeRows.map((r) => r.map((c) => applyTextCase(trim ? c.trim() : c, caseMode)));
+          if (dropEmptyRows) rows = rows.filter((r) => r.some((c) => c.trim() !== ''));
+          if (dedupe) {
+            const seen = new Set<string>();
+            rows = rows.filter((r) => {
+              const k = JSON.stringify(r);
+              if (seen.has(k)) return false;
+              seen.add(k);
+              return true;
+            });
+          }
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, rows, ',') : '';
+          viewEl.innerHTML = `<div class="text-xs text-slate-muted">Cleaned output: <span class="font-semibold text-ink">${rows.length}</span> of ${activeRows.length} rows kept.</div>${renderTableHtml(activeHeaders, rows)}`;
+          return;
+        }
+
+        if (slug === 'csv-duplicates') {
+          const colChoice = selVal('data-cs-dup-col') || '__all__';
+          const ignoreCase = opt('ignoreCase');
+          const removeDups = opt('removeDups');
+          const seen = new Set<string>();
+          const uniqueRows: string[][] = [];
+          const dupRows: { rowNum: number; row: string[] }[] = [];
+
+          activeRows.forEach((r, idx) => {
+            const rawKey = colChoice === '__all__' ? r.join('\u0000') : (r[Number(colChoice)] ?? '');
+            const key = ignoreCase ? rawKey.toLowerCase() : rawKey;
+            if (seen.has(key)) dupRows.push({ rowNum: idx + 2, row: r });
+            else {
+              seen.add(key);
+              uniqueRows.push(r);
+            }
+          });
+
+          const targetRows = removeDups ? uniqueRows : activeRows;
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, targetRows, ',') : '';
+          viewEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/45 p-3 text-xs flex flex-wrap gap-4">
+              <span>Unique rows: <strong class="text-ink">${uniqueRows.length}</strong></span>
+              <span>Duplicate rows found: <strong class="text-brand">${dupRows.length}</strong></span>
+            </div>
+            ${renderTableHtml(activeHeaders, targetRows)}`;
+          return;
+        }
+
+        if (slug === 'csv-missing') {
+          const mode = selVal('data-cs-missing-mode') || 'report';
+          const fillVal = selVal('data-cs-fill-val') || 'N/A';
+          const profiles = profileCsv(activeHeaders, activeRows);
+
+          let outRows = activeRows;
+          if (mode === 'drop') outRows = activeRows.filter((r) => r.every((c) => c.trim() !== ''));
+          else if (mode === 'fill') outRows = activeRows.map((r) => r.map((c) => (c.trim() === '' ? fillVal : c)));
+
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, outRows, ',') : '';
+          viewEl.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              ${profiles
+                .map(
+                  (p) =>
+                    `<div class="rounded-lg border border-border-line bg-page/45 p-2.5">
+                      <div class="font-semibold text-ink truncate">${esc(p.name)}</div>
+                      <div class="font-mono mt-0.5 ${p.missing > 0 ? 'text-red-600 font-semibold' : 'text-emerald-700 dark:text-emerald-400'}">${p.missing} missing (${p.missingPct}%)</div>
+                    </div>`
+                )
+                .join('')}
+            </div>
+            ${renderTableHtml(activeHeaders, outRows)}`;
+          return;
+        }
+
+        if (slug === 'csv-split-column') {
+          const colIdx = Math.max(0, Number(selVal('data-cs-split-col') || 0));
+          const sep = selVal('data-cs-split-sep') || ' ';
+          const keepOrig = opt('keepOrigSplit');
+          const origName = activeHeaders[colIdx] || 'col';
+          const partsMatrix = activeRows.map((r) => (r[colIdx] ?? '').split(sep));
+          const maxParts = Math.max(2, ...partsMatrix.map((p) => p.length));
+          const newCols = Array.from({ length: maxParts }, (_, k) => `${origName}_${k + 1}`);
+
+          const newHeaders = [
+            ...activeHeaders.slice(0, colIdx),
+            ...(keepOrig ? [origName] : []),
+            ...newCols,
+            ...activeHeaders.slice(colIdx + 1)
+          ];
+          const newRows = activeRows.map((r, rIdx) => {
+            const splitCells = Array.from({ length: maxParts }, (_, k) => (partsMatrix[rIdx][k] ?? '').trim());
+            return [
+              ...r.slice(0, colIdx),
+              ...(keepOrig ? [r[colIdx] ?? ''] : []),
+              ...splitCells,
+              ...r.slice(colIdx + 1)
+            ];
+          });
+          lastOutputText = newHeaders.length ? serializeCsv(newHeaders, newRows, ',') : '';
+          viewEl.innerHTML = renderTableHtml(newHeaders, newRows);
+          return;
+        }
+
+        if (slug === 'csv-merge-columns') {
+          const newName = selVal('data-cs-merge-name').trim() || 'merged';
+          const sep = selVal('data-cs-merge-sep');
+          const dropSources = opt('dropMerged');
+          const checkedIndices = Array.from(root.querySelectorAll<HTMLInputElement>('[data-cs-merge-idx]:checked')).map((el) =>
+            Number(el.dataset.csMergeIdx)
+          );
+          const idxSet = new Set(checkedIndices);
+          const keptIndices = dropSources ? activeHeaders.map((_, i) => i).filter((i) => !idxSet.has(i)) : activeHeaders.map((_, i) => i);
+          const newHeaders = [...keptIndices.map((i) => activeHeaders[i]), newName];
+          const newRows = activeRows.map((r) => {
+            const mergedVal = checkedIndices
+              .map((i) => (r[i] ?? '').trim())
+              .filter(Boolean)
+              .join(sep);
+            return [...keptIndices.map((i) => r[i] ?? ''), mergedVal];
+          });
+          lastOutputText = newHeaders.length ? serializeCsv(newHeaders, newRows, ',') : '';
+          viewEl.innerHTML = renderTableHtml(newHeaders, newRows);
+          return;
+        }
+
+        if (slug === 'csv-sort-filter') {
+          const sortIdx = Math.max(0, Number(selVal('data-cs-sort-col') || 0));
+          const sortDir = selVal('data-cs-sort-dir') || 'asc';
+          const filterCol = selVal('data-cs-filter-col') || '__any__';
+          const q = selVal('data-cs-filter-q').trim();
+
+          let rows = activeRows.filter((r) => {
+            if (!q) return true;
+            const cells = filterCol === '__any__' ? r : [r[Number(filterCol)] ?? ''];
+            const gt = q.match(/^>\s*(-?\d+(?:\.\d+)?)$/);
+            const lt = q.match(/^<\s*(-?\d+(?:\.\d+)?)$/);
+            const eq = q.match(/^=\s*(.+)$/);
+            if (gt) return cells.some((c) => c.trim() !== '' && Number(c) > Number(gt[1]));
+            if (lt) return cells.some((c) => c.trim() !== '' && Number(c) < Number(lt[1]));
+            if (eq) return cells.some((c) => c.toLowerCase() === eq[1].toLowerCase());
+            return cells.some((c) => c.toLowerCase().includes(q.toLowerCase()));
+          });
+
+          rows = [...rows].sort((a, b) => {
+            const va = a[sortIdx] ?? '';
+            const vb = b[sortIdx] ?? '';
+            const na = Number(va);
+            const nb = Number(vb);
+            const cmp =
+              va.trim() !== '' && vb.trim() !== '' && Number.isFinite(na) && Number.isFinite(nb)
+                ? na - nb
+                : va.localeCompare(vb);
+            return sortDir === 'desc' ? -cmp : cmp;
+          });
+
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, rows, ',') : '';
+          viewEl.innerHTML = `<div class="text-xs text-slate-muted">${rows.length} matching row(s)</div>${renderTableHtml(activeHeaders, rows)}`;
+          return;
+        }
+
+        if (slug === 'csv-analyzer' || (isStudio && studioTab === 'profile')) {
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, activeRows, ',') : '';
+          viewEl.innerHTML = renderProfileHtml(activeHeaders, activeRows);
+          return;
+        }
+
+        if (isChartMode || (isStudio && studioTab === 'chart')) {
+          lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, activeRows, ',') : '';
+          drawChart(activeHeaders, activeRows);
+          viewEl.innerHTML = '';
+          return;
+        }
+
+        if (isStudio && studioTab === 'export') {
+          const jsonObjs = activeRows.map((r) => {
+            const obj: Record<string, unknown> = {};
+            activeHeaders.forEach((h, i) => {
+              obj[h] = coerceVal(r[i] ?? '');
+            });
+            return obj;
+          });
+          if (studioJsonOut) studioJsonOut.value = JSON.stringify(jsonObjs, null, 2);
+          viewEl.innerHTML = '';
+          return;
+        }
+
+        lastOutputText = activeHeaders.length ? serializeCsv(activeHeaders, activeRows, ',') : '';
+        viewEl.innerHTML = renderTableHtml(activeHeaders, activeRows);
+      };
+
+      // Studio tabs
+      root.querySelectorAll<HTMLButtonElement>('[data-cs-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          studioTab = btn.dataset.csTab || 'table';
+          root.querySelectorAll<HTMLButtonElement>('[data-cs-tab]').forEach((b) => {
+            const active = b.dataset.csTab === studioTab;
+            b.className = active
+              ? 'px-3 py-1.5 rounded-lg bg-card font-semibold text-ink shadow-xs cursor-pointer'
+              : 'px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer';
+          });
+          cleanBar?.classList.toggle('hidden', studioTab !== 'clean');
+          chartWrap?.classList.toggle('hidden', studioTab !== 'chart');
+          studioJsonWrap?.classList.toggle('hidden', studioTab !== 'export');
+          render();
+        });
+      });
+
+      input.addEventListener('input', render);
+      root.querySelectorAll('input, select').forEach((ctrl) => {
+        if (ctrl === input || ctrl === fileEl) return;
+        ctrl.addEventListener('change', render);
+        ctrl.addEventListener('input', render);
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        input.value = await f.text();
+        render();
+      });
+
+      sampleBtn?.addEventListener('click', () => {
+        input.value = slug === 'tsv-to-csv' ? SAMPLE_TSV : SAMPLE_CSV;
+        render();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        input.value = '';
+        render();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(lastOutputText);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      copyJsonBtn?.addEventListener('click', async () => {
+        if (!studioJsonOut) return;
+        await navigator.clipboard.writeText(studioJsonOut.value);
+        const prev = copyJsonBtn.textContent;
+        copyJsonBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyJsonBtn.textContent = prev;
+        }, 1200);
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        const blob = new Blob([lastOutputText], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug || 'data'}.${lastDownloadExt}`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      chartDlBtn?.addEventListener('click', () => {
+        if (!canvas) return;
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'csv-chart.png';
+        a.click();
+      });
+
+      // Load sample immediately on Studio & Chart for instant preview
+      if (isStudio || isChartMode) {
+        input.value = SAMPLE_CSV;
+      }
+      render();
+    });
+  };
+
+  initCsvWorkspace();
+  document.addEventListener('astro:page-load', initCsvWorkspace);
+</script>

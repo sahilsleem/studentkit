@@ -1,0 +1,533 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-business-doc data-slug={slug}>
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs text-ink">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Currency:</span>
+        <select data-bd-currency class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="$">USD ($)</option>
+          <option value="€">EUR (€)</option>
+          <option value="£">GBP (£)</option>
+          <option value="₹">INR (₹)</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5" data-bd-tax-wrap>
+        <span class="text-slate-muted font-semibold">Tax %:</span>
+        <input type="number" data-bd-tax value="10" min="0" max="100" step="0.5" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+      <label class="inline-flex items-center gap-1.5" data-bd-disc-wrap>
+        <span class="text-slate-muted font-semibold">Discount %:</span>
+        <input type="number" data-bd-disc value="0" min="0" max="100" step="0.5" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" data-bd-sample class="sk-btn py-1.5 px-3 text-xs">Reset Sample</button>
+      <button type="button" data-bd-dl-html class="sk-btn py-1.5 px-3 text-xs">Download HTML</button>
+      <button type="button" data-bd-print class="sk-btn-primary py-1.5 px-3 text-xs">Print / Save PDF</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Editor Inputs -->
+    <div class="lg:col-span-5 space-y-3 text-xs text-ink">
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1" data-bd-num-label>Document #</span>
+          <input type="text" data-bd-docnum class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" />
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1">Issue Date</span>
+          <input type="date" data-bd-date class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" />
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1" data-bd-due-label>Due / Valid Date</span>
+          <input type="date" data-bd-due class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" />
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1" data-bd-extra-label>Reference / Method</span>
+          <input type="text" data-bd-extra class="w-full px-2.5 py-1.5 rounded-lg border border-border-line text-xs" />
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1" data-bd-from-label>From (Sender)</span>
+          <textarea data-bd-from rows="3" class="w-full p-2.5 rounded-lg border border-border-line text-xs"></textarea>
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1" data-bd-to-label>To (Client / Recipient)</span>
+          <textarea data-bd-to rows="3" class="w-full p-2.5 rounded-lg border border-border-line text-xs"></textarea>
+        </label>
+      </div>
+
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-slate-muted" data-bd-items-label>Line Items</span>
+          <button type="button" data-bd-add-row class="text-brand font-semibold hover:underline cursor-pointer">+ Add Row</button>
+        </div>
+        <div data-bd-items class="space-y-2"></div>
+      </div>
+
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Notes / Terms</span>
+        <textarea data-bd-notes rows="2" class="w-full p-2.5 rounded-lg border border-border-line text-xs"></textarea>
+      </label>
+    </div>
+
+    <!-- Live A4 Document Sheet Preview -->
+    <div class="lg:col-span-7">
+      <div
+        data-bd-preview
+        class="rounded-2xl border border-border-line bg-white text-stone-900 p-5 sm:p-7 shadow-xs space-y-5 text-xs overflow-x-auto"
+      ></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  interface DocItem {
+    desc: string;
+    qty: number;
+    rate: number;
+  }
+
+  interface DocPreset {
+    heading: string;
+    numLabel: string;
+    docNum: string;
+    dueLabel: string;
+    extraLabel: string;
+    extraVal: string;
+    fromLabel: string;
+    toLabel: string;
+    hidePrices?: boolean;
+    qtyLabel?: string;
+    rateLabel?: string;
+    items: DocItem[];
+    notes: string;
+  }
+
+  const PRESETS: Record<string, DocPreset> = {
+    'invoice-generator': {
+      heading: 'INVOICE',
+      numLabel: 'Invoice #',
+      docNum: 'INV-2026-042',
+      dueLabel: 'Due Date',
+      extraLabel: 'Payment Terms',
+      extraVal: 'Net 14 Days',
+      fromLabel: 'From (Business)',
+      toLabel: 'Bill To (Client)',
+      items: [
+        { desc: 'UI/UX Landing Page Redesign', qty: 1, rate: 850 },
+        { desc: 'Frontend Responsive Build', qty: 12, rate: 65 }
+      ],
+      notes: 'Thank you for your business. Please remit payment by the due date.'
+    },
+    'receipt-generator': {
+      heading: 'PAYMENT RECEIPT',
+      numLabel: 'Receipt #',
+      docNum: 'REC-8821',
+      dueLabel: 'Payment Date',
+      extraLabel: 'Payment Method',
+      extraVal: 'Card •••• 4242 (PAID)',
+      fromLabel: 'Issued By',
+      toLabel: 'Received From',
+      items: [
+        { desc: 'Design Consultation Session', qty: 2, rate: 120 },
+        { desc: 'Brand Assets Package', qty: 1, rate: 250 }
+      ],
+      notes: 'Payment received in full. Keep this receipt for your records.'
+    },
+    'quote-generator': {
+      heading: 'PRICE QUOTE',
+      numLabel: 'Quote #',
+      docNum: 'QUO-2026-19',
+      dueLabel: 'Valid Until',
+      extraLabel: 'Prepared By',
+      extraVal: 'Project Team',
+      fromLabel: 'Vendor',
+      toLabel: 'Prepared For',
+      items: [
+        { desc: 'Data Analytics Dashboard Setup', qty: 1, rate: 1200 },
+        { desc: 'Monthly Maintenance & Support', qty: 3, rate: 180 }
+      ],
+      notes: 'This estimate is valid until the expiration date listed above.'
+    },
+    'bill-generator': {
+      heading: 'CUSTOMER BILL',
+      numLabel: 'Bill #',
+      docNum: 'BILL-1045',
+      dueLabel: 'Billing Date',
+      extraLabel: 'Status',
+      extraVal: 'Due on Receipt',
+      fromLabel: 'Merchant',
+      toLabel: 'Customer',
+      items: [
+        { desc: 'Tutoring & Exam Prep (Hours)', qty: 4, rate: 45 },
+        { desc: 'Printed Study Workbook', qty: 2, rate: 18 }
+      ],
+      notes: 'Thank you!'
+    },
+    'expense-report': {
+      heading: 'EXPENSE REPORT',
+      numLabel: 'Report #',
+      docNum: 'EXP-2026-07',
+      dueLabel: 'Submitted Date',
+      extraLabel: 'Department / Project',
+      extraVal: 'Campus Research Lab',
+      fromLabel: 'Employee / Student',
+      toLabel: 'Approve / Reimburse To',
+      qtyLabel: 'Qty / Days',
+      rateLabel: 'Amount',
+      items: [
+        { desc: 'Conference Train Ticket (Receipt #412)', qty: 1, rate: 74.5 },
+        { desc: 'Hardware Lab Components', qty: 3, rate: 29.0 }
+      ],
+      notes: 'Receipts attached for reimbursement approval.'
+    },
+    'packing-slip': {
+      heading: 'PACKING SLIP',
+      numLabel: 'Order #',
+      docNum: 'ORD-5509',
+      dueLabel: 'Ship Date',
+      extraLabel: 'Carrier / Tracking',
+      extraVal: 'UPS Ground #1Z999AA1',
+      fromLabel: 'Ship From',
+      toLabel: 'Ship To',
+      hidePrices: true,
+      qtyLabel: 'Qty Shipped',
+      items: [
+        { desc: 'SKU-101 · Ergonomic Notebook Stand', qty: 2, rate: 0 },
+        { desc: 'SKU-204 · USB-C Hub Adapter', qty: 4, rate: 0 }
+      ],
+      notes: 'Please inspect package contents upon delivery and report discrepancies within 48 hours.'
+    },
+    'invoice-hours': {
+      heading: 'TIMESHEET INVOICE',
+      numLabel: 'Invoice #',
+      docNum: 'TS-2026-11',
+      dueLabel: 'Due Date',
+      extraLabel: 'Billing Period',
+      extraVal: 'Week Ending Dec 10',
+      fromLabel: 'Contractor / Freelancer',
+      toLabel: 'Client',
+      qtyLabel: 'Hours',
+      rateLabel: 'Hourly Rate',
+      items: [
+        { desc: 'Mon–Tue: API Integration & Testing', qty: 9.5, rate: 75 },
+        { desc: 'Wed–Thu: UI Components & Accessibility', qty: 11, rate: 75 }
+      ],
+      notes: 'Total billable hours verified against sprint log.'
+    },
+    'purchase-order': {
+      heading: 'PURCHASE ORDER',
+      numLabel: 'PO #',
+      docNum: 'PO-2026-308',
+      dueLabel: 'Delivery By',
+      extraLabel: 'Shipping Terms',
+      extraVal: 'FOB Destination',
+      fromLabel: 'Buyer (Organization)',
+      toLabel: 'Vendor / Supplier',
+      items: [
+        { desc: 'Lab Beaker Set (500ml)', qty: 20, rate: 14.5 },
+        { desc: 'Digital Precision Scale', qty: 4, rate: 89.0 }
+      ],
+      notes: 'Reference PO number on all packing slips and vendor invoices.'
+    },
+    'proforma-invoice': {
+      heading: 'PROFORMA INVOICE',
+      numLabel: 'Proforma #',
+      docNum: 'PI-2026-088',
+      dueLabel: 'Valid Until',
+      extraLabel: 'Incoterms',
+      extraVal: 'CIF · Pre-shipment',
+      fromLabel: 'Exporter / Seller',
+      toLabel: 'Importer / Buyer',
+      items: [
+        { desc: 'Modular Sensor Kit (HS 9031)', qty: 25, rate: 42 },
+        { desc: 'Export Packaging & Insurance', qty: 1, rate: 95 }
+      ],
+      notes: 'Preliminary proforma invoice for customs clearance and advance payment approval.'
+    },
+    'credit-note': {
+      heading: 'CREDIT NOTE',
+      numLabel: 'Credit Note #',
+      docNum: 'CN-2026-014',
+      dueLabel: 'Issue Date',
+      extraLabel: 'Original Invoice Ref',
+      extraVal: 'INV-2026-031',
+      fromLabel: 'Issued By',
+      toLabel: 'Credit To (Customer)',
+      items: [
+        { desc: 'Refund: Returned Unused License Seat', qty: 1, rate: 150 },
+        { desc: 'Billing Overcharge Adjustment', qty: 1, rate: 45 }
+      ],
+      notes: 'This credit note reduces the balance due on your referenced invoice.'
+    }
+  };
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initBusinessDocs = () => {
+    document.querySelectorAll<HTMLElement>('[data-business-doc]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'invoice-generator';
+      const preset = PRESETS[slug] || PRESETS['invoice-generator'];
+
+      const currencyEl = root.querySelector<HTMLSelectElement>('[data-bd-currency]')!;
+      const taxEl = root.querySelector<HTMLInputElement>('[data-bd-tax]')!;
+      const discEl = root.querySelector<HTMLInputElement>('[data-bd-disc]')!;
+      const taxWrap = root.querySelector<HTMLElement>('[data-bd-tax-wrap]');
+      const discWrap = root.querySelector<HTMLElement>('[data-bd-disc-wrap]');
+
+      const docNumEl = root.querySelector<HTMLInputElement>('[data-bd-docnum]')!;
+      const dateEl = root.querySelector<HTMLInputElement>('[data-bd-date]')!;
+      const dueEl = root.querySelector<HTMLInputElement>('[data-bd-due]')!;
+      const extraEl = root.querySelector<HTMLInputElement>('[data-bd-extra]')!;
+      const fromEl = root.querySelector<HTMLTextAreaElement>('[data-bd-from]')!;
+      const toEl = root.querySelector<HTMLTextAreaElement>('[data-bd-to]')!;
+      const notesEl = root.querySelector<HTMLTextAreaElement>('[data-bd-notes]')!;
+      const itemsWrap = root.querySelector<HTMLElement>('[data-bd-items]')!;
+      const previewEl = root.querySelector<HTMLElement>('[data-bd-preview]')!;
+
+      // Set labels
+      const setTxt = (sel: string, txt: string) => {
+        const el = root.querySelector(sel);
+        if (el) el.textContent = txt;
+      };
+      setTxt('[data-bd-num-label]', preset.numLabel);
+      setTxt('[data-bd-due-label]', preset.dueLabel);
+      setTxt('[data-bd-extra-label]', preset.extraLabel);
+      setTxt('[data-bd-from-label]', preset.fromLabel);
+      setTxt('[data-bd-to-label]', preset.toLabel);
+
+      if (preset.hidePrices) {
+        taxWrap?.classList.add('hidden');
+        discWrap?.classList.add('hidden');
+      }
+
+      let items: DocItem[] = [];
+
+      const loadSample = () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const dueDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+        docNumEl.value = preset.docNum;
+        dateEl.value = today;
+        dueEl.value = dueDate;
+        extraEl.value = preset.extraVal;
+        fromEl.value = 'Northstar Studio\n420 University Ave\nbilling@northstar.example';
+        toEl.value = 'Acme Research Group\n85 Harbor Way\naccounts@acme.example';
+        notesEl.value = preset.notes;
+        items = preset.items.map((it) => ({ ...it }));
+        renderItemsEditor();
+        renderSheet();
+      };
+
+      const renderItemsEditor = () => {
+        itemsWrap.innerHTML = '';
+        items.forEach((it, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center gap-1.5 rounded-xl border border-border-line bg-page/55 p-2';
+
+          const descIn = document.createElement('input');
+          descIn.type = 'text';
+          descIn.value = it.desc;
+          descIn.placeholder = 'Description';
+          descIn.className = 'flex-1 min-w-[140px] px-2 py-1 rounded-lg border border-border-line bg-card text-xs';
+          descIn.addEventListener('input', () => {
+            items[idx].desc = descIn.value;
+            renderSheet();
+          });
+
+          const qtyIn = document.createElement('input');
+          qtyIn.type = 'number';
+          qtyIn.step = 'any';
+          qtyIn.min = '0';
+          qtyIn.value = String(it.qty);
+          qtyIn.className = 'w-16 px-2 py-1 rounded-lg border border-border-line bg-card text-xs font-mono text-right';
+          qtyIn.title = preset.qtyLabel || 'Qty';
+          qtyIn.addEventListener('input', () => {
+            items[idx].qty = Number(qtyIn.value || 0);
+            renderSheet();
+          });
+
+          row.append(descIn, qtyIn);
+
+          if (!preset.hidePrices) {
+            const rateIn = document.createElement('input');
+            rateIn.type = 'number';
+            rateIn.step = 'any';
+            rateIn.min = '0';
+            rateIn.value = String(it.rate);
+            rateIn.className = 'w-20 px-2 py-1 rounded-lg border border-border-line bg-card text-xs font-mono text-right';
+            rateIn.title = preset.rateLabel || 'Price';
+            rateIn.addEventListener('input', () => {
+              items[idx].rate = Number(rateIn.value || 0);
+              renderSheet();
+            });
+            row.append(rateIn);
+          }
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = '×';
+          delBtn.className = 'px-1.5 font-bold text-slate-muted hover:text-red-600 cursor-pointer';
+          delBtn.addEventListener('click', () => {
+            if (items.length <= 1) return;
+            items.splice(idx, 1);
+            renderItemsEditor();
+            renderSheet();
+          });
+          row.append(delBtn);
+          itemsWrap.appendChild(row);
+        });
+      };
+
+      const renderSheet = () => {
+        const cur = currencyEl.value || '$';
+        const taxPct = Math.max(0, Number(taxEl.value || 0));
+        const discPct = Math.max(0, Number(discEl.value || 0));
+
+        const subtotal = items.reduce((s, it) => s + it.qty * it.rate, 0);
+        const discAmt = subtotal * (discPct / 100);
+        const taxable = Math.max(0, subtotal - discAmt);
+        const taxAmt = taxable * (taxPct / 100);
+        const total = taxable + taxAmt;
+        const fmt = (n: number) => `${cur}${n.toFixed(2)}`;
+
+        previewEl.innerHTML = `
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
+            <div>
+              <h2 class="text-xl font-black tracking-tight text-stone-900">${esc(preset.heading)}</h2>
+              <div class="text-stone-500 font-mono mt-0.5">${esc(preset.numLabel)} ${esc(docNumEl.value)}</div>
+            </div>
+            <div class="text-right space-y-0.5 text-[11px] text-stone-600">
+              <div><strong class="text-stone-900">Date:</strong> ${esc(dateEl.value)}</div>
+              <div><strong class="text-stone-900">${esc(preset.dueLabel)}:</strong> ${esc(dueEl.value)}</div>
+              <div><strong class="text-stone-900">${esc(preset.extraLabel)}:</strong> ${esc(extraEl.value)}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">${esc(preset.fromLabel)}</div>
+              <div class="whitespace-pre-line text-stone-800 leading-relaxed">${esc(fromEl.value)}</div>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">${esc(preset.toLabel)}</div>
+              <div class="whitespace-pre-line text-stone-800 leading-relaxed">${esc(toEl.value)}</div>
+            </div>
+          </div>
+
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-stone-200 text-[11px] uppercase tracking-wider text-stone-500">
+                <th class="py-2 pr-3">Description</th>
+                <th class="py-2 px-2 text-right">${esc(preset.qtyLabel || 'Qty')}</th>
+                ${preset.hidePrices ? '' : `<th class="py-2 px-2 text-right">${esc(preset.rateLabel || 'Price')}</th><th class="py-2 pl-2 text-right">Amount</th>`}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-stone-100">
+              ${items
+                .map(
+                  (it) => `<tr>
+                    <td class="py-2.5 pr-3 font-medium text-stone-900">${esc(it.desc)}</td>
+                    <td class="py-2.5 px-2 text-right font-mono">${it.qty}</td>
+                    ${
+                      preset.hidePrices
+                        ? ''
+                        : `<td class="py-2.5 px-2 text-right font-mono">${fmt(it.rate)}</td>
+                           <td class="py-2.5 pl-2 text-right font-mono font-semibold text-stone-900">${fmt(it.qty * it.rate)}</td>`
+                    }
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+
+          ${
+            preset.hidePrices
+              ? ''
+              : `<div class="flex justify-end">
+                  <div class="w-60 space-y-1.5 border-t border-stone-200 pt-3">
+                    <div class="flex justify-between text-stone-600"><span>Subtotal</span><span class="font-mono">${fmt(subtotal)}</span></div>
+                    ${discPct > 0 ? `<div class="flex justify-between text-stone-600"><span>Discount (${discPct}%)</span><span class="font-mono">-${fmt(discAmt)}</span></div>` : ''}
+                    ${taxPct > 0 ? `<div class="flex justify-between text-stone-600"><span>Tax (${taxPct}%)</span><span class="font-mono">${fmt(taxAmt)}</span></div>` : ''}
+                    <div class="flex justify-between text-sm font-black text-stone-900 border-t border-stone-300 pt-1.5">
+                      <span>${slug === 'credit-note' ? 'Total Credit' : 'Total'}</span>
+                      <span class="font-mono">${fmt(total)}</span>
+                    </div>
+                  </div>
+                </div>`
+          }
+
+          ${notesEl.value.trim() ? `<div class="border-t border-stone-200 pt-3 text-[11px] text-stone-500 whitespace-pre-line">${esc(notesEl.value)}</div>` : ''}`;
+      };
+
+      [currencyEl, taxEl, discEl, docNumEl, dateEl, dueEl, extraEl, fromEl, toEl, notesEl].forEach((el) => {
+        el.addEventListener('input', renderSheet);
+        el.addEventListener('change', renderSheet);
+      });
+
+      root.querySelector('[data-bd-add-row]')?.addEventListener('click', () => {
+        items.push({ desc: 'Additional item', qty: 1, rate: 50 });
+        renderItemsEditor();
+        renderSheet();
+      });
+
+      root.querySelector('[data-bd-sample]')?.addEventListener('click', loadSample);
+
+      const buildStandaloneHtml = () =>
+        `<!doctype html><html><head><meta charset="utf-8"><title>${esc(preset.heading)} ${esc(docNumEl.value)}</title><style>body{font-family:Inter,system-ui,sans-serif;max-width:760px;margin:32px auto;padding:24px;color:#1c1917;font-size:13px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{padding:8px 6px;border-bottom:1px solid #e7e5e4}th{text-transform:uppercase;font-size:11px;color:#78716c;border-bottom:2px solid #d6d3d1}.font-mono{font-family:ui-monospace,monospace}.text-right{text-align:right}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.flex{display:flex;justify-content:space-between}.w-60{width:240px;margin-left:auto}</style></head><body>${previewEl.innerHTML}</body></html>`;
+
+      root.querySelector('[data-bd-dl-html]')?.addEventListener('click', () => {
+        const blob = new Blob([buildStandaloneHtml()], { type: 'text/html;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${docNumEl.value || slug}.html`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      root.querySelector('[data-bd-print]')?.addEventListener('click', () => {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentDocument;
+        if (doc) {
+          doc.open();
+          doc.write(buildStandaloneHtml());
+          doc.close();
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        }
+        setTimeout(() => iframe.remove(), 1500);
+      });
+
+      loadSample();
+    });
+  };
+
+  initBusinessDocs();
+  document.addEventListener('astro:page-load', initBusinessDocs);
+</script>

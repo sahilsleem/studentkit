@@ -2,16 +2,19 @@
 import Layout from './Layout.astro';
 import type { Tool } from '../data/registry';
 import { getCategorySlug } from '../data/registry';
+import { getCategoryVisual } from '../data/categoryStyles';
 import { getRelatedTools } from '../utils/relatedTools';
 import { toolContent } from '../data/toolContent';
 import AdSlot from '../components/AdSlot.astro';
+import ToolCard from '../components/ToolCard.astro';
 
 export interface Props {
   tool: Tool;
 }
 
 const { tool } = Astro.props;
-
+const categorySlug = getCategorySlug(tool.category);
+const visual = getCategoryVisual(categorySlug);
 const relatedTools = getRelatedTools(tool, 3);
 
 const breadcrumbSchema = {
@@ -28,7 +31,7 @@ const breadcrumbSchema = {
       "@type": "ListItem",
       "position": 2,
       "name": tool.category,
-      "item": `https://studentkit.in/category/${getCategorySlug(tool.category)}`
+      "item": `https://studentkit.in/category/${categorySlug}`
     },
     {
       "@type": "ListItem",
@@ -53,51 +56,66 @@ const appSchema = {
 <Layout
   title={tool.seoTitle || tool.title}
   description={tool.seoDescription || tool.description}
+  isToolPage={true}
+  backHref={`/category/${categorySlug}`}
+  backLabel={tool.category}
 >
   <Fragment slot="head">
     <script type="application/ld+json" set:html={JSON.stringify(breadcrumbSchema)}></script>
     <script type="application/ld+json" set:html={JSON.stringify(appSchema)}></script>
   </Fragment>
 
-  <div class="max-w-4xl mx-auto">
-    <!-- Breadcrumbs -->
-    <nav class="flex text-xs text-slate-muted mb-3" aria-label="Breadcrumb">
-      <ol class="inline-flex items-center space-x-1 sm:space-x-1.5">
-        <li class="inline-flex items-center">
-          <a href="/" class="inline-flex items-center hover:text-brand transition-colors">
-            <svg class="w-3.5 h-3.5 mr-1 text-slate-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-            </svg>
-            Home
-          </a>
-        </li>
+  <div class="max-w-5xl mx-auto">
+    <!-- Breadcrumbs (Desktop) -->
+    <nav class="hidden lg:flex items-center text-xs text-slate-muted mb-4 overflow-x-auto whitespace-nowrap" aria-label="Breadcrumb">
+      <ol class="inline-flex items-center space-x-1.5">
         <li>
-          <div class="flex items-center">
-            <svg class="w-3.5 h-3.5 text-border-line" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-            </svg>
-            <a href="/tools" class="ml-1 hover:text-brand transition-colors">Tools</a>
-          </div>
+          <a href="/" class="hover:text-brand transition-colors">Home</a>
         </li>
-        <li aria-current="page">
-          <div class="flex items-center">
-            <svg class="w-3.5 h-3.5 text-border-line" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-            </svg>
-            <span class="ml-1 text-ink font-medium truncate max-w-[160px] sm:max-w-none">{tool.title}</span>
-          </div>
+        <li class="flex items-center gap-1.5">
+          <span class="text-slate-muted/50">/</span>
+          <a href={`/category/${categorySlug}`} class="hover:text-brand transition-colors">{tool.category}</a>
+        </li>
+        <li aria-current="page" class="flex items-center gap-1.5">
+          <span class="text-slate-muted/50">/</span>
+          <span class="text-ink font-semibold truncate">{tool.title}</span>
         </li>
       </ol>
     </nav>
 
-    <!-- Tool Header -->
-    <div class="mb-5">
-      <h1 class="text-xl sm:text-3xl font-extrabold text-ink tracking-tight mb-1">{tool.title}</h1>
-      <p class="text-xs sm:text-sm text-slate-muted max-w-xl">{tool.description}</p>
+    <!-- Tool Workspace Header -->
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6 pb-5 border-b border-border-line">
+      <div class="flex items-start gap-3.5 min-w-0">
+        <div
+          class="cat-badge w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 [&>svg]:w-5 [&>svg]:h-5"
+          style={`--cat-bg: ${visual.pastel}; --cat-fg: ${visual.pastelText}; --cat-dark-bg: ${visual.darkPastel}; --cat-dark-fg: ${visual.darkPastelText};`}
+          set:html={tool.icon}
+        />
+        <div class="min-w-0">
+          <h1 class="text-2xl sm:text-3xl font-bold text-ink tracking-tight leading-tight">{tool.title}</h1>
+          <p class="text-xs sm:text-sm text-slate-muted mt-1 max-w-2xl leading-relaxed">{tool.description}</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          id="sk-fav-btn"
+          data-tool-id={tool.id}
+          class="sk-btn px-3 py-1.5 text-xs border border-border-line bg-card hover:bg-search text-slate-muted hover:text-ink"
+          aria-pressed="false"
+          title="Save to Favorites"
+        >
+          <svg id="sk-fav-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+          </svg>
+          <span id="sk-fav-label">Favorite</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Active Tool Interactive Container -->
-    <div class="mb-4 tool-calculator-container">
+    <!-- Active Tool Interactive Workspace -->
+    <div class="mb-6 tool-calculator-container">
       <slot />
     </div>
 
@@ -105,39 +123,41 @@ const appSchema = {
 
     <!-- Educational Content -->
     {toolContent[tool.id] && (
-      <div class="mt-4 pt-5 border-t border-border-line">
-
+      <div class="sk-card rounded-2xl p-5 sm:p-6 mb-6 space-y-5">
         {toolContent[tool.id].howToUse && (
-          <section class="mb-5 last:mb-0">
-            <h2 class="text-base font-bold text-ink mb-1">How to Use</h2>
+          <section>
+            <h2 class="text-base font-bold text-ink mb-2.5">How to Use</h2>
             <ol class="list-decimal list-outside ml-4 text-xs sm:text-sm text-slate-muted space-y-1.5">
               {toolContent[tool.id].howToUse!.map((step: string) => (
-                <li class="pl-1">{step}</li>
+                <li class="pl-1 leading-relaxed">{step}</li>
               ))}
             </ol>
           </section>
         )}
 
         {toolContent[tool.id].note && (
-          <section class="mb-5 last:mb-0">
-            <div class="bg-amber-50/50 border-l-4 border-amber-400 p-3 rounded-r-xl text-ink text-xs sm:text-sm leading-relaxed">
+          <section>
+            <div class="bg-search/70 border-l-4 border-brand p-3.5 rounded-r-xl text-ink text-xs sm:text-sm leading-relaxed">
               <strong>Note:</strong> {toolContent[tool.id].note}
             </div>
           </section>
         )}
-
       </div>
     )}
 
     <!-- Related Tools Grid -->
     {relatedTools.length > 0 && (
-      <div class="pt-5 border-t border-border-line mt-4">
+      <div class="pt-6 border-t border-border-line">
         <h3 class="text-base font-bold text-ink mb-3">Related Tools</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {relatedTools.map(t => (
-            <a href={`/tools/${t.slug}`} class="group flex items-center p-3 bg-card rounded-xl border border-border-line hover:border-brand-accent hover:shadow-xs transition-all min-h-[44px]">
-              <h4 class="font-semibold text-ink group-hover:text-brand text-xs sm:text-sm truncate">{t.title}</h4>
-            </a>
+            <ToolCard
+              title={t.title}
+              description={t.description}
+              url={`/tools/${t.slug}`}
+              icon={t.icon}
+              category={t.category}
+            />
           ))}
         </div>
       </div>
@@ -146,17 +166,57 @@ const appSchema = {
 </Layout>
 
 <script define:vars={{ toolId: tool.id }}>
-  const initToolState = () => {
+  const initToolWorkspace = () => {
+    // 1. Track recent tools
     let recent = [];
     try {
       recent = JSON.parse(localStorage.getItem('studentkit_recent') || '[]');
-    } catch(e){}
-    recent = recent.filter(id => id !== toolId);
+    } catch {}
+    recent = recent.filter((id) => id !== toolId);
     recent.unshift(toolId);
-    if (recent.length > 8) recent.pop();
+    if (recent.length > 12) recent.pop();
     localStorage.setItem('studentkit_recent', JSON.stringify(recent));
+
+    // 2. Favorite toggle
+    const favBtn = document.getElementById('sk-fav-btn');
+    const favIcon = document.getElementById('sk-fav-icon');
+    const favLabel = document.getElementById('sk-fav-label');
+    if (!favBtn || !favIcon || !favLabel) return;
+
+    const readFavs = () => {
+      try {
+        return JSON.parse(localStorage.getItem('studentkit_favorites') || '[]');
+      } catch {
+        return [];
+      }
+    };
+
+    const syncFavUI = () => {
+      const favs = readFavs();
+      const isFav = favs.includes(toolId);
+      favBtn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+      favIcon.setAttribute('fill', isFav ? 'currentColor' : 'none');
+      favBtn.classList.toggle('text-brand-accent', isFav);
+      favBtn.classList.toggle('bg-brand-light', isFav);
+      favBtn.classList.toggle('border-brand', isFav);
+      favLabel.textContent = isFav ? 'Favorited' : 'Favorite';
+    };
+
+    syncFavUI();
+
+    if (!favBtn.dataset.bound) {
+      favBtn.dataset.bound = '1';
+      favBtn.addEventListener('click', () => {
+        const favs = readFavs();
+        const next = favs.includes(toolId)
+          ? favs.filter((id) => id !== toolId)
+          : [toolId, ...favs];
+        localStorage.setItem('studentkit_favorites', JSON.stringify(next));
+        syncFavUI();
+      });
+    }
   };
 
-  initToolState();
-  document.addEventListener('astro:page-load', initToolState);
+  initToolWorkspace();
+  document.addEventListener('astro:page-load', initToolWorkspace);
 </script>

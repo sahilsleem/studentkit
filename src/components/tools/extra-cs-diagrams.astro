@@ -1,0 +1,565 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-extra-cs data-slug={slug}>
+  <div data-ecs-root class="space-y-4"></div>
+</div>
+
+<script>
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  /** Quine-McCluskey + greedy essential cover Boolean minimizer for 2-4 vars. */
+  function minimizeKMap(vars: string[], ones: number[], dontCares: number[]): string {
+    const n = vars.length;
+    if (ones.length === 0) return '0';
+    if (ones.length + dontCares.length === 1 << n) return '1';
+    const allTerms = [...new Set([...ones, ...dontCares])];
+
+    type Imp = { val: number; mask: number; covered: Set<number> };
+    const countBits = (x: number) => {
+      let c = 0;
+      while (x) { c += x & 1; x >>= 1; }
+      return c;
+    };
+
+    let group: Imp[] = allTerms.map((t) => ({ val: t, mask: 0, covered: new Set([t]) }));
+    const primes: Imp[] = [];
+
+    while (group.length > 0) {
+      const nextMap = new Map<string, Imp>();
+      const used = new Set<number>();
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const a = group[i], b = group[j];
+          if (a.mask !== b.mask) continue;
+          const diff = (a.val ^ b.val) & ~a.mask;
+          if (diff !== 0 && countBits(diff) === 1) {
+            used.add(i); used.add(j);
+            const newMask = a.mask | diff;
+            const newVal = a.val & ~newMask;
+            const key = `${newVal}:${newMask}`;
+            if (!nextMap.has(key)) {
+              nextMap.set(key, { val: newVal, mask: newMask, covered: new Set([...a.covered, ...b.covered]) });
+            }
+          }
+        }
+      }
+      group.forEach((g, idx) => { if (!used.has(idx)) primes.push(g); });
+      group = [...nextMap.values()];
+    }
+
+    const uncovered = new Set(ones);
+    const chosen: Imp[] = [];
+
+    // Essential prime implicants first
+    for (const m of ones) {
+      const holders = primes.filter((p) => p.covered.has(m));
+      if (holders.length === 1 && !chosen.includes(holders[0])) {
+        chosen.push(holders[0]);
+        holders[0].covered.forEach((v) => uncovered.delete(v));
+      }
+    }
+    // Greedy cover remaining
+    while (uncovered.size > 0) {
+      let best: Imp | null = null;
+      let bestScore = -1;
+      for (const p of primes) {
+        if (chosen.includes(p)) continue;
+        let hits = 0;
+        p.covered.forEach((v) => { if (uncovered.has(v)) hits++; });
+        if (hits > bestScore) { bestScore = hits; best = p; }
+      }
+      if (!best || bestScore <= 0) break;
+      chosen.push(best);
+      best.covered.forEach((v) => uncovered.delete(v));
+    }
+
+    return chosen.map((imp) => {
+      const lits: string[] = [];
+      for (let b = n - 1; b >= 0; b--) {
+        const bit = 1 << b;
+        if (imp.mask & bit) continue;
+        const name = vars[n - 1 - b];
+        lits.push(imp.val & bit ? name : `${name}'`);
+      }
+      return lits.join('') || '1';
+    }).join(' + ');
+  }
+
+  function initExtraCs() {
+    document.querySelectorAll<HTMLElement>('[data-extra-cs]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ecs-root]')!;
+
+      // 1. KARNAUGH MAP (K-MAP) SOLVER
+      if (slug === 'kmap-solver') {
+        let varCount = 4;
+        const cells = new Array<number>(16).fill(0); // 0, 1, 2(X)
+        [1, 3, 5, 7, 13, 15].forEach((m) => (cells[m] = 1));
+        const gray2 = [0, 1];
+        const gray4 = [0, 1, 3, 2];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="font-medium text-ink">Variables:
+              <select data-km-vars class="ml-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs">
+                <option value="2">2 Variables (A, B)</option>
+                <option value="3">3 Variables (A, B, C)</option>
+                <option value="4" selected>4 Variables (A, B, C, D)</option>
+              </select>
+            </label>
+            <button type="button" data-km-clr="0" class="sk-btn px-3 py-1.5 rounded-lg">All 0</button>
+            <button type="button" data-km-clr="1" class="sk-btn px-3 py-1.5 rounded-lg">All 1</button>
+            <span class="text-ink-muted ml-auto">Click any cell to toggle: 0 → 1 → X</span>
+          </div>
+          <div data-km-grid class="overflow-x-auto"></div>
+          <div data-km-out class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        `;
+
+        const render = () => {
+          const vars = ['A', 'B', 'C', 'D'].slice(0, varCount);
+          const rowVars = varCount <= 2 ? 1 : 2;
+          const colVars = varCount - rowVars;
+          const rows = rowVars === 1 ? gray2 : gray4;
+          const cols = colVars === 1 ? gray2 : gray4;
+          const bin = (v: number, len: number) => v.toString(2).padStart(len, '0');
+          const hdrLabel = `${vars.slice(0, rowVars).join('')} \\ ${vars.slice(rowVars).join('')}`;
+
+          let tbl = `<table class="border-collapse font-mono text-xs mx-auto"><thead><tr><th class="px-3 py-2 border border-line bg-surface-raised text-ink-muted">${esc(hdrLabel)}</th>`;
+          cols.forEach((c) => { tbl += `<th class="px-4 py-2 border border-line bg-surface-raised text-ink">${bin(c, colVars)}</th>`; });
+          tbl += `</tr></thead><tbody>`;
+          rows.forEach((r) => {
+            tbl += `<tr><th class="px-3 py-2 border border-line bg-surface-raised text-ink">${bin(r, rowVars)}</th>`;
+            cols.forEach((c) => {
+              const minterm = (r << colVars) | c;
+              const val = cells[minterm];
+              const cls = val === 1 ? 'bg-[#B45309] text-white font-bold' : val === 2 ? 'bg-amber-100 text-amber-950 font-bold' : 'bg-surface text-ink';
+              tbl += `<td class="border border-line p-0"><button type="button" data-km-m="${minterm}" class="w-14 h-12 ${cls} hover:opacity-85 transition-opacity">${val === 2 ? 'X' : val}<div class="text-[9px] opacity-70">m${minterm}</div></button></td>`;
+            });
+            tbl += `</tr>`;
+          });
+          tbl += `</tbody></table>`;
+          container.querySelector('[data-km-grid]')!.innerHTML = tbl;
+
+          const totalCells = 1 << varCount;
+          const ones: number[] = [];
+          const dcs: number[] = [];
+          for (let i = 0; i < totalCells; i++) {
+            if (cells[i] === 1) ones.push(i);
+            else if (cells[i] === 2) dcs.push(i);
+          }
+          const sop = minimizeKMap(vars, ones, dcs);
+          container.querySelector('[data-km-out]')!.innerHTML = [
+            card('Simplified Boolean (SOP)', `F(${vars.join(',')}) = ${sop}`, true),
+            card('Active Minterms (Σm)', ones.length ? ones.join(', ') : 'None'),
+            card("Don't Cares (d)", dcs.length ? dcs.join(', ') : 'None')
+          ].join('');
+        };
+
+        container.querySelector('[data-km-grid]')!.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-km-m]');
+          if (!b) return;
+          const m = Number(b.dataset.kmM);
+          cells[m] = (cells[m] + 1) % 3;
+          render();
+        });
+        container.querySelector('[data-km-vars]')!.addEventListener('change', (e) => {
+          varCount = Number((e.target as HTMLSelectElement).value);
+          render();
+        });
+        container.querySelectorAll<HTMLElement>('[data-km-clr]').forEach((b) => {
+          b.addEventListener('click', () => { cells.fill(Number(b.dataset.kmClr)); render(); });
+        });
+        render();
+        return;
+      }
+
+      // 2. GRAPH & BINARY SEARCH TREE VISUALIZER
+      if (slug === 'graph-visualizer') {
+        const NODES = [
+          { id: 'A', x: 90, y: 120 }, { id: 'B', x: 240, y: 55 }, { id: 'C', x: 240, y: 195 },
+          { id: 'D', x: 420, y: 55 }, { id: 'E', x: 420, y: 195 }, { id: 'F', x: 570, y: 120 }
+        ];
+        const EDGES = [
+          ['A', 'B', 4], ['A', 'C', 2], ['B', 'C', 1], ['B', 'D', 5],
+          ['C', 'E', 8], ['D', 'E', 2], ['D', 'F', 6], ['E', 'F', 3]
+        ] as const;
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <select data-gv-mode class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="bfs" selected>Graph: Breadth-First Search (BFS)</option>
+              <option value="dfs">Graph: Depth-First Search (DFS)</option>
+              <option value="dijkstra">Graph: Dijkstra Shortest Path (A → F)</option>
+              <option value="bst">Binary Search Tree (BST) Builder</option>
+            </select>
+            <input type="text" value="50, 30, 70, 20, 40, 60, 80" data-gv-bst class="hidden rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-mono flex-1 min-w-[200px]" />
+            <button type="button" data-gv-run class="sk-btn-primary px-4 py-2 rounded-lg font-semibold">Run Traversal</button>
+          </div>
+          <div data-gv-svg class="rounded-xl border border-line bg-white p-3 overflow-x-auto flex justify-center"></div>
+          <div data-gv-out class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        `;
+        const modeEl = container.querySelector<HTMLSelectElement>('[data-gv-mode]')!;
+        const bstIn = container.querySelector<HTMLInputElement>('[data-gv-bst]')!;
+        const svgWrap = container.querySelector<HTMLElement>('[data-gv-svg]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-gv-out]')!;
+
+        const run = () => {
+          const mode = modeEl.value;
+          bstIn.classList.toggle('hidden', mode !== 'bst');
+
+          if (mode === 'bst') {
+            type TNode = { v: number; l: TNode | null; r: TNode | null; x?: number; y?: number };
+            const nums = bstIn.value.split(/[\s,;]+/).map(Number).filter((x) => Number.isFinite(x));
+            let tree: TNode | null = null;
+            const insert = (node: TNode | null, v: number): TNode => {
+              if (!node) return { v, l: null, r: null };
+              if (v < node.v) node.l = insert(node.l, v);
+              else if (v > node.v) node.r = insert(node.r, v);
+              return node;
+            };
+            nums.forEach((n) => (tree = insert(tree, n)));
+
+            const nodesSvg: string[] = [];
+            const edgesSvg: string[] = [];
+            const layout = (n: TNode | null, depth: number, minX: number, maxX: number) => {
+              if (!n) return;
+              const cx = (minX + maxX) / 2;
+              const cy = 34 + depth * 56;
+              n.x = cx; n.y = cy;
+              if (n.l) { layout(n.l, depth + 1, minX, cx); edgesSvg.push(`<line x1="${cx}" y1="${cy}" x2="${n.l.x}" y2="${n.l.y}" stroke="#9CA3AF" stroke-width="2" />`); }
+              if (n.r) { layout(n.r, depth + 1, cx, maxX); edgesSvg.push(`<line x1="${cx}" y1="${cy}" x2="${n.r.x}" y2="${n.r.y}" stroke="#9CA3AF" stroke-width="2" />`); }
+              nodesSvg.push(`<circle cx="${cx}" cy="${cy}" r="16" fill="#B45309" /><text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#FFF" font-size="11" font-family="monospace" font-weight="bold">${n.v}</text>`);
+            };
+            layout(tree, 0, 20, 620);
+            svgWrap.innerHTML = `<svg viewBox="0 0 640 260" class="w-full max-w-[640px] h-auto">${edgesSvg.join('')}${nodesSvg.join('')}</svg>`;
+
+            const inOrd: number[] = [], preOrd: number[] = [], postOrd: number[] = [];
+            const walk = (n: TNode | null) => { if (!n) return; preOrd.push(n.v); walk(n.l); inOrd.push(n.v); walk(n.r); postOrd.push(n.v); };
+            walk(tree);
+            outEl.innerHTML = [
+              card('In-Order (Sorted)', inOrd.join(' → '), true),
+              card('Pre-Order', preOrd.join(' → ')),
+              card('Post-Order', postOrd.join(' → '))
+            ].join('');
+            return;
+          }
+
+          // Graph Traversals
+          const adj: Record<string, { to: string; w: number }[]> = {};
+          NODES.forEach((n) => (adj[n.id] = []));
+          EDGES.forEach(([u, v, w]) => { adj[u].push({ to: v, w }); adj[v].push({ to: u, w }); });
+
+          const order: string[] = [];
+          const activeEdges = new Set<string>();
+          let summary = '';
+
+          if (mode === 'bfs' || mode === 'dfs') {
+            const seen = new Set(['A']);
+            const list = ['A'];
+            while (list.length) {
+              const cur = mode === 'bfs' ? list.shift()! : list.pop()!;
+              order.push(cur);
+              for (const e of adj[cur]) {
+                if (!seen.has(e.to)) {
+                  seen.add(e.to);
+                  list.push(e.to);
+                  activeEdges.add([cur, e.to].sort().join('-'));
+                }
+              }
+            }
+            summary = `${mode.toUpperCase()} visited ${order.length} nodes`;
+          } else {
+            const dist: Record<string, number> = {};
+            const prev: Record<string, string | null> = {};
+            const unvisited = new Set(NODES.map((n) => n.id));
+            NODES.forEach((n) => { dist[n.id] = n.id === 'A' ? 0 : Infinity; prev[n.id] = null; });
+            while (unvisited.size) {
+              const cur = [...unvisited].sort((a, b) => dist[a] - dist[b])[0];
+              unvisited.delete(cur);
+              order.push(`${cur}(${dist[cur]})`);
+              for (const e of adj[cur]) {
+                const alt = dist[cur] + e.w;
+                if (alt < dist[e.to]) { dist[e.to] = alt; prev[e.to] = cur; }
+              }
+            }
+            let p: string | null = 'F';
+            const path: string[] = [];
+            while (p) {
+              path.unshift(p);
+              const pr = prev[p];
+              if (pr) activeEdges.add([p, pr].sort().join('-'));
+              p = pr;
+            }
+            summary = `Shortest Path A→F: ${path.join(' → ')} (cost ${dist.F})`;
+          }
+
+          const edgeSvg = EDGES.map(([u, v, w]) => {
+            const a = NODES.find((n) => n.id === u)!, b = NODES.find((n) => n.id === v)!;
+            const on = activeEdges.has([u, v].sort().join('-'));
+            return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? '#B45309' : '#CBD5E1'}" stroke-width="${on ? 4 : 2}" />
+              <circle cx="${(a.x + b.x) / 2}" cy="${(a.y + b.y) / 2}" r="10" fill="#FFFDF9" stroke="#E5DEC9" />
+              <text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 + 4}" text-anchor="middle" font-size="10" font-family="monospace" fill="#1E1710">${w}</text>`;
+          }).join('');
+          const nodeSvg = NODES.map((n) => `<circle cx="${n.x}" cy="${n.y}" r="20" fill="#1E1710" stroke="#B45309" stroke-width="3" />
+            <text x="${n.x}" y="${n.y + 5}" text-anchor="middle" fill="#FFFDF9" font-size="14" font-family="monospace" font-weight="bold">${n.id}</text>`).join('');
+          svgWrap.innerHTML = `<svg viewBox="0 0 660 250" class="w-full max-w-[660px] h-auto">${edgeSvg}${nodeSvg}</svg>`;
+
+          outEl.innerHTML = [
+            card('Traversal Order', order.join(' → '), true),
+            card('Result Summary', summary),
+            card('Highlighted Tree Edges', [...activeEdges].join(', ') || 'None')
+          ].join('');
+        };
+
+        modeEl.addEventListener('change', run);
+        container.querySelector('[data-gv-run]')!.addEventListener('click', run);
+        bstIn.addEventListener('input', run);
+        run();
+        return;
+      }
+
+      // 3. LOGIC GATE CIRCUIT SIMULATOR
+      if (slug === 'logic-gate-simulator') {
+        const inputs = { A: 1, B: 0, Cin: 1 };
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="font-medium text-ink">Circuit / Gate:
+              <select data-lg-mode class="ml-1 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+                <option value="HALF_ADDER" selected>Half Adder (A XOR B = Sum, A AND B = Carry)</option>
+                <option value="FULL_ADDER">Full Adder (A + B + Cin)</option>
+                <option value="AND">2-Input AND Gate</option>
+                <option value="OR">2-Input OR Gate</option>
+                <option value="XOR">2-Input XOR Gate</option>
+                <option value="NAND">2-Input NAND Gate</option>
+                <option value="NOR">2-Input NOR Gate</option>
+              </select>
+            </label>
+            <div class="flex gap-2" data-lg-btns></div>
+          </div>
+          <div data-lg-out class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          <div data-lg-tbl></div>
+        `;
+
+        const evalCircuit = (mode: string, a: number, b: number, c: number) => {
+          if (mode === 'HALF_ADDER') return { label: 'Sum / Carry', out: `Sum=${a ^ b}, Carry=${a & b}`, rows: [[a, b, a ^ b, a & b]] };
+          if (mode === 'FULL_ADDER') return { label: 'Sum / Cout', out: `Sum=${a ^ b ^ c}, Cout=${(a & b) | (c & (a ^ b))}`, rows: [] };
+          const val = mode === 'AND' ? a & b : mode === 'OR' ? a | b : mode === 'XOR' ? a ^ b : mode === 'NAND' ? Number(!(a & b)) : Number(!(a | b));
+          return { label: `${mode}(A, B)`, out: `${val} (${val ? 'HIGH 5V' : 'LOW 0V'})`, rows: [] };
+        };
+
+        const render = () => {
+          const mode = container.querySelector<HTMLSelectElement>('[data-lg-mode]')!.value;
+          const showC = mode === 'FULL_ADDER';
+          const btnsEl = container.querySelector<HTMLElement>('[data-lg-btns]')!;
+          btnsEl.innerHTML = (['A', 'B', ...(showC ? ['Cin'] : [])] as ('A' | 'B' | 'Cin')[]).map((k) => {
+            const on = inputs[k] === 1;
+            return `<button type="button" data-lg-in="${k}" class="${on ? 'sk-btn-primary' : 'sk-btn'} px-3 py-1.5 rounded-lg font-mono font-bold">${k} = ${inputs[k]}</button>`;
+          }).join('');
+
+          const res = evalCircuit(mode, inputs.A, inputs.B, inputs.Cin);
+          container.querySelector('[data-lg-out]')!.innerHTML = [
+            card('Live Signal Output', res.out, true),
+            card('Inputs State', showC ? `A=${inputs.A}, B=${inputs.B}, Cin=${inputs.Cin}` : `A=${inputs.A}, B=${inputs.B}`),
+            card('Topology', mode.replace('_', ' '))
+          ].join('');
+
+          const combos = showC
+            ? [[0,0,0],[0,0,1],[0,1,0],[0,1,1],[1,0,0],[1,0,1],[1,1,0],[1,1,1]]
+            : [[0,0,0],[0,1,0],[1,0,0],[1,1,0]];
+          container.querySelector('[data-lg-tbl]')!.innerHTML = `<div class="overflow-x-auto rounded-xl border border-line">
+            <table class="w-full text-xs text-left font-mono">
+              <thead class="bg-surface-raised text-ink-muted uppercase text-[10px]"><tr><th class="px-3 py-2">A</th><th class="px-3 py-2">B</th>${showC ? '<th class="px-3 py-2">Cin</th>' : ''}<th class="px-3 py-2">Output</th></tr></thead>
+              <tbody class="divide-y divide-line text-ink">${combos.map(([a, b, c]) => {
+                const match = a === inputs.A && b === inputs.B && (!showC || c === inputs.Cin);
+                const r = evalCircuit(mode, a, b, c);
+                return `<tr class="${match ? 'bg-accent/15 font-bold' : ''}"><td class="px-3 py-1.5">${a}</td><td class="px-3 py-1.5">${b}</td>${showC ? `<td class="px-3 py-1.5">${c}</td>` : ''}<td class="px-3 py-1.5">${esc(r.out)}</td></tr>`;
+              }).join('')}</tbody>
+            </table>
+          </div>`;
+        };
+
+        container.querySelector('[data-lg-btns]')!.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lg-in]');
+          if (!b) return;
+          const k = b.dataset.lgIn as 'A' | 'B' | 'Cin';
+          inputs[k] = inputs[k] ? 0 : 1;
+          render();
+        });
+        container.querySelector('[data-lg-mode]')!.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 4. FLOWCHART & ER DIAGRAM STUDIO
+      if (slug === 'flowchart-studio') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 items-start">
+            <div class="space-y-2.5 text-xs font-medium text-ink">
+              <label class="block space-y-1"><span>Flow DSL (NodeA -> NodeB : Label)</span>
+                <textarea rows="9" data-fl-in class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono">Start -> Load File\nLoad File -> Validate Schema\nValidate Schema -> {Valid?} : Check\n{Valid?} -> Export Output : Yes\n{Valid?} -> Show Error : No</textarea>
+              </label>
+              <div class="flex gap-2">
+                <button type="button" data-fl-svg class="sk-btn px-3 py-1.5 rounded-lg">Download SVG</button>
+                <button type="button" data-fl-png class="sk-btn-primary px-3 py-1.5 rounded-lg">Download PNG</button>
+              </div>
+            </div>
+            <div data-fl-view class="rounded-xl border border-line bg-white p-4 overflow-auto flex justify-center min-h-[260px]"></div>
+          </div>
+        `;
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-fl-in]')!;
+        const viewEl = container.querySelector<HTMLElement>('[data-fl-view]')!;
+        let svgMarkup = '';
+
+        const render = () => {
+          const edges: { from: string; to: string; label: string }[] = [];
+          const nodes: string[] = [];
+          const addNode = (n: string) => { if (n && !nodes.includes(n)) nodes.push(n); };
+
+          inEl.value.split(/\r?\n/).forEach((raw) => {
+            const line = raw.trim();
+            if (!line || !line.includes('->')) return;
+            const [left, rest] = line.split('->').map((s) => s.trim());
+            const [right, lbl] = rest.split(':').map((s) => s.trim());
+            addNode(left); addNode(right);
+            edges.push({ from: left, to: right, label: lbl || '' });
+          });
+
+          const rowH = 82;
+          const svgW = 540;
+          const svgH = Math.max(220, nodes.length * rowH + 40);
+          const pos = new Map<string, { x: number; y: number }>();
+          nodes.forEach((n, i) => pos.set(n, { x: svgW / 2 + (i % 2 === 1 && edges.some((e) => e.from === nodes[i - 1] && e.label === 'No') ? 110 : 0), y: 46 + i * rowH }));
+
+          const defs = `<defs><marker id="sk-arr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#1E1710"/></marker></defs>`;
+          const linesSvg = edges.map((e) => {
+            const p1 = pos.get(e.from)!, p2 = pos.get(e.to)!;
+            const midX = (p1.x + p2.x) / 2, midY = (p1.y + p2.y) / 2;
+            return `<path d="M ${p1.x} ${p1.y + 20} L ${p2.x} ${p2.y - 22}" stroke="#1E1710" stroke-width="2" fill="none" marker-end="url(#sk-arr)" />
+              ${e.label ? `<rect x="${midX - 24}" y="${midY - 9}" width="48" height="18" rx="4" fill="#FFFDF9" stroke="#E5DEC9"/><text x="${midX}" y="${midY + 4}" text-anchor="middle" font-size="10" font-family="monospace" fill="#B45309">${esc(e.label)}</text>` : ''}`;
+          }).join('');
+
+          const boxesSvg = nodes.map((n) => {
+            const p = pos.get(n)!;
+            const isDec = n.startsWith('{') && n.endsWith('}');
+            const lbl = isDec ? n.slice(1, -1) : n;
+            return isDec
+              ? `<polygon points="${p.x},${p.y - 24} ${p.x + 86},${p.y} ${p.x},${p.y + 24} ${p.x - 86},${p.y}" fill="#FEF3C7" stroke="#B45309" stroke-width="2"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="12" font-family="sans-serif" font-weight="bold" fill="#1E1710">${esc(lbl)}</text>`
+              : `<rect x="${p.x - 95}" y="${p.y - 20}" width="190" height="40" rx="8" fill="#FBF8F1" stroke="#1E1710" stroke-width="2"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="12" font-family="sans-serif" font-weight="600" fill="#1E1710">${esc(lbl)}</text>`;
+          }).join('');
+
+          svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">${defs}${linesSvg}${boxesSvg}</svg>`;
+          viewEl.innerHTML = svgMarkup;
+        };
+
+        container.querySelector('[data-fl-svg]')!.addEventListener('click', () => {
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml' })); a.download = 'flowchart.svg'; a.click();
+        });
+        container.querySelector('[data-fl-png]')!.addEventListener('click', () => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2;
+            const cx = c.getContext('2d')!; cx.fillStyle = '#FFFFFF'; cx.fillRect(0, 0, c.width, c.height);
+            cx.drawImage(img, 0, 0, c.width, c.height);
+            c.toBlob((b) => { if (b) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'flowchart.png'; a.click(); } });
+          };
+          img.src = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml' }));
+        });
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 5. OPENAPI / SWAGGER SPEC EXPLORER
+      if (slug === 'openapi-viewer') {
+        const sampleSpec = JSON.stringify({
+          openapi: '3.0.3',
+          info: { title: 'StudentKit Course API', version: '1.2.0', description: 'Sample REST API for testing OpenAPI inspection.' },
+          paths: {
+            '/courses': {
+              get: { summary: 'List enrolled courses', parameters: [{ name: 'semester', in: 'query', required: false }], responses: { '200': { description: 'Array of course objects' } } },
+              post: { summary: 'Enroll in a new course', responses: { '201': { description: 'Enrollment created' } } }
+            },
+            '/courses/{id}/grades': {
+              get: { summary: 'Fetch course grade breakdown', parameters: [{ name: 'id', in: 'path', required: true }], responses: { '200': { description: 'Weighted score metrics' } } },
+              delete: { summary: 'Drop course registration', responses: { '204': { description: 'Removed cleanly' } } }
+            }
+          }
+        }, null, 2);
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <textarea rows="12" data-oa-in class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono text-ink">${esc(sampleSpec)}</textarea>
+            <div class="space-y-3">
+              <div data-oa-head class="grid grid-cols-2 gap-2.5"></div>
+              <div data-oa-eps class="space-y-2 max-h-80 overflow-y-auto"></div>
+            </div>
+          </div>
+        `;
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-oa-in]')!;
+        const METHOD_CLS: Record<string, string> = {
+          GET: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+          POST: 'bg-amber-100 text-amber-800 border-amber-300',
+          PUT: 'bg-sky-100 text-sky-800 border-sky-300',
+          DELETE: 'bg-rose-100 text-rose-800 border-rose-300'
+        };
+
+        const render = () => {
+          try {
+            const spec = JSON.parse(inEl.value);
+            const paths = spec.paths || {};
+            const eps: { method: string; path: string; summary: string; params: string }[] = [];
+            Object.entries(paths).forEach(([path, ops]) => {
+              Object.entries(ops as Record<string, { summary?: string; parameters?: { name: string; in: string }[] }>).forEach(([m, op]) => {
+                if (['get', 'post', 'put', 'patch', 'delete'].includes(m.toLowerCase())) {
+                  const ps = (op.parameters || []).map((p) => `${p.name} (${p.in})`).join(', ') || 'None';
+                  eps.push({ method: m.toUpperCase(), path, summary: op.summary || 'No summary', params: ps });
+                }
+              });
+            });
+            container.querySelector('[data-oa-head]')!.innerHTML = [
+              card(spec.info?.title || 'OpenAPI Spec', `v${spec.info?.version || '1.0'} · ${spec.openapi || '3.0'}`, true),
+              card('Endpoints', String(eps.length))
+            ].join('');
+            container.querySelector('[data-oa-eps]')!.innerHTML = eps.map((ep) => `
+              <div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-1 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded border font-mono font-bold text-[10px] ${METHOD_CLS[ep.method] || 'bg-surface border-line'}">${ep.method}</span>
+                  <span class="font-mono font-bold text-ink">${esc(ep.path)}</span>
+                </div>
+                <div class="text-ink">${esc(ep.summary)}</div>
+                <div class="text-[11px] font-mono text-ink-muted">Params: ${esc(ep.params)}</div>
+              </div>
+            `).join('');
+          } catch (err) {
+            container.querySelector('[data-oa-head]')!.innerHTML = card('Parse Error', err instanceof Error ? err.message : 'Invalid JSON', true);
+          }
+        };
+        inEl.addEventListener('input', render);
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initExtraCs);
+  if (document.readyState !== 'loading') initExtraCs();
+</script>

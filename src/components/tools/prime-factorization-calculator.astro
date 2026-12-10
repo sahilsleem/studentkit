@@ -13,7 +13,7 @@ export interface Props {
           <input type="number" id="pf-num" min="2" max="100000000" placeholder="e.g. 360" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="pf-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="pf-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Factorize Integer
         </button>
       </div>
@@ -37,44 +37,50 @@ export interface Props {
 </div>
 
 <script>
-  function factorize() {
-    let n = parseInt((document.getElementById('pf-num') as HTMLInputElement)?.value || '2', 10);
-    if (n < 2) return;
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('pf-num');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const factors: Record<number, number> = {};
-    const flatList: number[] = [];
-    let d = 2;
-
-    while (d * d <= n) {
-      while (n % d === 0) {
-        factors[d] = (factors[d] || 0) + 1;
-        flatList.push(d);
-        n /= d;
+    function factorize() {
+        let n = parseInt((document.getElementById('pf-num') as HTMLInputElement)?.value || '2', 10);
+        if (n < 2) return;
+    
+        const factors: Record<number, number> = {};
+        const flatList: number[] = [];
+        let d = 2;
+    
+        while (d * d <= n) {
+          while (n % d === 0) {
+            factors[d] = (factors[d] || 0) + 1;
+            flatList.push(d);
+            n /= d;
+          }
+          d++;
+        }
+        if (n > 1) {
+          factors[n] = (factors[n] || 0) + 1;
+          flatList.push(n);
+        }
+    
+        const expStr = Object.entries(factors).map(([p, e]) => e === 1 ? p : p + '^' + e).join(' × ');
+    
+        let divisorCount = 1;
+        for (const e of Object.values(factors)) {
+          divisorCount *= (e + 1);
+        }
+    
+        const expEl = document.getElementById('pf-exp');
+        const listEl = document.getElementById('pf-list');
+        const divCountEl = document.getElementById('pf-div-count');
+    
+        if (expEl) expEl.textContent = expStr;
+        if (listEl) listEl.textContent = 'Factors: ' + flatList.join(', ');
+        if (divCountEl) divCountEl.textContent = divisorCount + ' divisors';
       }
-      d++;
-    }
-    if (n > 1) {
-      factors[n] = (factors[n] || 0) + 1;
-      flatList.push(n);
-    }
-
-    const expStr = Object.entries(factors).map(([p, e]) => e === 1 ? p : p + '^' + e).join(' × ');
-
-    let divisorCount = 1;
-    for (const e of Object.values(factors)) {
-      divisorCount *= (e + 1);
-    }
-
-    const expEl = document.getElementById('pf-exp');
-    const listEl = document.getElementById('pf-list');
-    const divCountEl = document.getElementById('pf-div-count');
-
-    if (expEl) expEl.textContent = expStr;
-    if (listEl) listEl.textContent = 'Factors: ' + flatList.join(', ');
-    if (divCountEl) divCountEl.textContent = divisorCount + ' divisors';
-  }
-
-  document.getElementById('pf-num')?.addEventListener('input', factorize);
-  document.getElementById('pf-calc-btn')?.addEventListener('click', factorize);
-  factorize();
+    
+      document.getElementById('pf-num')?.addEventListener('input', factorize);
+      document.getElementById('pf-calc-btn')?.addEventListener('click', factorize);
+      factorize();
+  });
 </script>

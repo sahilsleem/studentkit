@@ -1,0 +1,619 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-util-finance data-slug={slug}>
+  <div data-uf-inputs class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-ink"></div>
+  <div data-uf-results class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+  <div data-uf-extra class="space-y-3"></div>
+</div>
+
+<script>
+  interface FieldDef {
+    key: string;
+    label: string;
+    type?: 'number' | 'select';
+    val: string | number;
+    step?: string;
+    min?: string;
+    options?: { value: string; label: string }[];
+  }
+
+  interface MetricCard {
+    label: string;
+    value: string;
+    accent?: boolean;
+  }
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const fmtMoney = (n: number) =>
+    Number.isFinite(n)
+      ? n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+      : '—';
+
+  const fmtTimeHMS = (totalMinutes: number) => {
+    if (!Number.isFinite(totalMinutes) || totalMinutes < 0) return '—';
+    const sec = Math.round(totalMinutes * 60);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = (x: number) => String(x).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  };
+
+  function calcLoan(principal: number, annualPct: number, months: number) {
+    const r = annualPct / 100 / 12;
+    const n = Math.max(1, Math.round(months));
+    const payment = r === 0 ? principal / n : (principal * r * (1 + r) ** n) / ((1 + r) ** n - 1);
+    const totalPaid = payment * n;
+    const totalInterest = totalPaid - principal;
+    const years: { year: number; principalPaid: number; interestPaid: number; balance: number }[] = [];
+    let bal = principal;
+    let yrPrin = 0;
+    let yrInt = 0;
+    for (let m = 1; m <= n; m++) {
+      const intM = bal * r;
+      const prinM = Math.min(bal, payment - intM);
+      bal = Math.max(0, bal - prinM);
+      yrPrin += prinM;
+      yrInt += intM;
+      if (m % 12 === 0 || m === n) {
+        years.push({ year: Math.ceil(m / 12), principalPaid: yrPrin, interestPaid: yrInt, balance: bal });
+        yrPrin = 0;
+        yrInt = 0;
+      }
+    }
+    return { payment, totalPaid, totalInterest, years };
+  }
+
+  const renderTable = (headers: string[], rows: string[][]) => `
+    <div class="overflow-x-auto rounded-xl border border-line">
+      <table class="w-full text-xs text-left">
+        <thead class="bg-surface-raised text-ink-muted uppercase tracking-wider text-[10px]">
+          <tr>${headers.map((h) => `<th class="px-3 py-2 font-semibold">${esc(h)}</th>`).join('')}</tr>
+        </thead>
+        <tbody class="divide-y divide-line font-mono text-ink">
+          ${rows.map((r) => `<tr>${r.map((c) => `<td class="px-3 py-2">${esc(c)}</td>`).join('')}</tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+
+  const CONFIGS: Record<string, {
+    fields: FieldDef[];
+    compute: (v: Record<string, string>) => { cards: MetricCard[]; extraHtml?: string };
+  }> = {
+    'compound-interest': {
+      fields: [
+        { key: 'p', label: 'Initial Principal ($)', val: 10000, min: '0', step: '500' },
+        { key: 'pmt', label: 'Monthly Contribution ($)', val: 250, min: '0', step: '50' },
+        { key: 'r', label: 'Annual Interest Rate (%)', val: 7, min: '0', step: '0.25' },
+        { key: 't', label: 'Time Horizon (Years)', val: 10, min: '1', step: '1' },
+        { key: 'n', label: 'Compounding', type: 'select', val: '12', options: [
+          { value: '1', label: 'Annually (1/yr)' },
+          { value: '4', label: 'Quarterly (4/yr)' },
+          { value: '12', label: 'Monthly (12/yr)' },
+          { value: '365', label: 'Daily (365/yr)' }
+        ]}
+      ],
+      compute: (v) => {
+        const P = +v.p, pmt = +v.pmt, rate = +v.r / 100, yrs = Math.max(1, Math.min(60, Math.round(+v.t)));
+        const n = +v.n || 12;
+        const rows: string[][] = [];
+        let bal = P;
+        let contrib = P;
+        for (let y = 1; y <= yrs; y++) {
+          for (let m = 0; m < 12; m++) {
+            bal = bal * (1 + rate / n) ** (n / 12) + pmt;
+            contrib += pmt;
+          }
+          rows.push([`Year ${y}`, fmtMoney(contrib), fmtMoney(bal - contrib), fmtMoney(bal)]);
+        }
+        return {
+          cards: [
+            { label: 'Future Value', value: fmtMoney(bal), accent: true },
+            { label: 'Total Principal Contributed', value: fmtMoney(contrib) },
+            { label: 'Interest Earned', value: fmtMoney(bal - contrib) },
+            { label: 'Effective Annual Yield', value: `${(((1 + rate / n) ** n - 1) * 100).toFixed(2)}%` }
+          ],
+          extraHtml: renderTable(['Year', 'Contributions', 'Interest', 'Balance'], rows.slice(0, 20))
+        };
+      }
+    },
+    'simple-interest': {
+      fields: [
+        { key: 'p', label: 'Principal ($)', val: 5000, min: '0', step: '100' },
+        { key: 'r', label: 'Annual Rate (%)', val: 6, min: '0', step: '0.25' },
+        { key: 't', label: 'Duration (Years)', val: 4, min: '0', step: '0.5' }
+      ],
+      compute: (v) => {
+        const p = +v.p, r = +v.r / 100, t = +v.t;
+        const interest = p * r * t;
+        const total = p + interest;
+        return {
+          cards: [
+            { label: 'Total Amount (A = P + I)', value: fmtMoney(total), accent: true },
+            { label: 'Simple Interest (I = Prt)', value: fmtMoney(interest) },
+            { label: 'Annual Interest', value: fmtMoney(p * r) },
+            { label: 'Monthly Interest', value: fmtMoney((p * r) / 12) }
+          ]
+        };
+      }
+    },
+    'cagr-calculator': {
+      fields: [
+        { key: 'start', label: 'Starting Value ($)', val: 10000, min: '0.01', step: '500' },
+        { key: 'end', label: 'Ending Value ($)', val: 28500, min: '0', step: '500' },
+        { key: 'years', label: 'Periods (Years)', val: 5, min: '0.1', step: '0.5' }
+      ],
+      compute: (v) => {
+        const s = +v.start, e = +v.end, y = +v.years;
+        const cagr = s > 0 && y > 0 ? (e / s) ** (1 / y) - 1 : NaN;
+        const totalPct = s > 0 ? ((e - s) / s) * 100 : NaN;
+        return {
+          cards: [
+            { label: 'CAGR (Annualized)', value: Number.isFinite(cagr) ? `${(cagr * 100).toFixed(2)}%` : '—', accent: true },
+            { label: 'Total Return (%)', value: Number.isFinite(totalPct) ? `${totalPct.toFixed(2)}%` : '—' },
+            { label: 'Net Gain', value: fmtMoney(e - s) },
+            { label: 'Value Multiple', value: s > 0 ? `${(e / s).toFixed(2)}×` : '—' }
+          ]
+        };
+      }
+    },
+    'loan-calculator': {
+      fields: [
+        { key: 'amount', label: 'Loan Principal ($)', val: 25000, min: '0', step: '500' },
+        { key: 'rate', label: 'Annual Interest Rate (%)', val: 6.5, min: '0', step: '0.1' },
+        { key: 'months', label: 'Term (Months)', val: 60, min: '1', step: '6' }
+      ],
+      compute: (v) => {
+        const p = +v.amount, r = +v.rate, m = +v.months;
+        const res = calcLoan(p, r, m);
+        return {
+          cards: [
+            { label: 'Monthly Payment', value: fmtMoney(res.payment), accent: true },
+            { label: 'Total Interest', value: fmtMoney(res.totalInterest) },
+            { label: 'Total Paid', value: fmtMoney(res.totalPaid) },
+            { label: 'Interest / Principal', value: p > 0 ? `${((res.totalInterest / p) * 100).toFixed(1)}%` : '0%' }
+          ],
+          extraHtml: renderTable(['Year', 'Principal Paid', 'Interest Paid', 'Ending Balance'], res.years.map((y) => [`Year ${y.year}`, fmtMoney(y.principalPaid), fmtMoney(y.interestPaid), fmtMoney(y.balance)]))
+        };
+      }
+    },
+    'emi-calculator': {
+      fields: [
+        { key: 'amount', label: 'Loan Amount', val: 500000, min: '0', step: '10000' },
+        { key: 'rate', label: 'Interest Rate (% p.a.)', val: 8.5, min: '0', step: '0.1' },
+        { key: 'months', label: 'Tenure (Months)', val: 120, min: '1', step: '12' }
+      ],
+      compute: (v) => {
+        const p = +v.amount, r = +v.rate, m = +v.months;
+        const res = calcLoan(p, r, m);
+        const fmtN = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+        return {
+          cards: [
+            { label: 'Monthly EMI', value: fmtN(res.payment), accent: true },
+            { label: 'Total Interest Payable', value: fmtN(res.totalInterest) },
+            { label: 'Total Payment', value: fmtN(res.totalPaid) },
+            { label: 'Principal Share', value: res.totalPaid > 0 ? `${((p / res.totalPaid) * 100).toFixed(1)}%` : '—' }
+          ],
+          extraHtml: renderTable(['Year', 'Principal', 'Interest', 'Remaining Balance'], res.years.map((y) => [`Year ${y.year}`, fmtN(y.principalPaid), fmtN(y.interestPaid), fmtN(y.balance)]))
+        };
+      }
+    },
+    'mortgage-calculator': {
+      fields: [
+        { key: 'price', label: 'Home Price ($)', val: 420000, min: '0', step: '5000' },
+        { key: 'down', label: 'Down Payment ($)', val: 84000, min: '0', step: '2000' },
+        { key: 'rate', label: 'Interest Rate (%)', val: 6.25, min: '0', step: '0.125' },
+        { key: 'years', label: 'Loan Term (Years)', val: 30, min: '1', step: '5' },
+        { key: 'tax', label: 'Property Tax + Ins. / Yr ($)', val: 5400, min: '0', step: '100' }
+      ],
+      compute: (v) => {
+        const loanAmt = Math.max(0, +v.price - +v.down);
+        const res = calcLoan(loanAmt, +v.rate, +v.years * 12);
+        const escMonthly = +v.tax / 12;
+        return {
+          cards: [
+            { label: 'Monthly P&I Payment', value: fmtMoney(res.payment), accent: true },
+            { label: 'Total Monthly (with Tax/Ins)', value: fmtMoney(res.payment + escMonthly), accent: true },
+            { label: 'Loan Principal', value: fmtMoney(loanAmt) },
+            { label: 'Lifetime Interest', value: fmtMoney(res.totalInterest) }
+          ],
+          extraHtml: renderTable(['Year', 'Principal Paid', 'Interest Paid', 'Remaining Balance'], res.years.map((y) => [`Year ${y.year}`, fmtMoney(y.principalPaid), fmtMoney(y.interestPaid), fmtMoney(y.balance)]))
+        };
+      }
+    },
+    'sip-calculator': {
+      fields: [
+        { key: 'monthly', label: 'Monthly Investment ($)', val: 500, min: '1', step: '50' },
+        { key: 'rate', label: 'Expected Annual Return (%)', val: 12, min: '0', step: '0.5' },
+        { key: 'years', label: 'Duration (Years)', val: 15, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const pmt = +v.monthly, i = +v.rate / 100 / 12, yrs = Math.max(1, Math.min(50, Math.round(+v.years)));
+        const n = yrs * 12;
+        const fv = i === 0 ? pmt * n : pmt * (((1 + i) ** n - 1) / i) * (1 + i);
+        const invested = pmt * n;
+        return {
+          cards: [
+            { label: 'Estimated Wealth', value: fmtMoney(fv), accent: true },
+            { label: 'Total Invested', value: fmtMoney(invested) },
+            { label: 'Estimated Gains', value: fmtMoney(fv - invested) },
+            { label: 'Wealth Multiplier', value: invested > 0 ? `${(fv / invested).toFixed(2)}×` : '—' }
+          ]
+        };
+      }
+    },
+    'savings-goal': {
+      fields: [
+        { key: 'goal', label: 'Target Goal ($)', val: 50000, min: '1', step: '1000' },
+        { key: 'current', label: 'Current Savings ($)', val: 5000, min: '0', step: '500' },
+        { key: 'monthly', label: 'Monthly Contribution ($)', val: 750, min: '0', step: '50' },
+        { key: 'rate', label: 'Annual APY (%)', val: 4.5, min: '0', step: '0.25' }
+      ],
+      compute: (v) => {
+        let bal = +v.current;
+        const goal = +v.goal, pmt = +v.monthly, r = +v.rate / 100 / 12;
+        let months = 0;
+        let interestTotal = 0;
+        while (bal < goal && months < 1200) {
+          const int = bal * r;
+          bal += int + pmt;
+          interestTotal += int;
+          months++;
+        }
+        const yrs = Math.floor(months / 12);
+        const remM = months % 12;
+        return {
+          cards: [
+            { label: 'Time to Reach Goal', value: months >= 1200 ? '100+ years' : `${yrs}y ${remM}m (${months} mos)`, accent: true },
+            { label: 'Your Contributions', value: fmtMoney(+v.current + pmt * months) },
+            { label: 'Interest Earned', value: fmtMoney(interestTotal) },
+            { label: 'Weekly Equivalent', value: fmtMoney((pmt * 12) / 52) }
+          ]
+        };
+      }
+    },
+    'rule-of-72': {
+      fields: [
+        { key: 'rate', label: 'Annual Return / Inflation (%)', val: 8, min: '0.1', step: '0.5' },
+        { key: 'amount', label: 'Starting Principal ($ optional)', val: 10000, min: '0', step: '500' }
+      ],
+      compute: (v) => {
+        const r = +v.rate;
+        const approx = r > 0 ? 72 / r : Infinity;
+        const exact = r > 0 ? Math.log(2) / Math.log(1 + r / 100) : Infinity;
+        return {
+          cards: [
+            { label: 'Rule of 72 (Approx.)', value: Number.isFinite(approx) ? `${approx.toFixed(2)} years` : '—', accent: true },
+            { label: 'Exact Doubling Time', value: Number.isFinite(exact) ? `${exact.toFixed(2)} years` : '—' },
+            { label: 'Doubled Amount', value: fmtMoney(+v.amount * 2) },
+            { label: '4× (Two Doublings)', value: Number.isFinite(exact) ? `${(exact * 2).toFixed(2)} yrs → ${fmtMoney(+v.amount * 4)}` : '—' }
+          ]
+        };
+      }
+    },
+    'vat-calculator': {
+      fields: [
+        { key: 'amount', label: 'Amount ($)', val: 100, min: '0', step: '5' },
+        { key: 'rate', label: 'VAT / GST / Tax Rate (%)', val: 20, min: '0', step: '0.5' },
+        { key: 'mode', label: 'Calculation Mode', type: 'select', val: 'add', options: [
+          { value: 'add', label: 'Add VAT (Net → Gross)' },
+          { value: 'remove', label: 'Remove VAT (Gross → Net)' }
+        ]}
+      ],
+      compute: (v) => {
+        const amt = +v.amount, r = +v.rate / 100;
+        const net = v.mode === 'add' ? amt : amt / (1 + r);
+        const gross = v.mode === 'add' ? amt * (1 + r) : amt;
+        const tax = gross - net;
+        return {
+          cards: [
+            { label: v.mode === 'add' ? 'Gross Total (Incl. Tax)' : 'Net Price (Excl. Tax)', value: fmtMoney(v.mode === 'add' ? gross : net), accent: true },
+            { label: 'VAT / Tax Amount', value: fmtMoney(tax) },
+            { label: 'Net Price', value: fmtMoney(net) },
+            { label: 'Gross Price', value: fmtMoney(gross) }
+          ]
+        };
+      }
+    },
+    'tip-calculator': {
+      fields: [
+        { key: 'bill', label: 'Bill Subtotal ($)', val: 86.5, min: '0', step: '1' },
+        { key: 'tip', label: 'Tip Percentage (%)', val: 18, min: '0', step: '1' },
+        { key: 'people', label: 'Split Between (People)', val: 2, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const bill = +v.bill, tipPct = +v.tip / 100, ppl = Math.max(1, Math.round(+v.people));
+        const tipAmt = bill * tipPct;
+        const total = bill + tipAmt;
+        return {
+          cards: [
+            { label: 'Total With Tip', value: fmtMoney(total), accent: true },
+            { label: 'Per Person', value: fmtMoney(total / ppl), accent: true },
+            { label: 'Tip Amount', value: fmtMoney(tipAmt) },
+            { label: 'Tip Per Person', value: fmtMoney(tipAmt / ppl) }
+          ]
+        };
+      }
+    },
+    'split-bill': {
+      fields: [
+        { key: 'bill', label: 'Base Bill ($)', val: 142, min: '0', step: '1' },
+        { key: 'tax', label: 'Tax (%)', val: 8.5, min: '0', step: '0.5' },
+        { key: 'tip', label: 'Tip (%)', val: 18, min: '0', step: '1' },
+        { key: 'people', label: 'People Sharing', val: 4, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const b = +v.bill, tax = b * (+v.tax / 100), tip = b * (+v.tip / 100), ppl = Math.max(1, Math.round(+v.people));
+        const grand = b + tax + tip;
+        return {
+          cards: [
+            { label: 'Each Person Pays', value: fmtMoney(grand / ppl), accent: true },
+            { label: 'Grand Total', value: fmtMoney(grand) },
+            { label: 'Tax + Tip', value: `${fmtMoney(tax)} + ${fmtMoney(tip)}` },
+            { label: 'Rounded Up / Person', value: fmtMoney(Math.ceil((grand / ppl) * 100) / 100) }
+          ]
+        };
+      }
+    },
+    'salary-calculator': {
+      fields: [
+        { key: 'amount', label: 'Compensation Amount ($)', val: 42, min: '0', step: '1' },
+        { key: 'period', label: 'Input Basis', type: 'select', val: 'hourly', options: [
+          { value: 'hourly', label: 'Hourly Rate' },
+          { value: 'weekly', label: 'Weekly Pay' },
+          { value: 'biweekly', label: 'Bi-weekly Pay' },
+          { value: 'monthly', label: 'Monthly Salary' },
+          { value: 'annual', label: 'Annual Salary' }
+        ]},
+        { key: 'hours', label: 'Hours / Week', val: 40, min: '1', step: '1' },
+        { key: 'weeks', label: 'Paid Weeks / Year', val: 52, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const amt = +v.amount, hrs = Math.max(1, +v.hours), wks = Math.max(1, +v.weeks);
+        let annual = amt;
+        if (v.period === 'hourly') annual = amt * hrs * wks;
+        else if (v.period === 'weekly') annual = amt * wks;
+        else if (v.period === 'biweekly') annual = amt * (wks / 2);
+        else if (v.period === 'monthly') annual = amt * 12;
+        return {
+          cards: [
+            { label: 'Annual Salary', value: fmtMoney(annual), accent: true },
+            { label: 'Monthly Pay', value: fmtMoney(annual / 12) },
+            { label: 'Weekly Pay', value: fmtMoney(annual / wks) },
+            { label: 'Hourly Rate', value: fmtMoney(annual / (hrs * wks)) }
+          ]
+        };
+      }
+    },
+    'calorie-calculator': {
+      fields: [
+        { key: 'sex', label: 'Sex', type: 'select', val: 'male', options: [
+          { value: 'male', label: 'Male' },
+          { value: 'female', label: 'Female' }
+        ]},
+        { key: 'age', label: 'Age (Years)', val: 28, min: '10', step: '1' },
+        { key: 'weight', label: 'Weight (kg)', val: 72, min: '20', step: '1' },
+        { key: 'height', label: 'Height (cm)', val: 175, min: '100', step: '1' },
+        { key: 'activity', label: 'Activity Level', type: 'select', val: '1.55', options: [
+          { value: '1.2', label: 'Sedentary (desk job)' },
+          { value: '1.375', label: 'Light (1–3 days/wk)' },
+          { value: '1.55', label: 'Moderate (3–5 days/wk)' },
+          { value: '1.725', label: 'Active (6–7 days/wk)' },
+          { value: '1.9', label: 'Athlete (2x/day)' }
+        ]}
+      ],
+      compute: (v) => {
+        const bmr = 10 * +v.weight + 6.25 * +v.height - 5 * +v.age + (v.sex === 'male' ? 5 : -161);
+        const tdee = bmr * (+v.activity || 1.55);
+        return {
+          cards: [
+            { label: 'Maintenance (TDEE)', value: `${Math.round(tdee).toLocaleString()} kcal/day`, accent: true },
+            { label: 'Basal Metabolic Rate (BMR)', value: `${Math.round(bmr).toLocaleString()} kcal/day` },
+            { label: 'Fat Loss (-500 kcal)', value: `${Math.round(Math.max(1200, tdee - 500)).toLocaleString()} kcal/day` },
+            { label: 'Lean Gain (+300 kcal)', value: `${Math.round(tdee + 300).toLocaleString()} kcal/day` }
+          ]
+        };
+      }
+    },
+    'fuel-cost-calculator': {
+      fields: [
+        { key: 'distance', label: 'Trip Distance (km)', val: 350, min: '0', step: '10' },
+        { key: 'eff', label: 'Fuel Consumption (L/100km)', val: 7.2, min: '0.1', step: '0.2' },
+        { key: 'price', label: 'Fuel Price ($/L)', val: 1.65, min: '0', step: '0.05' },
+        { key: 'ppl', label: 'Passengers', val: 1, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const liters = (+v.distance / 100) * +v.eff;
+        const cost = liters * +v.price;
+        const ppl = Math.max(1, Math.round(+v.ppl));
+        return {
+          cards: [
+            { label: 'Total Fuel Cost', value: fmtMoney(cost), accent: true },
+            { label: 'Fuel Needed', value: `${liters.toFixed(2)} L` },
+            { label: 'Cost Per km', value: +v.distance > 0 ? `$${(cost / +v.distance).toFixed(3)}/km` : '—' },
+            { label: 'Cost Per Person', value: fmtMoney(cost / ppl) }
+          ]
+        };
+      }
+    },
+    'electricity-cost-calculator': {
+      fields: [
+        { key: 'watts', label: 'Appliance Power (Watts)', val: 1500, min: '0', step: '50' },
+        { key: 'hours', label: 'Hours Used Per Day', val: 6, min: '0', step: '0.5' },
+        { key: 'rate', label: 'Electricity Rate ($/kWh)', val: 0.16, min: '0', step: '0.01' },
+        { key: 'days', label: 'Billing Period (Days)', val: 30, min: '1', step: '1' }
+      ],
+      compute: (v) => {
+        const dailyKwh = (+v.watts / 1000) * +v.hours;
+        const dailyCost = dailyKwh * +v.rate;
+        const periodCost = dailyCost * +v.days;
+        return {
+          cards: [
+            { label: `${v.days}-Day Energy Cost`, value: fmtMoney(periodCost), accent: true },
+            { label: 'Daily Cost', value: fmtMoney(dailyCost) },
+            { label: 'Annual Cost (365d)', value: fmtMoney(dailyCost * 365) },
+            { label: 'Period Usage', value: `${(dailyKwh * +v.days).toFixed(1)} kWh` }
+          ]
+        };
+      }
+    },
+    'pace-calculator': {
+      fields: [
+        { key: 'dist', label: 'Distance', val: 10, min: '0.01', step: '0.5' },
+        { key: 'unit', label: 'Distance Unit', type: 'select', val: 'km', options: [
+          { value: 'km', label: 'Kilometers (km)' },
+          { value: 'mi', label: 'Miles (mi)' }
+        ]},
+        { key: 'mins', label: 'Total Time (Minutes)', val: 50, min: '0.1', step: '1' }
+      ],
+      compute: (v) => {
+        const distKm = v.unit === 'mi' ? +v.dist * 1.609344 : +v.dist;
+        const mins = +v.mins;
+        const paceKm = distKm > 0 ? mins / distKm : 0;
+        const paceMi = distKm > 0 ? mins / (distKm / 1.609344) : 0;
+        const speedKmh = mins > 0 ? (distKm / mins) * 60 : 0;
+        return {
+          cards: [
+            { label: 'Pace per km', value: `${fmtTimeHMS(paceKm)} /km`, accent: true },
+            { label: 'Pace per mile', value: `${fmtTimeHMS(paceMi)} /mi` },
+            { label: 'Average Speed', value: `${speedKmh.toFixed(2)} km/h` },
+            { label: 'Half / Full Marathon Est.', value: `${fmtTimeHMS(paceKm * 21.0975)} / ${fmtTimeHMS(paceKm * 42.195)}` }
+          ]
+        };
+      }
+    }
+  };
+
+  function initUtilFinance() {
+    document.querySelectorAll<HTMLElement>('[data-util-finance]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const inputsEl = root.querySelector<HTMLElement>('[data-uf-inputs]')!;
+      const resultsEl = root.querySelector<HTMLElement>('[data-uf-results]')!;
+      const extraEl = root.querySelector<HTMLElement>('[data-uf-extra]')!;
+
+      // Special multi-item Unit Price comparator
+      if (slug === 'unit-price') {
+        const items = [
+          { name: 'Option A (Standard)', price: 4.99, qty: 500, unit: 'g' },
+          { name: 'Option B (Family Pack)', price: 7.49, qty: 850, unit: 'g' }
+        ];
+        inputsEl.className = 'space-y-3';
+        const renderAll = () => {
+          const unitPrices = items.map((it) => (it.qty > 0 ? it.price / it.qty : Infinity));
+          const minPrice = Math.min(...unitPrices);
+          inputsEl.innerHTML = `
+            <div class="space-y-2">
+              ${items.map((it, idx) => `<div class="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-center">
+                <input type="text" data-up-n="${idx}" value="${esc(it.name)}" placeholder="Item name" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink" />
+                <input type="number" step="any" min="0" data-up-p="${idx}" value="${it.price}" placeholder="Price ($)" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink font-mono" />
+                <input type="number" step="any" min="0.001" data-up-q="${idx}" value="${it.qty}" placeholder="Quantity" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink font-mono" />
+                <button type="button" data-up-del="${idx}" class="sk-btn px-2.5 py-1.5 text-xs rounded-lg">✕</button>
+              </div>`).join('')}
+            </div>
+            <button type="button" data-up-add class="sk-btn px-3 py-1.5 text-xs rounded-lg">+ Add Product</button>
+          `;
+          resultsEl.innerHTML = items.map((it, idx) => {
+            const up = unitPrices[idx];
+            const best = up === minPrice && Number.isFinite(up);
+            return `<div class="rounded-xl border ${best ? 'border-accent/50 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-ink truncate">${esc(it.name)}</span>
+                ${best ? `<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-accent text-white">Best Value</span>` : ''}
+              </div>
+              <div class="mt-1 text-base font-bold font-mono ${best ? 'text-accent' : 'text-ink'}">$${Number.isFinite(up) ? up.toFixed(4) : '—'} / unit</div>
+              <div class="text-[11px] text-ink-muted font-mono">$${Number.isFinite(up) ? (up * 100).toFixed(2) : '—'} per 100 units</div>
+            </div>`;
+          }).join('');
+        };
+        inputsEl.addEventListener('input', (e) => {
+          const inp = e.target as HTMLInputElement;
+          if (inp.dataset.upN !== undefined) items[+inp.dataset.upN].name = inp.value;
+          if (inp.dataset.upP !== undefined) items[+inp.dataset.upP].price = +inp.value;
+          if (inp.dataset.upQ !== undefined) items[+inp.dataset.upQ].qty = +inp.value;
+          // Recompute results only so focus isn't lost while typing
+          const unitPrices = items.map((it) => (it.qty > 0 ? it.price / it.qty : Infinity));
+          const minPrice = Math.min(...unitPrices);
+          resultsEl.innerHTML = items.map((it, idx) => {
+            const up = unitPrices[idx];
+            const best = up === minPrice && Number.isFinite(up);
+            return `<div class="rounded-xl border ${best ? 'border-accent/50 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-ink truncate">${esc(it.name)}</span>
+                ${best ? `<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-accent text-white">Best Value</span>` : ''}
+              </div>
+              <div class="mt-1 text-base font-bold font-mono ${best ? 'text-accent' : 'text-ink'}">$${Number.isFinite(up) ? up.toFixed(4) : '—'} / unit</div>
+              <div class="text-[11px] text-ink-muted font-mono">$${Number.isFinite(up) ? (up * 100).toFixed(2) : '—'} per 100 units</div>
+            </div>`;
+          }).join('');
+        });
+        inputsEl.addEventListener('click', (e) => {
+          const add = (e.target as HTMLElement).closest('[data-up-add]');
+          if (add) {
+            items.push({ name: `Option ${String.fromCharCode(65 + items.length)}`, price: 9.99, qty: 1000, unit: 'g' });
+            renderAll();
+            return;
+          }
+          const del = (e.target as HTMLElement).closest<HTMLElement>('[data-up-del]');
+          if (del && items.length > 1) {
+            items.splice(+del.dataset.upDel!, 1);
+            renderAll();
+          }
+        });
+        renderAll();
+        return;
+      }
+
+      const cfg = CONFIGS[slug];
+      if (!cfg) return;
+
+      inputsEl.innerHTML = cfg.fields.map((f) => {
+        if (f.type === 'select' && f.options) {
+          return `<label class="block space-y-1 font-medium"><span>${esc(f.label)}</span>
+            <select data-uf-k="${esc(f.key)}" class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+              ${f.options.map((o) => `<option value="${esc(o.value)}" ${o.value === String(f.val) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+            </select>
+          </label>`;
+        }
+        return `<label class="block space-y-1 font-medium"><span>${esc(f.label)}</span>
+          <input type="number" data-uf-k="${esc(f.key)}" value="${esc(String(f.val))}" step="${esc(f.step || 'any')}" ${f.min !== undefined ? `min="${esc(f.min)}"` : ''} class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+        </label>`;
+      }).join('');
+
+      const update = () => {
+        const values: Record<string, string> = {};
+        inputsEl.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-uf-k]').forEach((el) => {
+          values[el.dataset.ufK!] = el.value;
+        });
+        const res = cfg.compute(values);
+        resultsEl.innerHTML = res.cards.map((c) => `
+          <div class="rounded-xl border ${c.accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+            <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(c.label)}</div>
+            <div class="mt-1 text-base font-bold ${c.accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(c.value)}</div>
+          </div>
+        `).join('');
+        extraEl.innerHTML = res.extraHtml || '';
+      };
+
+      inputsEl.addEventListener('input', update);
+      inputsEl.addEventListener('change', update);
+      update();
+    });
+  }
+
+  document.addEventListener('astro:page-load', initUtilFinance);
+  if (document.readyState !== 'loading') initUtilFinance();
+</script>

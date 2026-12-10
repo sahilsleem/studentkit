@@ -1,0 +1,339 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-social-canvas data-slug={slug}>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Controls -->
+    <div class="lg:col-span-5 space-y-3 text-xs text-ink">
+      <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-border-line">
+        <label class="sk-btn-primary py-1.5 px-3 cursor-pointer">
+          Upload Photo
+          <input type="file" accept="image/*" data-sc-file class="hidden" />
+        </label>
+        <button type="button" data-sc-clear-img class="sk-btn py-1.5 px-2.5 text-xs">Remove Photo</button>
+      </div>
+
+      <label class="block">
+        <span class="block text-slate-muted font-semibold mb-1">Platform Size Preset</span>
+        <select data-sc-preset class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card text-xs">
+          <option value="ig-post">Instagram Post (1080 × 1080)</option>
+          <option value="ig-story">Instagram Story / Reels (1080 × 1920)</option>
+          <option value="x-post">X / Twitter Post (1600 × 900)</option>
+          <option value="x-header">X / Twitter Header (1500 × 500)</option>
+          <option value="li-post">LinkedIn Post (1200 × 627)</option>
+          <option value="li-banner">LinkedIn Banner (1584 × 396)</option>
+          <option value="yt-thumb">YouTube Thumbnail (1280 × 720)</option>
+          <option value="yt-banner">YouTube Banner (2560 × 1440)</option>
+          <option value="avatar">Profile Picture / Avatar (800 × 800)</option>
+          <option value="og-image">Open Graph Share Image (1200 × 630)</option>
+        </select>
+      </label>
+
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1">Image Fit</span>
+          <select data-sc-fit class="w-full px-2 py-1.5 rounded-lg border border-border-line bg-card text-xs">
+            <option value="cover">Cover (Fill Frame)</option>
+            <option value="contain">Contain (Fit Inside)</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1">Background</span>
+          <select data-sc-bg-mode class="w-full px-2 py-1.5 rounded-lg border border-border-line bg-card text-xs">
+            <option value="gradient">Brand Gradient</option>
+            <option value="solid">Solid Color</option>
+            <option value="dark">Deep Espresso</option>
+            <option value="light">Warm Cream</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <label class="flex items-center justify-between rounded-xl border border-border-line bg-page/50 px-2.5 py-1.5">
+          <span class="font-medium">Color 1</span>
+          <input type="color" data-sc-col1 value="#a9692e" class="w-7 h-6 border-0 bg-transparent cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between rounded-xl border border-border-line bg-page/50 px-2.5 py-1.5">
+          <span class="font-medium">Color 2</span>
+          <input type="color" data-sc-col2 value="#221f1b" class="w-7 h-6 border-0 bg-transparent cursor-pointer" />
+        </label>
+      </div>
+
+      <div data-sc-text-fields class="space-y-2">
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1">Headline Overlay</span>
+          <input type="text" data-sc-title value="StudentKit 2026" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line text-xs" placeholder="Optional bold headline..." />
+        </label>
+        <label class="block">
+          <span class="block text-slate-muted font-semibold mb-1">Subtitle / Tagline</span>
+          <input type="text" data-sc-sub value="Practical utilities for study and design" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line text-xs" placeholder="Optional subtitle..." />
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+          <input type="checkbox" data-sc-guides checked class="rounded" /> Show Safe Area Guides
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium" data-sc-round-wrap>
+          <input type="checkbox" data-sc-round class="rounded" /> Round Mask Preview
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-border-line">
+        <button type="button" data-sc-dl="png" class="sk-btn-primary py-1.5 px-3 text-xs">Download PNG</button>
+        <button type="button" data-sc-dl="jpeg" class="sk-btn py-1.5 px-3 text-xs">Download JPG</button>
+        <button type="button" data-sc-dl="webp" class="sk-btn py-1.5 px-3 text-xs">Download WebP</button>
+      </div>
+    </div>
+
+    <!-- Canvas Preview -->
+    <div class="lg:col-span-7 space-y-2">
+      <div class="flex items-center justify-between text-xs text-slate-muted">
+        <span data-sc-dim-label class="font-mono font-semibold text-ink">1080 × 1080 px</span>
+        <span>Safe-area guides never appear in exported downloads</span>
+      </div>
+      <div class="rounded-2xl border border-border-line bg-page/55 p-3 sm:p-4 flex items-center justify-center overflow-hidden">
+        <canvas data-sc-preview class="max-w-full max-h-[430px] w-auto h-auto rounded-xl shadow-xs"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  interface PresetMeta {
+    w: number;
+    h: number;
+    label: string;
+    guide?: 'ig-story' | 'x-header' | 'li-banner' | 'yt-thumb' | 'yt-banner' | 'avatar';
+  }
+
+  const PRESETS: Record<string, PresetMeta> = {
+    'ig-post': { w: 1080, h: 1080, label: 'Instagram Post' },
+    'ig-story': { w: 1080, h: 1920, label: 'Instagram Story / Reels', guide: 'ig-story' },
+    'x-post': { w: 1600, h: 900, label: 'X / Twitter Post' },
+    'x-header': { w: 1500, h: 500, label: 'X / Twitter Header', guide: 'x-header' },
+    'li-post': { w: 1200, h: 627, label: 'LinkedIn Post' },
+    'li-banner': { w: 1584, h: 396, label: 'LinkedIn Banner', guide: 'li-banner' },
+    'yt-thumb': { w: 1280, h: 720, label: 'YouTube Thumbnail', guide: 'yt-thumb' },
+    'yt-banner': { w: 2560, h: 1440, label: 'YouTube Channel Banner', guide: 'yt-banner' },
+    avatar: { w: 800, h: 800, label: 'Profile Picture / Avatar', guide: 'avatar' },
+    'og-image': { w: 1200, h: 630, label: 'Open Graph Image' }
+  };
+
+  const SLUG_TO_PRESET: Record<string, string> = {
+    'instagram-post-image': 'ig-post',
+    'instagram-story-image': 'ig-story',
+    'x-post-image': 'x-post',
+    'x-header-image': 'x-header',
+    'linkedin-post-image': 'li-post',
+    'linkedin-banner-image': 'li-banner',
+    'youtube-thumbnail-image': 'yt-thumb',
+    'youtube-banner-image': 'yt-banner',
+    'profile-picture-maker': 'avatar',
+    'og-image-maker': 'og-image',
+    'social-image-maker': 'x-post',
+    'social-image-resizer': 'ig-post'
+  };
+
+  const initSocialCanvas = () => {
+    document.querySelectorAll<HTMLElement>('[data-social-canvas]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'social-image-maker';
+      const presetEl = root.querySelector<HTMLSelectElement>('[data-sc-preset]');
+      const fitEl = root.querySelector<HTMLSelectElement>('[data-sc-fit]');
+      const bgModeEl = root.querySelector<HTMLSelectElement>('[data-sc-bg-mode]');
+      const col1El = root.querySelector<HTMLInputElement>('[data-sc-col1]');
+      const col2El = root.querySelector<HTMLInputElement>('[data-sc-col2]');
+      const titleEl = root.querySelector<HTMLInputElement>('[data-sc-title]');
+      const subEl = root.querySelector<HTMLInputElement>('[data-sc-sub]');
+      const guidesEl = root.querySelector<HTMLInputElement>('[data-sc-guides]');
+      const roundEl = root.querySelector<HTMLInputElement>('[data-sc-round]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-sc-file]');
+      const clearImgBtn = root.querySelector<HTMLButtonElement>('[data-sc-clear-img]');
+      const dimLabelEl = root.querySelector<HTMLElement>('[data-sc-dim-label]');
+      const previewCanvas = root.querySelector<HTMLCanvasElement>('[data-sc-preview]');
+
+      if (!presetEl || !previewCanvas) return;
+
+      presetEl.value = SLUG_TO_PRESET[slug] || 'ig-post';
+      if (slug === 'profile-picture-maker' && roundEl) roundEl.checked = true;
+      if (slug === 'social-image-resizer' && titleEl && subEl) {
+        titleEl.value = '';
+        subEl.value = '';
+      }
+
+      let uploadedImg: HTMLImageElement | null = null;
+      const exportCanvas = document.createElement('canvas');
+
+      const drawArtwork = (canvas: HTMLCanvasElement, drawGuides: boolean) => {
+        const meta = PRESETS[presetEl.value] || PRESETS['ig-post'];
+        canvas.width = meta.w;
+        canvas.height = meta.h;
+        if (dimLabelEl) dimLabelEl.textContent = `${meta.w} × ${meta.h} px · ${meta.label}`;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.clearRect(0, 0, meta.w, meta.h);
+        const roundMask = Boolean(roundEl?.checked);
+        ctx.save();
+        if (roundMask && meta.w === meta.h) {
+          ctx.beginPath();
+          ctx.arc(meta.w / 2, meta.h / 2, meta.w / 2, 0, Math.PI * 2);
+          ctx.clip();
+        }
+
+        // Background
+        const bgMode = bgModeEl?.value || 'gradient';
+        const c1 = col1El?.value || '#a9692e';
+        const c2 = col2El?.value || '#221f1b';
+        if (bgMode === 'solid') {
+          ctx.fillStyle = c1;
+        } else if (bgMode === 'dark') {
+          ctx.fillStyle = '#1b1714';
+        } else if (bgMode === 'light') {
+          ctx.fillStyle = '#f7f3eb';
+        } else {
+          const grad = ctx.createLinearGradient(0, 0, meta.w, meta.h);
+          grad.addColorStop(0, c1);
+          grad.addColorStop(1, c2);
+          ctx.fillStyle = grad;
+        }
+        ctx.fillRect(0, 0, meta.w, meta.h);
+
+        // Uploaded image
+        if (uploadedImg) {
+          const fit = fitEl?.value || 'cover';
+          const iw = uploadedImg.naturalWidth || 1;
+          const ih = uploadedImg.naturalHeight || 1;
+          const scale = fit === 'contain' ? Math.min(meta.w / iw, meta.h / ih) : Math.max(meta.w / iw, meta.h / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          ctx.drawImage(uploadedImg, (meta.w - dw) / 2, (meta.h - dh) / 2, dw, dh);
+        }
+
+        // Headline & subtitle overlay
+        const title = (titleEl?.value || '').trim();
+        const sub = (subEl?.value || '').trim();
+        if (title || sub) {
+          if (uploadedImg) {
+            ctx.fillStyle = 'rgba(20, 16, 12, 0.38)';
+            ctx.fillRect(0, 0, meta.w, meta.h);
+          }
+          const isLightBg = bgMode === 'light' && !uploadedImg;
+          ctx.fillStyle = isLightBg ? '#221f1b' : '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const baseUnit = Math.min(meta.w, meta.h);
+          const titlePx = Math.max(36, Math.round(baseUnit * 0.088));
+          const subPx = Math.max(20, Math.round(baseUnit * 0.036));
+          const centerY = meta.h / 2;
+
+          if (title) {
+            ctx.font = `800 ${titlePx}px Inter, system-ui, sans-serif`;
+            ctx.fillText(title, meta.w / 2, sub ? centerY - subPx * 0.8 : centerY, meta.w * 0.86);
+          }
+          if (sub) {
+            ctx.font = `500 ${subPx}px Inter, system-ui, sans-serif`;
+            ctx.globalAlpha = 0.9;
+            ctx.fillText(sub, meta.w / 2, title ? centerY + titlePx * 0.72 : centerY, meta.w * 0.82);
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.restore();
+
+        // Non-exported preview safe-zone guides
+        if (drawGuides && guidesEl?.checked && meta.guide) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.lineWidth = Math.max(2, Math.round(meta.w * 0.003));
+          ctx.setLineDash([12, 8]);
+          ctx.font = `600 ${Math.max(18, Math.round(meta.w * 0.02))}px Inter, sans-serif`;
+
+          if (meta.guide === 'ig-story') {
+            ctx.fillRect(0, 0, meta.w, 250);
+            ctx.fillRect(0, meta.h - 280, meta.w, 280);
+            ctx.strokeRect(40, 250, meta.w - 80, meta.h - 530);
+          } else if (meta.guide === 'x-header') {
+            ctx.beginPath();
+            ctx.arc(meta.w * 0.14, meta.h * 0.92, meta.h * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (meta.guide === 'li-banner') {
+            ctx.beginPath();
+            ctx.arc(meta.w * 0.15, meta.h * 0.85, meta.h * 0.38, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (meta.guide === 'yt-banner') {
+            const safeW = 1546;
+            const safeH = 423;
+            ctx.strokeRect((meta.w - safeW) / 2, (meta.h - safeH) / 2, safeW, safeH);
+          } else if (meta.guide === 'yt-thumb') {
+            ctx.fillRect(meta.w - 190, meta.h - 70, 165, 48);
+            ctx.strokeRect(meta.w - 190, meta.h - 70, 165, 48);
+          } else if (meta.guide === 'avatar') {
+            ctx.beginPath();
+            ctx.arc(meta.w / 2, meta.h / 2, meta.w * 0.48, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      };
+
+      const render = () => {
+        drawArtwork(previewCanvas, true);
+      };
+
+      [presetEl, fitEl, bgModeEl, col1El, col2El, titleEl, subEl, guidesEl, roundEl].forEach((el) => {
+        el?.addEventListener('input', render);
+        el?.addEventListener('change', render);
+      });
+
+      fileEl?.addEventListener('change', () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        const url = URL.createObjectURL(f);
+        const img = new Image();
+        img.onload = () => {
+          uploadedImg = img;
+          render();
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      });
+
+      clearImgBtn?.addEventListener('click', () => {
+        uploadedImg = null;
+        if (fileEl) fileEl.value = '';
+        render();
+      });
+
+      root.querySelectorAll<HTMLButtonElement>('[data-sc-dl]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          drawArtwork(exportCanvas, false);
+          const fmt = btn.dataset.scDl || 'png';
+          const mime = fmt === 'jpeg' ? 'image/jpeg' : fmt === 'webp' ? 'image/webp' : 'image/png';
+          const ext = fmt === 'jpeg' ? 'jpg' : fmt;
+          const a = document.createElement('a');
+          a.href = exportCanvas.toDataURL(mime, 0.92);
+          a.download = `${slug}.${ext}`;
+          a.click();
+        });
+      });
+
+      render();
+    });
+  };
+
+  initSocialCanvas();
+  document.addEventListener('astro:page-load', initSocialCanvas);
+</script>

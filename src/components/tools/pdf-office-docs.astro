@@ -1,0 +1,356 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-pdf-docs data-slug={slug}>
+  <div data-pod-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+  import { renderLinesToPdf, pdfjsLib } from '../../utils/pdfEngine';
+  import { readZipEntries } from '../../utils/zipTools';
+  import { markdownToHtml } from '../../utils/markdown';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function decodeXmlEntities(s: string): string {
+    return s
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+  }
+
+  function parseDocxXml(xml: string): { text: string; bold?: boolean; size?: number }[] {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const paras = [...doc.getElementsByTagNameNS('*', 'p')];
+    const out: { text: string; bold?: boolean; size?: number }[] = [];
+    for (const p of paras) {
+      const texts = [...p.getElementsByTagNameNS('*', 't')].map((t) => t.textContent || '').join('');
+      if (!texts.trim()) { out.push({ text: '' }); continue; }
+      const pStyle = p.getElementsByTagNameNS('*', 'pStyle')[0]?.getAttribute('w:val') || '';
+      const isHeading = /heading/i.test(pStyle) || /title/i.test(pStyle);
+      out.push({ text: texts.trim(), bold: isHeading, size: isHeading ? 15 : 11 });
+    }
+    return out.length ? out : [{ text: 'No readable paragraph text found in DOCX.' }];
+  }
+
+  function parsePptxSlideXml(xml: string): string[] {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const paras = [...doc.getElementsByTagNameNS('*', 'p')];
+    return paras.map((p) => [...p.getElementsByTagNameNS('*', 't')].map((t) => t.textContent || '').join('')).filter((s) => s.trim());
+  }
+
+  function parseXlsxXml(sheetXml: string, sharedXml: string): string[][] {
+    const shared: string[] = [];
+    if (sharedXml) {
+      const sDoc = new DOMParser().parseFromString(sharedXml, 'application/xml');
+      [...sDoc.getElementsByTagNameNS('*', 'si')].forEach((si) => {
+        shared.push([...si.getElementsByTagNameNS('*', 't')].map((t) => t.textContent || '').join(''));
+      });
+    }
+    const wDoc = new DOMParser().parseFromString(sheetXml, 'application/xml');
+    const rows: string[][] = [];
+    [...wDoc.getElementsByTagNameNS('*', 'row')].forEach((row) => {
+      const cells = [...row.getElementsByTagNameNS('*', 'c')].map((c) => {
+        const typ = c.getAttribute('t');
+        const vEl = c.getElementsByTagNameNS('*', 'v')[0];
+        const raw = vEl?.textContent || c.textContent || '';
+        if (typ === 's' && shared[Number(raw)] !== undefined) return shared[Number(raw)];
+        return raw;
+      });
+      if (cells.some((c) => c.trim())) rows.push(cells);
+    });
+    return rows;
+  }
+
+  async function renderSlidesToPdf(slides: { title: string; bullets: string[] }[]): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    for (let i = 0; i < slides.length; i++) {
+      const s = slides[i];
+      const page = doc.addPage([792, 445.5]); // 16:9 widescreen slide
+      page.drawRectangle({ x: 0, y: 0, width: 792, height: 445.5, color: rgb(0.99, 0.97, 0.94) });
+      page.drawRectangle({ x: 0, y: 365, width: 792, height: 80.5, color: rgb(0.14, 0.11, 0.08) });
+      page.drawText(s.title, { x: 44, y: 396, size: 22, font: bold, color: rgb(0.99, 0.97, 0.94) });
+      let y = 315;
+      s.bullets.slice(0, 8).forEach((b) => {
+        page.drawText(`• ${b.slice(0, 92)}`, { x: 48, y, size: 15, font: reg, color: rgb(0.14, 0.11, 0.08) });
+        y -= 32;
+      });
+      page.drawText(`Slide ${i + 1} / ${slides.length}`, { x: 700, y: 20, size: 10, font: reg, color: rgb(0.45, 0.38, 0.3) });
+    }
+    return await doc.save();
+  }
+
+  async function renderTableToPdf(rows: string[][], title: string): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const reg = await doc.embedFont(StandardFonts.Helvetica);
+    let page = doc.addPage([792, 612]);
+    let y = 556;
+    page.drawText(title, { x: 36, y, size: 16, font: bold, color: rgb(0.14, 0.11, 0.08) });
+    y -= 28;
+    const colCount = Math.max(1, Math.min(8, rows[0]?.length || 1));
+    const colW = (792 - 72) / colCount;
+
+    rows.forEach((r, rIdx) => {
+      if (y < 42) { page = doc.addPage([792, 612]); y = 560; }
+      if (rIdx === 0) page.drawRectangle({ x: 36, y: y - 5, width: 720, height: 20, color: rgb(0.93, 0.89, 0.8) });
+      r.slice(0, colCount).forEach((cell, cIdx) => {
+        page.drawText(cell.slice(0, 26), { x: 40 + cIdx * colW, y, size: 9.5, font: rIdx === 0 ? bold : reg, color: rgb(0.12, 0.09, 0.06) });
+      });
+      y -= 20;
+    });
+    return await doc.save();
+  }
+
+  function compileLatexParagraphs(tex: string): { html: string; paras: { text: string; bold?: boolean; size?: number }[] } {
+    const title = /\\title\{([^}]+)\}/.exec(tex)?.[1] || '';
+    const author = /\\author\{([^}]+)\}/.exec(tex)?.[1] || '';
+    let body = /\\begin\{document\}([\s\S]*?)\\end\{document\}/.exec(tex)?.[1] || tex;
+    body = body.replace(/\\maketitle/g, '');
+
+    const paras: { text: string; bold?: boolean; size?: number }[] = [];
+    const htmlParts: string[] = [];
+    if (title) {
+      paras.push({ text: title, bold: true, size: 18 });
+      htmlParts.push(`<h1 class="text-xl font-bold text-ink">${esc(title)}</h1>`);
+    }
+    if (author) {
+      paras.push({ text: `Author: ${author}`, size: 11 });
+      htmlParts.push(`<p class="text-xs text-ink-muted mb-3">${esc(author)}</p>`);
+    }
+
+    const lines = body.split(/\r?\n/);
+    for (const raw of lines) {
+      const ln = raw.trim();
+      if (!ln || ln.startsWith('%')) continue;
+      const sec = /^\\section\*?\{([^}]+)\}/.exec(ln);
+      const sub = /^\\subsection\*?\{([^}]+)\}/.exec(ln);
+      const item = /^\\item\s+(.+)$/.exec(ln);
+      if (sec) {
+        paras.push({ text: '' }, { text: sec[1], bold: true, size: 14 });
+        htmlParts.push(`<h2 class="text-base font-bold text-ink mt-3">${esc(sec[1])}</h2>`);
+      } else if (sub) {
+        paras.push({ text: '' }, { text: sub[1], bold: true, size: 12.5 });
+        htmlParts.push(`<h3 class="text-sm font-semibold text-ink mt-2">${esc(sub[1])}</h3>`);
+      } else if (item) {
+        const clean = item[1].replace(/\\textbf\{([^}]+)\}/g, '$1').replace(/\\emph\{([^}]+)\}/g, '$1');
+        paras.push({ text: `• ${clean}`, size: 11 });
+        htmlParts.push(`<div class="pl-4 text-xs text-ink">• ${esc(clean)}</div>`);
+      } else if (!/^\\(begin|end)\{/.test(ln)) {
+        const clean = ln.replace(/\\textbf\{([^}]+)\}/g, '$1').replace(/\\emph\{([^}]+)\}/g, '$1').replace(/\\\\/g, '');
+        if (clean) {
+          paras.push({ text: clean, size: 11 });
+          htmlParts.push(`<p class="text-xs text-ink leading-relaxed">${esc(clean)}</p>`);
+        }
+      }
+    }
+    return { html: htmlParts.join(''), paras };
+  }
+
+  function initPdfDocs() {
+    document.querySelectorAll<HTMLElement>('[data-pdf-docs]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-pod-root]')!;
+
+      const renderPreviewCanvas = async (bytes: Uint8Array, canvas: HTMLCanvasElement) => {
+        const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+        const p1 = await pdf.getPage(1);
+        const vp = p1.getViewport({ scale: 0.72 });
+        canvas.width = vp.width; canvas.height = vp.height;
+        await p1.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vp }).promise;
+      };
+
+      // 1. BINARY OFFICE CONVERTERS: docx-to-pdf, pptx-to-pdf, xlsx-to-pdf
+      if (slug === 'docx-to-pdf' || slug === 'pptx-to-pdf' || slug === 'xlsx-to-pdf') {
+        const accept = slug === 'docx-to-pdf' ? '.docx' : slug === 'pptx-to-pdf' ? '.pptx' : '.xlsx,.csv';
+        const label = slug === 'docx-to-pdf' ? 'DOCX' : slug === 'pptx-to-pdf' ? 'PPTX' : 'XLSX / CSV';
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload ${label} File<input type="file" accept="${accept}" data-of-file class="hidden" /></label>
+            <span data-of-stat class="text-xs font-mono text-ink-muted"></span>
+            <a data-of-dl download="${esc(slug)}.pdf" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PDF</a>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center">
+            <canvas data-of-prev class="max-h-96 w-auto rounded border border-line bg-white"></canvas>
+          </div>
+        `;
+        const statEl = container.querySelector<HTMLElement>('[data-of-stat]')!;
+        const dlEl = container.querySelector<HTMLAnchorElement>('[data-of-dl]')!;
+        const prevCanvas = container.querySelector<HTMLCanvasElement>('[data-of-prev]')!;
+
+        const emitPdf = async (bytes: Uint8Array, note: string) => {
+          const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+          dlEl.href = URL.createObjectURL(blob);
+          statEl.textContent = `${note} · ${(blob.size / 1024).toFixed(1)} KB`;
+          await renderPreviewCanvas(bytes, prevCanvas);
+        };
+
+        container.querySelector<HTMLInputElement>('[data-of-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          if (f.name.toLowerCase().endsWith('.csv')) {
+            const txt = await f.text();
+            const rows = txt.split(/\r?\n/).filter(Boolean).map((l) => l.split(',').map((c) => c.trim()));
+            await emitPdf(await renderTableToPdf(rows, f.name), `${f.name} (${rows.length} rows)`);
+            return;
+          }
+          const entries = readZipEntries(new Uint8Array(await f.arrayBuffer()));
+          if (slug === 'docx-to-pdf') {
+            const docEntry = entries.find((x) => x.path === 'word/document.xml');
+            if (!docEntry) { statEl.textContent = 'word/document.xml not found in file.'; return; }
+            const xml = new TextDecoder().decode(await docEntry.extract());
+            const paras = parseDocxXml(xml);
+            await emitPdf(await renderLinesToPdf(paras), `${f.name} (${paras.length} paragraphs)`);
+          } else if (slug === 'pptx-to-pdf') {
+            const slideEntries = entries
+              .filter((x) => /^ppt\/slides\/slide\d+\.xml$/i.test(x.path))
+              .sort((a, b) => Number(a.path.match(/\d+/)![0]) - Number(b.path.match(/\d+/)![0]));
+            const slides = [];
+            for (const s of slideEntries) {
+              const lines = parsePptxSlideXml(new TextDecoder().decode(await s.extract()));
+              slides.push({ title: lines[0] || s.path, bullets: lines.slice(1) });
+            }
+            await emitPdf(await renderSlidesToPdf(slides.length ? slides : [{ title: f.name, bullets: ['Empty presentation'] }]), `${f.name} (${slides.length} slides)`);
+          } else {
+            const ssEntry = entries.find((x) => x.path === 'xl/sharedStrings.xml');
+            const shEntry = entries.find((x) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(x.path));
+            if (!shEntry) { statEl.textContent = 'Worksheet XML not found.'; return; }
+            const ssXml = ssEntry ? new TextDecoder().decode(await ssEntry.extract()) : '';
+            const shXml = new TextDecoder().decode(await shEntry.extract());
+            const rows = parseXlsxXml(shXml, ssXml);
+            await emitPdf(await renderTableToPdf(rows, f.name), `${f.name} (${rows.length} rows)`);
+          }
+        });
+
+        // Preload crisp sample demonstration
+        if (slug === 'docx-to-pdf') {
+          renderLinesToPdf([
+            { text: 'Project Proposal — Client-Side Document Pipeline', bold: true, size: 16 },
+            { text: '' },
+            { text: '1. Overview', bold: true, size: 13 },
+            { text: 'Upload any .docx Word document above to extract headings and paragraphs into a clean multi-page PDF completely inside your browser.' }
+          ]).then((b) => emitPdf(b, 'Sample DOCX Preview'));
+        } else if (slug === 'pptx-to-pdf') {
+          renderSlidesToPdf([
+            { title: 'Q4 Product Review Deck', bullets: ['100% Client-Side PPTX Slide Extraction', 'Landscape 16:9 Vector Output', 'Zero Server Upload Required'] },
+            { title: 'Key Adoption Metrics', bullets: ['483+ tools live offline', 'Sub-second local PDF build'] }
+          ]).then((b) => emitPdf(b, 'Sample 2-Slide PPTX Preview'));
+        } else {
+          renderTableToPdf([
+            ['Item', 'Category', 'Qty', 'Unit Price', 'Total'],
+            ['Notebooks', 'Supplies', '4', '$6.50', '$26.00'],
+            ['Lab Kit', 'Equipment', '1', '$84.00', '$84.00'],
+            ['Reference Text', 'Books', '2', '$32.00', '$64.00']
+          ], 'Sample Spreadsheet Export').then((b) => emitPdf(b, 'Sample XLSX/CSV Preview'));
+        }
+        return;
+      }
+
+      // 2. EDITOR-TO-PDF: text-to-pdf, markdown-to-pdf, html-to-pdf, latex-editor (4 tools)
+      const SAMPLES: Record<string, string> = {
+        'text-to-pdf': 'StudentKit Study Notes\n\n1. Always keep client-side processing fast and private.\n2. Paginated PDF documents preserve crisp margins across A4 sheets.\n3. Edit this text directly or upload a .txt file to download a formatted PDF.',
+        'markdown-to-pdf': '# Lab Report Summary\n\n## Methodology\nAll measurements were verified client-side with zero network roundtrips.\n\n- Sample Rate: 44,100 Hz\n- Precision: IEEE-754 Double\n- Status: Verified cleanly\n\n## Conclusion\nMarkdown headings, lists, and paragraphs render cleanly into paginated A4 PDFs.',
+        'html-to-pdf': '<h1>Course Syllabus Outline</h1>\n<p>This sanitized HTML document can be exported directly to PDF or printed via your browser print dialog.</p>\n<ul>\n  <li>Module 1: Linear Algebra & Eigenvalues</li>\n  <li>Module 2: Signal Processing & FFT</li>\n  <li>Module 3: Computational Statistics</li>\n</ul>',
+        'latex-editor': '\\title{Foundations of Linear Algebra}\n\\author{StudentKit Mathematics Lab}\n\\begin{document}\n\\maketitle\n\\section{Vector Spaces}\nEvery finite-dimensional vector space possesses a basis of linearly independent vectors.\n\\subsection{Key Theorems}\n\\begin{itemize}\n\\item Rank-Nullity Theorem: dim(V) = rank(T) + nullity(T)\n\\item Spectral Theorem for real symmetric matrices\n\\end{itemize}\n\\section{Applications}\nSingular value decomposition powers dimensionality reduction, signal denoising, and image compression.\n\\end{document}'
+      };
+
+      const hasRichPreview = slug !== 'text-to-pdf';
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <label class="sk-btn px-3.5 py-2 rounded-lg cursor-pointer">Load File<input type="file" accept=".txt,.md,.html,.tex" data-ed-file class="hidden" /></label>
+          <span data-ed-stat class="font-mono text-ink-muted"></span>
+          <a data-ed-dl download="${esc(slug)}.pdf" class="sk-btn-primary px-4 py-2 rounded-lg ml-auto font-semibold">Download PDF</a>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <textarea rows="13" data-ed-in class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono text-ink">${esc(SAMPLES[slug] || SAMPLES['text-to-pdf'])}</textarea>
+          <div class="space-y-3">
+            ${hasRichPreview ? `<div data-ed-html class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs max-h-48 overflow-y-auto space-y-1"></div>` : ''}
+            <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center">
+              <canvas data-ed-prev class="max-h-72 w-auto rounded border border-line bg-white"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const inEl = container.querySelector<HTMLTextAreaElement>('[data-ed-in]')!;
+      const dlEl = container.querySelector<HTMLAnchorElement>('[data-ed-dl]')!;
+      const statEl = container.querySelector<HTMLElement>('[data-ed-stat]')!;
+      const htmlEl = container.querySelector<HTMLElement>('[data-ed-html]');
+      const prevCanvas = container.querySelector<HTMLCanvasElement>('[data-ed-prev]')!;
+
+      const build = async () => {
+        const src = inEl.value;
+        let paras: { text: string; bold?: boolean; size?: number }[] = [];
+
+        if (slug === 'markdown-to-pdf') {
+          if (htmlEl) htmlEl.innerHTML = markdownToHtml(src);
+          paras = src.split(/\r?\n/).map((ln) => {
+            const h = /^(#{1,3})\s+(.+)$/.exec(ln.trim());
+            if (h) return { text: h[2], bold: true, size: 18 - h[1].length * 2 };
+            if (/^[-*]\s+/.test(ln.trim())) return { text: '• ' + ln.trim().slice(2), size: 11.5 };
+            return { text: ln, size: 11.5 };
+          });
+        } else if (slug === 'html-to-pdf') {
+          const doc = new DOMParser().parseFromString(src, 'text/html');
+          doc.querySelectorAll('script,iframe,object,embed').forEach((n) => n.remove());
+          doc.querySelectorAll('*').forEach((el) => {
+            [...el.attributes].forEach((a) => { if (a.name.startsWith('on')) el.removeAttribute(a.name); });
+          });
+          if (htmlEl) htmlEl.innerHTML = doc.body.innerHTML;
+          doc.body.querySelectorAll('h1,h2,h3,p,li').forEach((el) => {
+            const tag = el.tagName.toLowerCase();
+            const txt = (el.textContent || '').trim();
+            if (!txt) return;
+            paras.push({
+              text: tag === 'li' ? `• ${txt}` : txt,
+              bold: tag.startsWith('h'),
+              size: tag === 'h1' ? 17 : tag === 'h2' ? 14 : 11.5
+            });
+          });
+          if (!paras.length) paras.push({ text: doc.body.textContent || '', size: 11.5 });
+        } else if (slug === 'latex-editor') {
+          const res = compileLatexParagraphs(src);
+          if (htmlEl) htmlEl.innerHTML = res.html;
+          paras = res.paras.length ? res.paras : [{ text: src, size: 11 }];
+        } else {
+          paras = src.split(/\r?\n/).map((ln) => ({ text: ln, size: 11.5 }));
+        }
+
+        const pdfBytes = await renderLinesToPdf(paras);
+        const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+        dlEl.href = URL.createObjectURL(blob);
+        statEl.textContent = `${paras.length} block(s) · ${(blob.size / 1024).toFixed(1)} KB PDF`;
+        await renderPreviewCanvas(pdfBytes, prevCanvas);
+        void decodeXmlEntities;
+      };
+
+      container.querySelector<HTMLInputElement>('[data-ed-file]')!.addEventListener('change', async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+        if (f) { inEl.value = await f.text(); build(); }
+      });
+      inEl.addEventListener('input', build);
+      build();
+    });
+  }
+
+  document.addEventListener('astro:page-load', initPdfDocs);
+  if (document.readyState !== 'loading') initPdfDocs();
+</script>

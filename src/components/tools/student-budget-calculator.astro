@@ -48,7 +48,7 @@ export interface Props {
           </div>
         </div>
 
-        <button id="sb-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="sb-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Monthly Budget
         </button>
       </div>
@@ -76,36 +76,42 @@ export interface Props {
 </div>
 
 <script>
-  const inputs = ['sb-aid', 'sb-job', 'sb-rent', 'sb-food', 'sb-books', 'sb-transit', 'sb-leisure'];
-  const netEl = document.getElementById('sb-net');
-  const savingsRateEl = document.getElementById('sb-savings-rate');
-  const totIncomeEl = document.getElementById('sb-tot-income');
-  const totExpenseEl = document.getElementById('sb-tot-expense');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('sb-aid');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const aid = parseFloat((document.getElementById('sb-aid') as HTMLInputElement)?.value || '0');
-    const job = parseFloat((document.getElementById('sb-job') as HTMLInputElement)?.value || '0');
-    const rent = parseFloat((document.getElementById('sb-rent') as HTMLInputElement)?.value || '0');
-    const food = parseFloat((document.getElementById('sb-food') as HTMLInputElement)?.value || '0');
-    const books = parseFloat((document.getElementById('sb-books') as HTMLInputElement)?.value || '0');
-    const transit = parseFloat((document.getElementById('sb-transit') as HTMLInputElement)?.value || '0');
-    const leisure = parseFloat((document.getElementById('sb-leisure') as HTMLInputElement)?.value || '0');
-
-    const totalIncome = aid + job;
-    const totalExpense = rent + food + books + transit + leisure;
-    const net = totalIncome - totalExpense;
-    const savingsRate = totalIncome > 0 ? (net / totalIncome) * 100 : 0;
-
-    const fmt = (v: number) => (v >= 0 ? '+₹' : '-₹') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-    if (netEl) {
-      netEl.textContent = fmt(net);
-      netEl.className = 'text-4xl font-extrabold mt-1 font-mono ' + (net >= 0 ? 'text-emerald-600' : 'text-rose-600');
-    }
-    if (savingsRateEl) savingsRateEl.textContent = savingsRate.toFixed(1) + '% monthly savings rate';
-    if (totIncomeEl) totIncomeEl.textContent = '₹' + totalIncome.toFixed(2);
-    if (totExpenseEl) totExpenseEl.textContent = '₹' + totalExpense.toFixed(2);
-  }
-
-  document.getElementById('sb-calc-btn')?.addEventListener('click', calculate);
+    const inputs = ['sb-aid', 'sb-job', 'sb-rent', 'sb-food', 'sb-books', 'sb-transit', 'sb-leisure'];
+      const netEl = document.getElementById('sb-net');
+      const savingsRateEl = document.getElementById('sb-savings-rate');
+      const totIncomeEl = document.getElementById('sb-tot-income');
+      const totExpenseEl = document.getElementById('sb-tot-expense');
+    
+      function calculate() {
+        const aid = parseFloat((document.getElementById('sb-aid') as HTMLInputElement)?.value || '0');
+        const job = parseFloat((document.getElementById('sb-job') as HTMLInputElement)?.value || '0');
+        const rent = parseFloat((document.getElementById('sb-rent') as HTMLInputElement)?.value || '0');
+        const food = parseFloat((document.getElementById('sb-food') as HTMLInputElement)?.value || '0');
+        const books = parseFloat((document.getElementById('sb-books') as HTMLInputElement)?.value || '0');
+        const transit = parseFloat((document.getElementById('sb-transit') as HTMLInputElement)?.value || '0');
+        const leisure = parseFloat((document.getElementById('sb-leisure') as HTMLInputElement)?.value || '0');
+    
+        const totalIncome = aid + job;
+        const totalExpense = rent + food + books + transit + leisure;
+        const net = totalIncome - totalExpense;
+        const savingsRate = totalIncome > 0 ? (net / totalIncome) * 100 : 0;
+    
+        const fmt = (v: number) => (v >= 0 ? '+₹' : '-₹') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    
+        if (netEl) {
+          netEl.textContent = fmt(net);
+          netEl.className = 'text-4xl font-extrabold mt-1 font-mono ' + (net >= 0 ? 'text-emerald-600' : 'text-rose-600');
+        }
+        if (savingsRateEl) savingsRateEl.textContent = savingsRate.toFixed(1) + '% monthly savings rate';
+        if (totIncomeEl) totIncomeEl.textContent = '₹' + totalIncome.toFixed(2);
+        if (totExpenseEl) totExpenseEl.textContent = '₹' + totalExpense.toFixed(2);
+      }
+    
+      document.getElementById('sb-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

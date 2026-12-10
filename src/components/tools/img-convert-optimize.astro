@@ -1,0 +1,280 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-img-conv data-slug={slug}>
+  <div data-ico-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createDemoPhotoFile, loadImageFromBlob, canvasToBlob } from '../../utils/imageEngine';
+  import { createZipBlob } from '../../utils/zipTools';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function gcdNum(a: number, b: number): number {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b) { const t = b; b = a % b; a = t; }
+    return a || 1;
+  }
+
+  function defaultTargetMime(slug: string): string {
+    if (slug.endsWith('-to-png') || slug === 'image-dimensions') return 'image/png';
+    if (slug.endsWith('-to-jpg')) return 'image/jpeg';
+    if (slug.endsWith('-to-webp') || slug === 'image-optimizer') return 'image/webp';
+    if (slug === 'image-compress') return 'image/webp';
+    return 'image/webp';
+  }
+
+  function initImgConv() {
+    document.querySelectorAll<HTMLElement>('[data-img-conv]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ico-root]')!;
+
+      // 1. IMAGE DIMENSIONS INSPECTOR
+      if (slug === 'image-dimensions') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-dim-file class="hidden" /></label>
+            <button type="button" data-dim-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Image</button>
+            <span data-dim-name class="text-xs font-mono text-ink-muted"></span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-dim-cards></div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center">
+            <img data-dim-img alt="Inspected image" class="max-h-72 rounded-lg border border-line object-contain" />
+          </div>
+        `;
+        const renderFile = async (f: File) => {
+          const img = await loadImageFromBlob(f);
+          const w = img.naturalWidth, h = img.naturalHeight;
+          const g = gcdNum(w, h);
+          const mp = (w * h) / 1e6;
+          container.querySelector('[data-dim-name]')!.textContent = f.name;
+          container.querySelector<HTMLImageElement>('[data-dim-img]')!.src = URL.createObjectURL(f);
+          container.querySelector('[data-dim-cards]')!.innerHTML = [
+            card('Dimensions', `${w} × ${h} px`, true),
+            card('Aspect Ratio', `${w / g}:${h / g} (${(w / h).toFixed(3)})`),
+            card('Megapixels', `${mp.toFixed(2)} MP (${(w * h).toLocaleString()} px)`),
+            card('File Size / Type', `${(f.size / 1024).toFixed(1)} KB · ${f.type || 'image'}`),
+            card('Print @ 300 DPI', `${(w / 300).toFixed(2)}" × ${(h / 300).toFixed(2)}"`),
+            card('Print @ 150 DPI', `${(w / 150).toFixed(2)}" × ${(h / 150).toFixed(2)}"`),
+            card('Orientation', w > h ? 'Landscape' : w < h ? 'Portrait' : 'Square'),
+            card('Uncompressed RGBA', `${((w * h * 4) / (1024 * 1024)).toFixed(2)} MB`)
+          ].join('');
+        };
+        container.querySelector<HTMLInputElement>('[data-dim-file]')!.addEventListener('change', (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) renderFile(f);
+        });
+        container.querySelector('[data-dim-sample]')!.addEventListener('click', async () => renderFile(await createDemoPhotoFile('sample-photo.png')));
+        createDemoPhotoFile('sample-photo.png').then(renderFile);
+        return;
+      }
+
+      // 2. IMAGE TO BASE64
+      if (slug === 'image-to-base64') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-b64-file class="hidden" /></label>
+            <button type="button" data-b64-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Image</button>
+            <button type="button" data-b64-copy="uri" class="sk-btn px-3 py-1.5 text-xs rounded-lg ml-auto">Copy Data URI</button>
+            <button type="button" data-b64-copy="html" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Copy &lt;img&gt;</button>
+            <button type="button" data-b64-copy="css" class="sk-btn px-3 py-1.5 text-xs rounded-lg">Copy CSS</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-4 items-start">
+            <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex flex-col items-center gap-2">
+              <img data-b64-img alt="Preview" class="max-h-44 rounded-lg border border-line" />
+              <div data-b64-stat class="text-[11px] font-mono text-ink-muted text-center"></div>
+            </div>
+            <textarea rows="7" readonly data-b64-out class="w-full rounded-xl border border-line bg-surface p-3 text-xs font-mono text-ink"></textarea>
+          </div>
+        `;
+        let currentUri = '';
+        const load = async (f: File) => {
+          currentUri = await new Promise<string>((res) => {
+            const fr = new FileReader();
+            fr.onload = () => res(String(fr.result || ''));
+            fr.readAsDataURL(f);
+          });
+          container.querySelector<HTMLImageElement>('[data-b64-img]')!.src = currentUri;
+          container.querySelector<HTMLTextAreaElement>('[data-b64-out]')!.value = currentUri;
+          container.querySelector('[data-b64-stat]')!.textContent = `${f.name} · ${(f.size / 1024).toFixed(1)} KB → ${currentUri.length.toLocaleString()} chars`;
+        };
+        container.querySelector<HTMLInputElement>('[data-b64-file]')!.addEventListener('change', (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) load(f);
+        });
+        container.querySelector('[data-b64-sample]')!.addEventListener('click', async () => load(await createDemoPhotoFile('sample.png')));
+        container.querySelectorAll<HTMLElement>('[data-b64-copy]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const k = b.dataset.b64Copy;
+            const val = k === 'html' ? `<img src="${currentUri}" alt="" />` : k === 'css' ? `background-image: url('${currentUri}');` : currentUri;
+            navigator.clipboard?.writeText(val);
+            const old = b.textContent;
+            b.textContent = 'Copied!';
+            setTimeout(() => (b.textContent = old), 1200);
+          });
+        });
+        createDemoPhotoFile('sample.png').then(load);
+        return;
+      }
+
+      // 3. UNIFIED COMPRESSOR / RESIZER / FORMAT CONVERTER / BATCH ZIP (18 tools)
+      const defMime = defaultTargetMime(slug);
+      const isResize = slug === 'image-resize' || slug === 'batch-resize' || slug === 'batch-images';
+      const isScaleOnly = slug === 'batch-resize' || slug === 'batch-images';
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image(s)<input type="file" accept="image/*" multiple data-cv-files class="hidden" /></label>
+          <button type="button" data-cv-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Image</button>
+          <button type="button" data-cv-zip class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto hidden">Download All ZIP</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Output Format</span>
+            <select data-cv-fmt class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="image/webp" ${defMime === 'image/webp' ? 'selected' : ''}>WebP (.webp)</option>
+              <option value="image/jpeg" ${defMime === 'image/jpeg' ? 'selected' : ''}>JPEG (.jpg)</option>
+              <option value="image/png" ${defMime === 'image/png' ? 'selected' : ''}>PNG (.png)</option>
+              <option value="image/avif">AVIF (if supported)</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Quality (<span data-cv-qv>82%</span>)</span>
+            <input type="range" min="15" max="100" value="${slug === 'image-optimizer' ? 78 : 82}" data-cv-q class="w-full mt-2 accent-amber-700" />
+          </label>
+          <label class="block space-y-1"><span>${isScaleOnly ? 'Max Width (px)' : 'Resize Width (0 = original)'}</span>
+            <input type="number" min="0" max="8000" step="10" value="${isResize ? 480 : 0}" data-cv-w class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Resize Height (0 = auto)</span>
+            <input type="number" min="0" max="8000" step="10" value="0" data-cv-h class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+          </label>
+        </div>
+        <div data-cv-summary class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        <div data-cv-list class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      `;
+
+      let sourceFiles: File[] = [];
+      let processedEntries: { path: string; data: Uint8Array }[] = [];
+      const fmtEl = container.querySelector<HTMLSelectElement>('[data-cv-fmt]')!;
+      const qEl = container.querySelector<HTMLInputElement>('[data-cv-q]')!;
+      const wEl = container.querySelector<HTMLInputElement>('[data-cv-w]')!;
+      const hEl = container.querySelector<HTMLInputElement>('[data-cv-h]')!;
+      const summaryEl = container.querySelector<HTMLElement>('[data-cv-summary]')!;
+      const listEl = container.querySelector<HTMLElement>('[data-cv-list]')!;
+      const zipBtn = container.querySelector<HTMLButtonElement>('[data-cv-zip]')!;
+
+      const runAll = async () => {
+        if (!sourceFiles.length) return;
+        const mime = fmtEl.value;
+        const ext = mime.split('/')[1] === 'jpeg' ? 'jpg' : mime.split('/')[1];
+        const q = Number(qEl.value) / 100;
+        container.querySelector('[data-cv-qv]')!.textContent = `${qEl.value}%`;
+        const reqW = Math.max(0, Number(wEl.value) || 0);
+        const reqH = Math.max(0, Number(hEl.value) || 0);
+
+        let totalIn = 0;
+        let totalOut = 0;
+        processedEntries = [];
+        const cardsHtml: string[] = [];
+
+        for (const f of sourceFiles) {
+          totalIn += f.size;
+          try {
+            const img = await loadImageFromBlob(f);
+            let tw = img.naturalWidth;
+            let th = img.naturalHeight;
+            if (reqW > 0 && reqH > 0) { tw = reqW; th = reqH; }
+            else if (reqW > 0) { tw = reqW; th = Math.max(1, Math.round((reqW * img.naturalHeight) / img.naturalWidth)); }
+            else if (reqH > 0) { th = reqH; tw = Math.max(1, Math.round((reqH * img.naturalWidth) / img.naturalHeight)); }
+
+            const c = document.createElement('canvas');
+            c.width = tw; c.height = th;
+            const ctx = c.getContext('2d')!;
+            if (mime === 'image/jpeg') {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, tw, th);
+            }
+            ctx.drawImage(img, 0, 0, tw, th);
+            const blob = await canvasToBlob(c, mime, q);
+            totalOut += blob.size;
+            const outName = f.name.replace(/\.[^.]+$/, '') + '.' + ext;
+            processedEntries.push({ path: outName, data: new Uint8Array(await blob.arrayBuffer()) });
+            const url = URL.createObjectURL(blob);
+            const deltaPct = f.size ? ((blob.size - f.size) / f.size) * 100 : 0;
+            cardsHtml.push(`<div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex items-center gap-3">
+              <img src="${url}" alt="${esc(outName)}" class="w-16 h-16 rounded-lg object-cover border border-line bg-white shrink-0" />
+              <div class="min-w-0 flex-1 space-y-1 text-xs">
+                <div class="font-semibold text-ink truncate">${esc(outName)}</div>
+                <div class="font-mono text-ink-muted">${tw}×${th} · ${(f.size / 1024).toFixed(1)}KB → ${(blob.size / 1024).toFixed(1)}KB (${deltaPct <= 0 ? '' : '+'}${deltaPct.toFixed(0)}%)</div>
+              </div>
+              <a href="${url}" download="${esc(outName)}" class="sk-btn px-3 py-1.5 text-xs rounded-lg shrink-0">Save</a>
+            </div>`);
+          } catch (err) {
+            cardsHtml.push(`<div class="rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">${esc(f.name)}: ${esc(err instanceof Error ? err.message : 'Conversion failed')}</div>`);
+          }
+        }
+
+        const totalDelta = totalIn ? ((totalOut - totalIn) / totalIn) * 100 : 0;
+        summaryEl.innerHTML = [
+          card('Images Processed', String(sourceFiles.length), true),
+          card('Original Total', `${(totalIn / 1024).toFixed(1)} KB`),
+          card('Output Total', `${(totalOut / 1024).toFixed(1)} KB`),
+          card('Size Change', `${totalDelta <= 0 ? '' : '+'}${totalDelta.toFixed(1)}%`)
+        ].join('');
+        listEl.innerHTML = cardsHtml.join('');
+        zipBtn.classList.toggle('hidden', processedEntries.length < 1);
+      };
+
+      zipBtn.addEventListener('click', async () => {
+        if (!processedEntries.length) return;
+        const zip = await createZipBlob(processedEntries);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(zip);
+        a.download = `${slug}-output.zip`;
+        a.click();
+      });
+
+      container.querySelector<HTMLInputElement>('[data-cv-files]')!.addEventListener('change', (e) => {
+        const files = [...((e.target as HTMLInputElement).files || [])];
+        if (files.length) { sourceFiles = files; runAll(); }
+      });
+
+      container.querySelector('[data-cv-sample]')!.addEventListener('click', async () => {
+        sourceFiles = [await createDemoPhotoFile('sample-photo.png')];
+        runAll();
+      });
+
+      [fmtEl, qEl, wEl, hEl].forEach((el) => {
+        el.addEventListener('input', runAll);
+        el.addEventListener('change', runAll);
+      });
+
+      createDemoPhotoFile('sample-photo.png').then((f) => {
+        sourceFiles = [f];
+        runAll();
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initImgConv);
+  if (document.readyState !== 'loading') initImgConv();
+</script>

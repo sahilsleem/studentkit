@@ -18,7 +18,7 @@ export interface Props {
           <input type="number" id="exp-power" step="any" placeholder="e.g. 8" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="exp-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="exp-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Power
         </button>
       </div>
@@ -41,20 +41,35 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const b = parseFloat((document.getElementById('exp-base') as HTMLInputElement)?.value || '0');
-    const x = parseFloat((document.getElementById('exp-power') as HTMLInputElement)?.value || '0');
-
-    const res = Math.pow(b, x);
-    const inv = Math.pow(b, -x);
-
+  function initExponent() {
+    const baseEl = document.getElementById('exp-base') as HTMLInputElement | null;
+    const powEl = document.getElementById('exp-power') as HTMLInputElement | null;
     const resEl = document.getElementById('exp-result');
     const invEl = document.getElementById('exp-inv');
+    const btn = document.getElementById('exp-calc-btn');
+    if (!baseEl || !powEl || !resEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (resEl) resEl.textContent = res > 1e12 || res < 1e-6 ? res.toExponential(6) : res.toString();
-    if (invEl) invEl.textContent = inv > 1e12 || inv < 1e-6 ? inv.toExponential(6) : inv.toFixed(6);
+    function fmtNum(v: number, fixedDec?: number): string {
+      if (!isFinite(v)) return isNaN(v) ? 'Undefined' : (v > 0 ? 'Infinity' : '-Infinity');
+      if (v === 0) return '0';
+      const abs = Math.abs(v);
+      if (abs >= 1e12 || abs < 1e-6) return v.toExponential(6);
+      return fixedDec !== undefined ? parseFloat(v.toFixed(fixedDec)).toString() : parseFloat(v.toPrecision(10)).toString();
+    }
+
+    function calculate() {
+      const b = parseFloat(baseEl!.value || '0');
+      const x = parseFloat(powEl!.value || '0');
+      const res = Math.pow(b, x);
+      const inv = Math.pow(b, -x);
+
+      resEl!.textContent = fmtNum(res);
+      if (invEl) invEl.textContent = fmtNum(inv, 6);
+    }
+
+    btn.addEventListener('click', calculate);
   }
 
-
-  document.getElementById('exp-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initExponent);
 </script>

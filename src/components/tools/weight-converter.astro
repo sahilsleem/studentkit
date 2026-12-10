@@ -15,7 +15,9 @@ export interface Props {
             <option value="lb" selected>Pounds (lb)</option>
             <option value="kg">Kilograms (kg)</option>
             <option value="g">Grams (g)</option>
+            <option value="mg">Milligrams (mg)</option>
             <option value="oz">Ounces (oz)</option>
+            <option value="ton">Metric Tons (t)</option>
           </select>
         </div>
       </div>
@@ -28,7 +30,9 @@ export interface Props {
             <option value="kg" selected>Kilograms (kg)</option>
             <option value="lb">Pounds (lb)</option>
             <option value="g">Grams (g)</option>
+            <option value="mg">Milligrams (mg)</option>
             <option value="oz">Ounces (oz)</option>
+            <option value="ton">Metric Tons (t)</option>
           </select>
         </div>
       </div>
@@ -37,23 +41,33 @@ export interface Props {
 </div>
 
 <script>
-  const toKg: Record<string, number> = { kg: 1, g: 0.001, lb: 0.45359237, oz: 0.0283495 };
+  function initWeightConv() {
+    const valEl = document.getElementById('wt-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('wt-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('wt-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('wt-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
 
-  function convert() {
-    const raw = (document.getElementById('wt-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('wt-res')!.textContent = '--';
-      return;
+    const toKg: Record<string, number> = { kg: 1, g: 0.001, mg: 1e-6, lb: 0.45359237, oz: 0.028349523125, ton: 1000 };
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const result = (val * (toKg[fromEl!.value] || 1)) / (toKg[toEl!.value] || 1);
+      resEl!.textContent = parseFloat(result.toFixed(6)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('wt-from') as HTMLSelectElement)?.value || 'lb';
-    const to = (document.getElementById('wt-to') as HTMLSelectElement)?.value || 'kg';
 
-    const kg = val * (toKg[from] || 1);
-    const result = kg / (toKg[to] || 1);
-
-    document.getElementById('wt-res')!.textContent = result.toFixed(4);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['wt-val', 'wt-from', 'wt-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initWeightConv);
 </script>

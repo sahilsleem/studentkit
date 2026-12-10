@@ -18,7 +18,7 @@ export interface Props {
           <input type="number" id="log-base" min="0.000001" step="any" placeholder="e.g. 10" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="log-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="log-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Logarithm
         </button>
       </div>
@@ -45,25 +45,31 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const x = parseFloat((document.getElementById('log-x') as HTMLInputElement)?.value || '1');
-    const b = parseFloat((document.getElementById('log-base') as HTMLInputElement)?.value || '10');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('log-x');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    if (x <= 0 || b <= 0 || b === 1) return;
-
-    const res = Math.log(x) / Math.log(b);
-    const ln = Math.log(x);
-    const log2 = Math.log2(x);
-
-    const resEl = document.getElementById('log-res');
-    const lnEl = document.getElementById('log-ln');
-    const log2El = document.getElementById('log-log2');
-
-    if (resEl) resEl.textContent = res.toFixed(4);
-    if (lnEl) lnEl.textContent = ln.toFixed(4);
-    if (log2El) log2El.textContent = log2.toFixed(4);
-  }
-
-
-  document.getElementById('log-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const x = parseFloat((document.getElementById('log-x') as HTMLInputElement)?.value || '1');
+        const b = parseFloat((document.getElementById('log-base') as HTMLInputElement)?.value || '10');
+    
+        if (x <= 0 || b <= 0 || b === 1) return;
+    
+        const res = Math.log(x) / Math.log(b);
+        const ln = Math.log(x);
+        const log2 = Math.log2(x);
+    
+        const resEl = document.getElementById('log-res');
+        const lnEl = document.getElementById('log-ln');
+        const log2El = document.getElementById('log-log2');
+    
+        if (resEl) resEl.textContent = res.toFixed(4);
+        if (lnEl) lnEl.textContent = ln.toFixed(4);
+        if (log2El) log2El.textContent = log2.toFixed(4);
+      }
+    
+    
+      document.getElementById('log-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

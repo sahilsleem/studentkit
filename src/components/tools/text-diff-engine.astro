@@ -1,0 +1,153 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const isMarkdown = tool.slug === 'markdown-diff';
+---
+
+<div class="space-y-4" data-diff-workspace data-md={isMarkdown ? '1' : '0'}>
+  <div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4">
+    <!-- Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line">
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-ink font-medium">
+          <input type="checkbox" data-diff-ignore-ws class="rounded border-border-line" />
+          Ignore whitespace
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-ink font-medium">
+          <input type="checkbox" data-diff-ignore-case class="rounded border-border-line" />
+          Ignore case
+        </label>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" data-diff-sample class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+          Sample
+        </button>
+        <button type="button" data-diff-swap class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-ink cursor-pointer">
+          Swap
+        </button>
+        <button type="button" data-diff-clear class="px-2.5 py-1 text-xs font-medium rounded-lg border border-border-line bg-card hover:bg-search text-slate-muted hover:text-ink cursor-pointer">
+          Clear
+        </button>
+      </div>
+    </div>
+
+    <!-- Two Inputs -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-muted mb-1.5">Original {isMarkdown ? 'Markdown' : 'Text'}</label>
+        <textarea data-diff-a rows="8" class="w-full p-3 rounded-xl border border-border-line font-mono text-xs sm:text-sm focus:outline-hidden focus:border-brand" placeholder="Paste original text..."></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-muted mb-1.5">Modified {isMarkdown ? 'Markdown' : 'Text'}</label>
+        <textarea data-diff-b rows="8" class="w-full p-3 rounded-xl border border-border-line font-mono text-xs sm:text-sm focus:outline-hidden focus:border-brand" placeholder="Paste modified text..."></textarea>
+      </div>
+    </div>
+
+    <!-- Summary Badges -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+      <div class="flex items-center gap-2 text-xs font-mono">
+        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold" data-diff-added>+0 added</span>
+        <span class="px-2 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-300 font-semibold" data-diff-removed>-0 removed</span>
+        <span class="px-2 py-0.5 rounded bg-search text-slate-muted" data-diff-same>0 unchanged</span>
+      </div>
+    </div>
+
+    <!-- Diff Output -->
+    <div class="rounded-xl border border-border-line overflow-hidden bg-page/60">
+      <div class="max-h-[420px] overflow-auto font-mono text-xs leading-relaxed divide-y divide-border-line/50" data-diff-output></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { diffLines } from '../../utils/textDiff';
+  import { escapeHtml } from '../../utils/markdown';
+
+  const initDiff = () => {
+    document.querySelectorAll<HTMLElement>('[data-diff-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const isMd = root.dataset.md === '1';
+      const ta = root.querySelector<HTMLTextAreaElement>('[data-diff-a]');
+      const tb = root.querySelector<HTMLTextAreaElement>('[data-diff-b]');
+      const ws = root.querySelector<HTMLInputElement>('[data-diff-ignore-ws]');
+      const ic = root.querySelector<HTMLInputElement>('[data-diff-ignore-case]');
+      const out = root.querySelector<HTMLElement>('[data-diff-output]');
+      const addedEl = root.querySelector<HTMLElement>('[data-diff-added]');
+      const removedEl = root.querySelector<HTMLElement>('[data-diff-removed]');
+      const sameEl = root.querySelector<HTMLElement>('[data-diff-same]');
+      if (!ta || !tb || !out) return;
+
+      const loadSample = () => {
+        if (isMd) {
+          ta.value = `# Project Plan\n\n- Phase 1: Research\n- Phase 2: Build prototype\n- Phase 3: Launch`;
+          tb.value = `# Project Plan\n\n- Phase 1: Deep Research\n- Phase 2: Build prototype\n- Phase 3: QA & Testing\n- Phase 4: Public Launch`;
+        } else {
+          ta.value = `Line one stays the same.\nLine two will be edited.\nLine three is removed.\nLine four stays.`;
+          tb.value = `Line one stays the same.\nLine two was updated cleanly.\nLine four stays.\nLine five was added.`;
+        }
+      };
+
+      const render = () => {
+        const rows = diffLines(ta.value, tb.value, {
+          ignoreWhitespace: ws?.checked,
+          ignoreCase: ic?.checked
+        });
+        let addC = 0, remC = 0, eqC = 0;
+        out.innerHTML = rows.map((r) => {
+          if (r.type === 'add') addC++;
+          else if (r.type === 'remove') remC++;
+          else eqC++;
+
+          const bg =
+            r.type === 'add'
+              ? 'bg-emerald-500/12 text-ink'
+              : r.type === 'remove'
+              ? 'bg-red-500/12 text-ink'
+              : 'text-slate-muted';
+          const mark = r.type === 'add' ? '+' : r.type === 'remove' ? '-' : ' ';
+          const markColor =
+            r.type === 'add'
+              ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+              : r.type === 'remove'
+              ? 'text-red-700 dark:text-red-300 font-bold'
+              : 'text-slate-muted/60';
+          return `<div class="flex items-start px-3 py-1 ${bg}">
+            <span class="w-8 shrink-0 text-right pr-2 select-none text-slate-muted/60">${r.lineA ?? ''}</span>
+            <span class="w-8 shrink-0 text-right pr-2 select-none text-slate-muted/60">${r.lineB ?? ''}</span>
+            <span class="w-5 shrink-0 select-none ${markColor}">${mark}</span>
+            <span class="whitespace-pre-wrap break-all flex-1">${escapeHtml(r.text)}</span>
+          </div>`;
+        }).join('');
+
+        if (addedEl) addedEl.textContent = `+${addC} added`;
+        if (removedEl) removedEl.textContent = `-${remC} removed`;
+        if (sameEl) sameEl.textContent = `${eqC} unchanged`;
+      };
+
+      loadSample();
+      render();
+
+      [ta, tb].forEach((el) => el.addEventListener('input', render));
+      [ws, ic].forEach((el) => el?.addEventListener('change', render));
+      root.querySelector('[data-diff-sample]')?.addEventListener('click', () => { loadSample(); render(); });
+      root.querySelector('[data-diff-swap]')?.addEventListener('click', () => {
+        const tmp = ta.value;
+        ta.value = tb.value;
+        tb.value = tmp;
+        render();
+      });
+      root.querySelector('[data-diff-clear]')?.addEventListener('click', () => {
+        ta.value = '';
+        tb.value = '';
+        render();
+      });
+    });
+  };
+
+  initDiff();
+  document.addEventListener('astro:page-load', initDiff);
+</script>

@@ -1,0 +1,15 @@
+---
+export interface Props {
+  className?: string;
+}
+
+const { className = '' } = Astro.props;
+---
+
+<span
+  class={`sk-brand-wordmark relative inline-flex items-baseline leading-none text-ink whitespace-nowrap pb-[3px] ${className}`}
+  style="font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';"
+>
+  <span class="font-medium tracking-[-0.03em]">Student</span><span class="font-extrabold tracking-[-0.045em]">Kit</span>
+  <span class="sk-wordmark-rule" aria-hidden="true"></span>
+</span>

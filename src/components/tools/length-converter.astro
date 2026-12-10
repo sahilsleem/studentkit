@@ -15,7 +15,9 @@ export interface Props {
             <option value="m" selected>Meters (m)</option>
             <option value="km">Kilometers (km)</option>
             <option value="cm">Centimeters (cm)</option>
+            <option value="mm">Millimeters (mm)</option>
             <option value="mi">Miles (mi)</option>
+            <option value="yd">Yards (yd)</option>
             <option value="ft">Feet (ft)</option>
             <option value="in">Inches (in)</option>
           </select>
@@ -31,7 +33,9 @@ export interface Props {
             <option value="m">Meters (m)</option>
             <option value="km">Kilometers (km)</option>
             <option value="cm">Centimeters (cm)</option>
+            <option value="mm">Millimeters (mm)</option>
             <option value="mi">Miles (mi)</option>
+            <option value="yd">Yards (yd)</option>
             <option value="in">Inches (in)</option>
           </select>
         </div>
@@ -41,23 +45,33 @@ export interface Props {
 </div>
 
 <script>
-  const toMeters: Record<string, number> = { m: 1, km: 1000, cm: 0.01, mi: 1609.344, ft: 0.3048, in: 0.0254 };
+  function initLengthConv() {
+    const valEl = document.getElementById('len-val') as HTMLInputElement | null;
+    const fromEl = document.getElementById('len-from') as HTMLSelectElement | null;
+    const toEl = document.getElementById('len-to') as HTMLSelectElement | null;
+    const resEl = document.getElementById('len-res');
+    if (!valEl || !fromEl || !toEl || !resEl || valEl.dataset.bound) return;
+    valEl.dataset.bound = '1';
 
-  function convert() {
-    const raw = (document.getElementById('len-val') as HTMLInputElement)?.value;
-    if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
-      document.getElementById('len-res')!.textContent = '--';
-      return;
+    const toMeters: Record<string, number> = { m: 1, km: 1000, cm: 0.01, mm: 0.001, mi: 1609.344, yd: 0.9144, ft: 0.3048, in: 0.0254 };
+
+    function convert() {
+      const raw = valEl!.value;
+      if (raw === '' || raw === undefined || isNaN(parseFloat(raw))) {
+        resEl!.textContent = '--';
+        return;
+      }
+      const val = parseFloat(raw);
+      const result = (val * (toMeters[fromEl!.value] || 1)) / (toMeters[toEl!.value] || 1);
+      resEl!.textContent = parseFloat(result.toFixed(6)).toString();
     }
-    const val = parseFloat(raw);
-    const from = (document.getElementById('len-from') as HTMLSelectElement)?.value || 'm';
-    const to = (document.getElementById('len-to') as HTMLSelectElement)?.value || 'ft';
 
-    const meters = val * (toMeters[from] || 1);
-    const result = meters / (toMeters[to] || 1);
-
-    document.getElementById('len-res')!.textContent = result.toFixed(4);
+    ['input', 'change'].forEach(evt => {
+      valEl.addEventListener(evt, convert);
+      fromEl.addEventListener(evt, convert);
+      toEl.addEventListener(evt, convert);
+    });
   }
 
-  ['len-val', 'len-from', 'len-to'].forEach(id => document.getElementById(id)?.addEventListener('input', convert));
+  document.addEventListener('astro:page-load', initLengthConv);
 </script>

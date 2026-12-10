@@ -18,7 +18,7 @@ export interface Props {
           <input type="number" id="circ-angle" step="any" min="0" max="360" placeholder="e.g. 60" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent" />
         </div>
 
-        <button id="circ-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="circ-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Circle Metrics
         </button>
       </div>
@@ -46,26 +46,32 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const r = parseFloat((document.getElementById('circ-r') as HTMLInputElement)?.value || '0');
-    const angle = parseFloat((document.getElementById('circ-angle') as HTMLInputElement)?.value || '0');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('circ-r');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const area = Math.PI * r * r;
-    const circum = 2 * Math.PI * r;
-    const arc = (angle / 360) * circum;
-    const sector = (angle / 360) * area;
-
-    const areaEl = document.getElementById('circ-area');
-    const circumEl = document.getElementById('circ-circum');
-    const arcEl = document.getElementById('circ-arc');
-    const sectorEl = document.getElementById('circ-sector');
-
-    if (areaEl) areaEl.textContent = area.toFixed(2);
-    if (circumEl) circumEl.textContent = 'Circumference (2πr) = ' + circum.toFixed(2);
-    if (arcEl) arcEl.textContent = arc.toFixed(2);
-    if (sectorEl) sectorEl.textContent = sector.toFixed(2);
-  }
-
-
-  document.getElementById('circ-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const r = parseFloat((document.getElementById('circ-r') as HTMLInputElement)?.value || '0');
+        const angle = parseFloat((document.getElementById('circ-angle') as HTMLInputElement)?.value || '0');
+    
+        const area = Math.PI * r * r;
+        const circum = 2 * Math.PI * r;
+        const arc = (angle / 360) * circum;
+        const sector = (angle / 360) * area;
+    
+        const areaEl = document.getElementById('circ-area');
+        const circumEl = document.getElementById('circ-circum');
+        const arcEl = document.getElementById('circ-arc');
+        const sectorEl = document.getElementById('circ-sector');
+    
+        if (areaEl) areaEl.textContent = area.toFixed(2);
+        if (circumEl) circumEl.textContent = 'Circumference (2πr) = ' + circum.toFixed(2);
+        if (arcEl) arcEl.textContent = arc.toFixed(2);
+        if (sectorEl) sectorEl.textContent = sector.toFixed(2);
+      }
+    
+    
+      document.getElementById('circ-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

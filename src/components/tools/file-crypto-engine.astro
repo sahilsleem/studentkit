@@ -1,0 +1,125 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isDecrypt = slug === 'decrypt-file';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-file-crypto data-slug={slug}>
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="sk-btn-primary py-1.5 px-3.5 cursor-pointer">
+        {isDecrypt ? 'Choose Encrypted (.enc) File' : 'Choose File to Encrypt'}
+        <input type="file" data-fc-file class="hidden" />
+      </label>
+      <button type="button" data-fc-sample class="sk-btn py-1.5 px-3 text-xs">
+        {isDecrypt ? 'Load Demo Encrypted File' : 'Load Sample File'}
+      </button>
+    </div>
+    <span class="font-mono text-brand font-semibold" data-fc-file-info>No file selected</span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-ink items-end">
+    <label class="block">
+      <span class="block text-slate-muted font-semibold mb-1">Passphrase</span>
+      <input type="password" data-fc-pass class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm focus:outline-hidden focus:border-brand" placeholder="Enter strong passphrase..." />
+    </label>
+    <div class="flex items-center gap-2">
+      <button type="button" data-fc-run class="sk-btn-primary py-2 px-4 text-xs">
+        {isDecrypt ? 'Decrypt & Download Original' : 'Encrypt & Download .enc'}
+      </button>
+    </div>
+  </div>
+
+  <div data-fc-status class="text-xs"></div>
+</div>
+
+<script>
+  import { encryptFileBytes, decryptFileBytes, formatBytes } from '../../utils/fileAnalysis';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initFileCrypto = () => {
+    document.querySelectorAll<HTMLElement>('[data-file-crypto]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const isDecrypt = root.dataset.slug === 'decrypt-file';
+      const fileEl = root.querySelector<HTMLInputElement>('[data-fc-file]')!;
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-fc-sample]')!;
+      const infoEl = root.querySelector<HTMLElement>('[data-fc-file-info]')!;
+      const passEl = root.querySelector<HTMLInputElement>('[data-fc-pass]')!;
+      const runBtn = root.querySelector<HTMLButtonElement>('[data-fc-run]')!;
+      const statusEl = root.querySelector<HTMLElement>('[data-fc-status]')!;
+
+      let loaded: { name: string; mime: string; bytes: Uint8Array } | null = null;
+
+      fileEl.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        loaded = { name: f.name, mime: f.type, bytes: new Uint8Array(await f.arrayBuffer()) };
+        infoEl.textContent = `${f.name} (${formatBytes(f.size)})`;
+        statusEl.innerHTML = '';
+      });
+
+      sampleBtn.addEventListener('click', async () => {
+        const plain = new TextEncoder().encode('Confidential study transcript & exam notes — protected with AES-256-GCM.');
+        if (isDecrypt) {
+          const enc = await encryptFileBytes(plain, 'secret-notes.txt', 'text/plain', 'studentkit-demo');
+          loaded = { name: 'secret-notes.txt.enc', mime: 'application/octet-stream', bytes: enc };
+          passEl.value = 'studentkit-demo';
+        } else {
+          loaded = { name: 'secret-notes.txt', mime: 'text/plain', bytes: plain };
+          passEl.value = 'studentkit-demo';
+        }
+        infoEl.textContent = `${loaded.name} (${formatBytes(loaded.bytes.length)})`;
+        statusEl.innerHTML = '<span class="text-slate-muted">Sample loaded with demo passphrase pre-filled.</span>';
+      });
+
+      runBtn.addEventListener('click', async () => {
+        if (!loaded) {
+          statusEl.innerHTML = '<span class="text-red-600 font-semibold">Please select a file or load the sample first.</span>';
+          return;
+        }
+        const pwd = passEl.value;
+        if (!pwd) {
+          statusEl.innerHTML = '<span class="text-red-600 font-semibold">Please enter a passphrase.</span>';
+          return;
+        }
+
+        try {
+          if (isDecrypt) {
+            const out = await decryptFileBytes(loaded.bytes, pwd);
+            const blob = new Blob([new Uint8Array(out.data)], { type: out.mime });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = out.name;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            statusEl.innerHTML = `<div class="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3 text-emerald-700 dark:text-emerald-400 font-semibold">Decrypted successfully! Restored original file <code>${esc(out.name)}</code> (${formatBytes(out.data.length)}).</div>`;
+          } else {
+            const enc = await encryptFileBytes(loaded.bytes, loaded.name, loaded.mime, pwd);
+            const blob = new Blob([new Uint8Array(enc)], { type: 'application/octet-stream' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${loaded.name}.enc`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            statusEl.innerHTML = `<div class="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3 text-emerald-700 dark:text-emerald-400 font-semibold">Encrypted locally with PBKDF2-SHA256 + AES-256-GCM (${formatBytes(enc.length)}). Downloaded <code>${esc(loaded.name)}.enc</code>.</div>`;
+          }
+        } catch {
+          statusEl.innerHTML = '<div class="rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-red-600 font-semibold">Decryption failed: incorrect passphrase or corrupted .enc file.</div>';
+        }
+      });
+    });
+  };
+
+  initFileCrypto();
+  document.addEventListener('astro:page-load', initFileCrypto);
+</script>

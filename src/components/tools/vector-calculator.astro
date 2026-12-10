@@ -26,7 +26,7 @@ export interface Props {
           </div>
         </div>
 
-        <button id="vec-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="vec-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Vector Operations
         </button>
       </div>
@@ -54,36 +54,42 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const a1 = parseFloat((document.getElementById('vec-a1') as HTMLInputElement)?.value || '0');
-    const a2 = parseFloat((document.getElementById('vec-a2') as HTMLInputElement)?.value || '0');
-    const a3 = parseFloat((document.getElementById('vec-a3') as HTMLInputElement)?.value || '0');
-    const b1 = parseFloat((document.getElementById('vec-b1') as HTMLInputElement)?.value || '0');
-    const b2 = parseFloat((document.getElementById('vec-b2') as HTMLInputElement)?.value || '0');
-    const b3 = parseFloat((document.getElementById('vec-b3') as HTMLInputElement)?.value || '0');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('vec-a1');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const dot = a1 * b1 + a2 * b2 + a3 * b3;
-    const magA = Math.sqrt(a1 * a1 + a2 * a2 + a3 * a3);
-    const magB = Math.sqrt(b1 * b1 + b2 * b2 + b3 * b3);
-
-    const cosTheta = (magA * magB > 0) ? Math.max(-1, Math.min(1, dot / (magA * magB))) : 0;
-    const angleDeg = (Math.acos(cosTheta) * 180) / Math.PI;
-
-    const cx = a2 * b3 - a3 * b2;
-    const cy = a3 * b1 - a1 * b3;
-    const cz = a1 * b2 - a2 * b1;
-
-    const dotEl = document.getElementById('vec-dot');
-    const angleEl = document.getElementById('vec-angle');
-    const crossEl = document.getElementById('vec-cross');
-    const magsEl = document.getElementById('vec-mags');
-
-    if (dotEl) dotEl.textContent = dot.toFixed(2);
-    if (angleEl) angleEl.textContent = 'Angle Between Vectors: ' + angleDeg.toFixed(1) + '°';
-    if (crossEl) crossEl.textContent = '(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ', ' + cz.toFixed(2) + ')';
-    if (magsEl) magsEl.textContent = '|A| = ' + magA.toFixed(2) + ', |B| = ' + magB.toFixed(2);
-  }
-
-
-  document.getElementById('vec-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const a1 = parseFloat((document.getElementById('vec-a1') as HTMLInputElement)?.value || '0');
+        const a2 = parseFloat((document.getElementById('vec-a2') as HTMLInputElement)?.value || '0');
+        const a3 = parseFloat((document.getElementById('vec-a3') as HTMLInputElement)?.value || '0');
+        const b1 = parseFloat((document.getElementById('vec-b1') as HTMLInputElement)?.value || '0');
+        const b2 = parseFloat((document.getElementById('vec-b2') as HTMLInputElement)?.value || '0');
+        const b3 = parseFloat((document.getElementById('vec-b3') as HTMLInputElement)?.value || '0');
+    
+        const dot = a1 * b1 + a2 * b2 + a3 * b3;
+        const magA = Math.sqrt(a1 * a1 + a2 * a2 + a3 * a3);
+        const magB = Math.sqrt(b1 * b1 + b2 * b2 + b3 * b3);
+    
+        const cosTheta = (magA * magB > 0) ? Math.max(-1, Math.min(1, dot / (magA * magB))) : 0;
+        const angleDeg = (Math.acos(cosTheta) * 180) / Math.PI;
+    
+        const cx = a2 * b3 - a3 * b2;
+        const cy = a3 * b1 - a1 * b3;
+        const cz = a1 * b2 - a2 * b1;
+    
+        const dotEl = document.getElementById('vec-dot');
+        const angleEl = document.getElementById('vec-angle');
+        const crossEl = document.getElementById('vec-cross');
+        const magsEl = document.getElementById('vec-mags');
+    
+        if (dotEl) dotEl.textContent = dot.toFixed(2);
+        if (angleEl) angleEl.textContent = 'Angle Between Vectors: ' + angleDeg.toFixed(1) + '°';
+        if (crossEl) crossEl.textContent = '(' + cx.toFixed(2) + ', ' + cy.toFixed(2) + ', ' + cz.toFixed(2) + ')';
+        if (magsEl) magsEl.textContent = '|A| = ' + magA.toFixed(2) + ', |B| = ' + magB.toFixed(2);
+      }
+    
+    
+      document.getElementById('vec-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

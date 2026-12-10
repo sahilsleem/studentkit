@@ -1,0 +1,452 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-img-geom data-slug={slug}>
+  <div data-igm-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createDemoPhotoCanvas, loadImageFromBlob, canvasToBlob } from '../../utils/imageEngine';
+  import { createZipBlob } from '../../utils/zipTools';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function makeTileSample(label: string, accent: string): HTMLCanvasElement {
+    const c = createDemoPhotoCanvas(480, 320, 'scenic');
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = accent;
+    ctx.fillRect(20, 20, 140, 38);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(label, 34, 45);
+    return c;
+  }
+
+  function initImgGeom() {
+    document.querySelectorAll<HTMLElement>('[data-img-geom]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-igm-root]')!;
+
+      // 1. IMAGE SPLITTER (Tile Grid Slicer + ZIP)
+      if (slug === 'image-split') {
+        let src = createDemoPhotoCanvas(640, 420, 'scenic');
+        let tiles: { name: string; blob: Blob; url: string }[] = [];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-sp-file class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Rows:<input type="number" min="1" max="8" value="2" data-sp-r class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+            <label class="text-xs font-medium text-ink">Cols:<input type="number" min="1" max="8" value="3" data-sp-c class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+            <button type="button" data-sp-zip class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto">Download Tiles ZIP</button>
+          </div>
+          <div data-sp-grid class="grid gap-2"></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-sp-grid]')!;
+
+        const render = async () => {
+          const rows = Math.max(1, Math.min(8, +(container.querySelector<HTMLInputElement>('[data-sp-r]')!.value || 2)));
+          const cols = Math.max(1, Math.min(8, +(container.querySelector<HTMLInputElement>('[data-sp-c]')!.value || 3)));
+          const tw = Math.floor(src.width / cols);
+          const th = Math.floor(src.height / rows);
+          tiles = [];
+          gridEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+          const html: string[] = [];
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const tc = document.createElement('canvas');
+              tc.width = tw; tc.height = th;
+              tc.getContext('2d')!.drawImage(src, c * tw, r * th, tw, th, 0, 0, tw, th);
+              const blob = await canvasToBlob(tc, 'image/png');
+              const url = URL.createObjectURL(blob);
+              const name = `tile-r${r + 1}-c${c + 1}.png`;
+              tiles.push({ name, blob, url });
+              html.push(`<a href="${url}" download="${name}" class="block rounded-lg border border-line overflow-hidden bg-surface hover:border-accent">
+                <img src="${url}" alt="${name}" class="w-full h-auto block" />
+              </a>`);
+            }
+          }
+          gridEl.innerHTML = html.join('');
+        };
+
+        container.querySelector<HTMLInputElement>('[data-sp-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          src = document.createElement('canvas');
+          src.width = img.naturalWidth; src.height = img.naturalHeight;
+          src.getContext('2d')!.drawImage(img, 0, 0);
+          render();
+        });
+        container.querySelector('[data-sp-zip]')!.addEventListener('click', async () => {
+          const entries = await Promise.all(tiles.map(async (t) => ({ path: t.name, data: new Uint8Array(await t.blob.arrayBuffer()) })));
+          const zip = await createZipBlob(entries);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = 'image-tiles.zip'; a.click();
+        });
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 2. MULTI-IMAGE STITCHERS & CONTACT SHEET (combine, vertical, horizontal, contact-sheet)
+      if (slug === 'image-combine' || slug === 'screenshot-stitch-vertical' || slug === 'screenshot-stitch-horizontal' || slug === 'contact-sheet') {
+        const isSheet = slug === 'contact-sheet';
+        const isVert = slug === 'screenshot-stitch-vertical' || slug === 'image-combine';
+        let items: { name: string; canvas: HTMLCanvasElement }[] = [
+          { name: 'Screen 01', canvas: makeTileSample('Screen 01', '#B45309') },
+          { name: 'Screen 02', canvas: makeTileSample('Screen 02', '#1E1710') },
+          { name: 'Screen 03', canvas: makeTileSample('Screen 03', '#78350F') },
+          ...(isSheet ? [{ name: 'Screen 04', canvas: makeTileSample('Screen 04', '#92400E') }] : [])
+        ];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="sk-btn-primary px-4 py-2 rounded-lg cursor-pointer">Upload Images<input type="file" accept="image/*" multiple data-st-files class="hidden" /></label>
+            ${!isSheet ? `<select data-st-dir class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="vertical" ${isVert ? 'selected' : ''}>Vertical Stack</option>
+              <option value="horizontal" ${!isVert ? 'selected' : ''}>Side by Side (Horizontal)</option>
+            </select>` : `<label class="text-xs font-medium text-ink">Columns:<input type="number" min="1" max="6" value="2" data-st-cols class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>`}
+            <label class="text-xs font-medium text-ink">Gap (px):<input type="number" min="0" max="64" value="12" data-st-gap class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
+            <button type="button" data-st-dl class="sk-btn-primary px-4 py-2 rounded-lg ml-auto font-semibold">Download PNG</button>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center overflow-auto">
+            <canvas data-st-canvas class="max-w-full h-auto rounded-lg border border-line"></canvas>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-st-canvas]')!;
+        const ctx = canvas.getContext('2d')!;
+
+        const render = () => {
+          if (!items.length) return;
+          const gap = Math.max(0, +(container.querySelector<HTMLInputElement>('[data-st-gap]')!.value || 0));
+          if (isSheet) {
+            const cols = Math.max(1, Math.min(6, +(container.querySelector<HTMLInputElement>('[data-st-cols]')!.value || 2)));
+            const rows = Math.ceil(items.length / cols);
+            const cellW = 280;
+            const cellH = 190;
+            const labelH = 26;
+            canvas.width = cols * cellW + (cols + 1) * gap;
+            canvas.height = rows * (cellH + labelH) + (rows + 1) * gap;
+            ctx.fillStyle = '#FBF8F1';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            items.forEach((it, i) => {
+              const c = i % cols, r = Math.floor(i / cols);
+              const x = gap + c * (cellW + gap);
+              const y = gap + r * (cellH + labelH + gap);
+              ctx.drawImage(it.canvas, x, y, cellW, cellH);
+              ctx.fillStyle = '#1E1710';
+              ctx.font = '600 13px sans-serif';
+              ctx.fillText(it.name, x + 4, y + cellH + 18, cellW - 8);
+            });
+          } else {
+            const dir = container.querySelector<HTMLSelectElement>('[data-st-dir]')!.value;
+            if (dir === 'vertical') {
+              const targetW = Math.max(...items.map((i) => i.canvas.width));
+              const heights = items.map((i) => Math.round((targetW * i.canvas.height) / i.canvas.width));
+              canvas.width = targetW;
+              canvas.height = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, items.length - 1);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              let y = 0;
+              items.forEach((it, idx) => {
+                ctx.drawImage(it.canvas, 0, y, targetW, heights[idx]);
+                y += heights[idx] + gap;
+              });
+            } else {
+              const targetH = Math.max(...items.map((i) => i.canvas.height));
+              const widths = items.map((i) => Math.round((targetH * i.canvas.width) / i.canvas.height));
+              canvas.width = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, items.length - 1);
+              canvas.height = targetH;
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              let x = 0;
+              items.forEach((it, idx) => {
+                ctx.drawImage(it.canvas, x, 0, widths[idx], targetH);
+                x += widths[idx] + gap;
+              });
+            }
+          }
+        };
+
+        container.querySelector<HTMLInputElement>('[data-st-files]')!.addEventListener('change', async (e) => {
+          const files = [...((e.target as HTMLInputElement).files || [])];
+          if (!files.length) return;
+          items = [];
+          for (const f of files) {
+            const img = await loadImageFromBlob(f);
+            const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+            c.getContext('2d')!.drawImage(img, 0, 0);
+            items.push({ name: f.name, canvas: c });
+          }
+          render();
+        });
+        container.querySelector('[data-st-dl]')!.addEventListener('click', async () => {
+          const blob = await canvasToBlob(canvas, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${slug}.png`; a.click();
+        });
+        container.addEventListener('input', render);
+        container.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 3. CROP, ROTATE, FLIP, TRANSFORM, FRAMES & DEVICE MOCKUPS (14 tools)
+      let srcFiles: { name: string; canvas: HTMLCanvasElement }[] = [
+        { name: 'sample-photo.png', canvas: createDemoPhotoCanvas(640, 420, 'scenic') }
+      ];
+      const isBatch = slug === 'batch-rotate' || slug === 'batch-crop' || slug === 'image-transform';
+      const isMockup = ['browser-mockup', 'macos-window-frame', 'windows-window-frame', 'phone-mockup', 'laptop-mockup'].includes(slug);
+      const isCrop = slug === 'image-crop' || slug === 'batch-crop' || slug === 'image-transform';
+
+      let controls = '';
+      if (isMockup) {
+        controls = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Frame Template</span>
+            <select data-mk-type class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="browser-mockup" ${slug === 'browser-mockup' ? 'selected' : ''}>Browser Window (Address Bar)</option>
+              <option value="macos-window-frame" ${slug === 'macos-window-frame' ? 'selected' : ''}>macOS Window Frame</option>
+              <option value="windows-window-frame" ${slug === 'windows-window-frame' ? 'selected' : ''}>Windows 11 Title Bar</option>
+              <option value="phone-mockup" ${slug === 'phone-mockup' ? 'selected' : ''}>Smartphone Frame</option>
+              <option value="laptop-mockup" ${slug === 'laptop-mockup' ? 'selected' : ''}>Laptop Screen Mockup</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Title / URL</span>
+            <input type="text" value="https://studentkit.in" data-mk-title class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs" />
+          </label>
+          <label class="block space-y-1"><span>Backdrop Color</span>
+            <input type="color" value="#E7DEC8" data-mk-bg class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" />
+          </label>
+        </div>`;
+      } else if (slug === 'image-border' || slug === 'rounded-corners' || slug === 'circle-crop') {
+        controls = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>${slug === 'image-border' ? 'Border Width (px)' : 'Corner Radius (px)'}</span>
+            <input type="number" min="0" max="200" value="${slug === 'image-border' ? 24 : 40}" data-fr-sz class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Frame / Background Color</span>
+            <input type="color" value="#B45309" data-fr-col class="w-full h-9 rounded-lg border border-line bg-surface p-0.5" />
+          </label>
+          <label class="flex items-center gap-2 pt-4 cursor-pointer"><input type="checkbox" ${slug !== 'image-border' ? 'checked' : ''} data-fr-trans /> Transparent Corners</label>
+        </div>`;
+      } else {
+        controls = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Aspect Crop</span>
+            <select data-gm-ratio class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="original" ${!isCrop ? 'selected' : ''}>Original (No Crop)</option>
+              <option value="1:1" ${isCrop ? 'selected' : ''}>1:1 (Square)</option>
+              <option value="4:5">4:5 (Portrait)</option>
+              <option value="16:9">16:9 (Widescreen)</option>
+              <option value="9:16">9:16 (Vertical)</option>
+              <option value="4:3">4:3 (Classic)</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Rotation</span>
+            <select data-gm-rot class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="0">0°</option>
+              <option value="90" ${slug === 'image-rotate' || slug === 'batch-rotate' ? 'selected' : ''}>90° Clockwise</option>
+              <option value="180">180°</option>
+              <option value="270">270° (90° CCW)</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Mirror / Flip</span>
+            <select data-gm-flip class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="none">None</option>
+              <option value="h" ${slug === 'image-flip' ? 'selected' : ''}>Flip Horizontal</option>
+              <option value="v">Flip Vertical</option>
+            </select>
+          </label>
+        </div>`;
+      }
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image(s)<input type="file" accept="image/*" ${isBatch ? 'multiple' : ''} data-gm-files class="hidden" /></label>
+          <span data-gm-info class="text-xs font-mono text-ink-muted"></span>
+          <button type="button" data-gm-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">${isBatch ? 'Download Output / ZIP' : 'Download PNG'}</button>
+        </div>
+        ${controls}
+        <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center overflow-auto">
+          <canvas data-gm-canvas class="max-w-full h-auto rounded-lg"></canvas>
+        </div>
+      `;
+
+      const previewCanvas = container.querySelector<HTMLCanvasElement>('[data-gm-canvas]')!;
+
+      const processCanvas = (src: HTMLCanvasElement, targetCanvas: HTMLCanvasElement) => {
+        const ctx = targetCanvas.getContext('2d')!;
+        if (isMockup) {
+          const mk = container.querySelector<HTMLSelectElement>('[data-mk-type]')!.value;
+          const ttl = container.querySelector<HTMLInputElement>('[data-mk-title]')!.value;
+          const bg = container.querySelector<HTMLInputElement>('[data-mk-bg]')!.value;
+          const sw = src.width, sh = src.height;
+          const pad = 42;
+          const barH = mk === 'phone-mockup' ? 28 : 42;
+          const botPad = mk === 'laptop-mockup' ? 68 : pad;
+          targetCanvas.width = sw + pad * 2;
+          targetCanvas.height = sh + pad + botPad + barH;
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+          if (mk === 'phone-mockup') {
+            ctx.fillStyle = '#181410';
+            ctx.beginPath(); ctx.roundRect(pad - 14, pad - 18, sw + 28, sh + barH + 36, 36); ctx.fill();
+            ctx.fillStyle = '#2F2A25';
+            ctx.beginPath(); ctx.roundRect(targetCanvas.width / 2 - 42, pad - 4, 84, 14, 7); ctx.fill();
+            ctx.drawImage(src, pad, pad + barH);
+          } else {
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.28)';
+            ctx.shadowBlur = 24;
+            ctx.shadowOffsetY = 10;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath(); ctx.roundRect(pad, pad, sw, sh + barH, 12); ctx.fill();
+            ctx.restore();
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(pad, pad, sw, sh + barH, 12); ctx.clip();
+            ctx.fillStyle = mk === 'windows-window-frame' ? '#F3F4F6' : '#26211D';
+            ctx.fillRect(pad, pad, sw, barH);
+            if (mk === 'windows-window-frame') {
+              ctx.fillStyle = '#111827';
+              ctx.font = '13px sans-serif';
+              ctx.fillText(ttl, pad + 16, pad + 26);
+              ctx.fillText('—   □   ✕', pad + sw - 82, pad + 26);
+            } else {
+              ['#EF4444', '#F59E0B', '#10B981'].forEach((dot, i) => {
+                ctx.fillStyle = dot;
+                ctx.beginPath(); ctx.arc(pad + 20 + i * 16, pad + 21, 5.5, 0, Math.PI * 2); ctx.fill();
+              });
+              if (mk === 'browser-mockup') {
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                ctx.beginPath(); ctx.roundRect(pad + 90, pad + 9, sw - 120, 24, 6); ctx.fill();
+                ctx.fillStyle = '#E5E7EB';
+                ctx.font = '12px monospace';
+                ctx.fillText(ttl, pad + 102, pad + 25, sw - 144);
+              } else {
+                ctx.fillStyle = '#E5E7EB';
+                ctx.font = '13px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ttl, pad + sw / 2, pad + 26);
+              }
+            }
+            ctx.drawImage(src, pad, pad + barH);
+            ctx.restore();
+            if (mk === 'laptop-mockup') {
+              ctx.fillStyle = '#4B443D';
+              ctx.beginPath(); ctx.roundRect(12, pad + sh + barH + 2, targetCanvas.width - 24, 24, [0, 0, 14, 14]); ctx.fill();
+              ctx.fillStyle = '#9CA3AF';
+              ctx.fillRect(targetCanvas.width / 2 - 48, pad + sh + barH + 2, 96, 6);
+            }
+          }
+          return;
+        }
+
+        if (slug === 'image-border' || slug === 'rounded-corners' || slug === 'circle-crop') {
+          const sz = Math.max(0, +(container.querySelector<HTMLInputElement>('[data-fr-sz]')!.value || 0));
+          const col = container.querySelector<HTMLInputElement>('[data-fr-col]')!.value;
+          const trans = container.querySelector<HTMLInputElement>('[data-fr-trans]')!.checked;
+          if (slug === 'circle-crop') {
+            const side = Math.min(src.width, src.height);
+            targetCanvas.width = side; targetCanvas.height = side;
+            ctx.clearRect(0, 0, side, side);
+            if (!trans) { ctx.fillStyle = col; ctx.fillRect(0, 0, side, side); }
+            ctx.save();
+            ctx.beginPath(); ctx.arc(side / 2, side / 2, side / 2, 0, Math.PI * 2); ctx.clip();
+            ctx.drawImage(src, (src.width - side) / 2, (src.height - side) / 2, side, side, 0, 0, side, side);
+            ctx.restore();
+          } else if (slug === 'rounded-corners') {
+            targetCanvas.width = src.width; targetCanvas.height = src.height;
+            ctx.clearRect(0, 0, src.width, src.height);
+            if (!trans) { ctx.fillStyle = col; ctx.fillRect(0, 0, src.width, src.height); }
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(0, 0, src.width, src.height, sz); ctx.clip();
+            ctx.drawImage(src, 0, 0);
+            ctx.restore();
+          } else {
+            targetCanvas.width = src.width + sz * 2;
+            targetCanvas.height = src.height + sz * 2;
+            ctx.fillStyle = col;
+            ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+            ctx.drawImage(src, sz, sz);
+          }
+          return;
+        }
+
+        // Crop / Rotate / Flip
+        const ratioStr = container.querySelector<HTMLSelectElement>('[data-gm-ratio]')!.value;
+        const rot = Number(container.querySelector<HTMLSelectElement>('[data-gm-rot]')!.value);
+        const flip = container.querySelector<HTMLSelectElement>('[data-gm-flip]')!.value;
+        let sx = 0, sy = 0, sw = src.width, sh = src.height;
+        if (ratioStr !== 'original') {
+          const [rw, rh] = ratioStr.split(':').map(Number);
+          const tr = rw / rh;
+          if (sw / sh > tr) { sw = Math.round(sh * tr); sx = Math.round((src.width - sw) / 2); }
+          else { sh = Math.round(sw / tr); sy = Math.round((src.height - sh) / 2); }
+        }
+        const swap = rot === 90 || rot === 270;
+        targetCanvas.width = swap ? sh : sw;
+        targetCanvas.height = swap ? sw : sh;
+        ctx.save();
+        ctx.translate(targetCanvas.width / 2, targetCanvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        if (flip === 'h') ctx.scale(-1, 1);
+        else if (flip === 'v') ctx.scale(1, -1);
+        ctx.drawImage(src, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+        ctx.restore();
+      };
+
+      const render = () => {
+        if (!srcFiles.length) return;
+        processCanvas(srcFiles[0].canvas, previewCanvas);
+        container.querySelector('[data-gm-info]')!.textContent = `${srcFiles.length} image(s) · ${previewCanvas.width}×${previewCanvas.height}`;
+      };
+
+      container.querySelector<HTMLInputElement>('[data-gm-files]')!.addEventListener('change', async (e) => {
+        const files = [...((e.target as HTMLInputElement).files || [])];
+        if (!files.length) return;
+        srcFiles = [];
+        for (const f of files) {
+          const img = await loadImageFromBlob(f);
+          const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+          c.getContext('2d')!.drawImage(img, 0, 0);
+          srcFiles.push({ name: f.name, canvas: c });
+        }
+        render();
+      });
+
+      container.querySelector('[data-gm-dl]')!.addEventListener('click', async () => {
+        if (srcFiles.length === 1) {
+          const blob = await canvasToBlob(previewCanvas, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${slug}.png`; a.click();
+        } else {
+          const entries = await Promise.all(srcFiles.map(async (item) => {
+            const c = document.createElement('canvas');
+            processCanvas(item.canvas, c);
+            const b = await canvasToBlob(c, 'image/png');
+            return { path: item.name.replace(/\.[^.]+$/, '') + '.png', data: new Uint8Array(await b.arrayBuffer()) };
+          }));
+          const zip = await createZipBlob(entries);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = `${slug}.zip`; a.click();
+        }
+      });
+
+      container.addEventListener('input', render);
+      container.addEventListener('change', render);
+      render();
+      void esc;
+    });
+  }
+
+  document.addEventListener('astro:page-load', initImgGeom);
+  if (document.readyState !== 'loading') initImgGeom();
+</script>

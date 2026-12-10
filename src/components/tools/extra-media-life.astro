@@ -1,0 +1,443 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-extra-life data-slug={slug}>
+  <div data-eml-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { createDemoPhotoCanvas, loadImageFromBlob, canvasToBlob } from '../../utils/imageEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  const fmtMoney = (n: number) =>
+    Number.isFinite(n)
+      ? n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+      : '—';
+
+  function initExtraLife() {
+    document.querySelectorAll<HTMLElement>('[data-extra-life]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-eml-root]')!;
+
+      // 1. FULLSCREEN TELEPROMPTER
+      if (slug === 'teleprompter') {
+        let scrolling = false;
+        let rafId = 0;
+        let lastTs = 0;
+
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Speed (<span data-tp-spv>130</span> WPM)</span>
+              <input type="range" min="60" max="260" step="5" value="130" data-tp-spd class="w-full mt-2 accent-amber-700" />
+            </label>
+            <label class="block space-y-1"><span>Font Size (<span data-tp-fsz>34</span>px)</span>
+              <input type="range" min="20" max="60" step="2" value="34" data-tp-sz class="w-full mt-2 accent-amber-700" />
+            </label>
+            <label class="flex items-center gap-2 pt-4 cursor-pointer"><input type="checkbox" data-tp-mir /> Mirror Text</label>
+            <div class="flex items-end gap-1.5">
+              <button type="button" data-tp-go class="sk-btn-primary flex-1 py-2 rounded-lg font-semibold">▶ Scroll</button>
+              <button type="button" data-tp-top class="sk-btn px-3 py-2 rounded-lg">Top</button>
+            </div>
+          </div>
+          <div data-tp-stage class="rounded-xl border border-line bg-[#181410] text-[#FFFDF9] p-6 h-64 overflow-y-auto leading-relaxed">
+            <div data-tp-disp class="font-sans font-semibold max-w-2xl mx-auto whitespace-pre-wrap"></div>
+          </div>
+          <div class="flex items-center justify-between text-xs text-ink-muted">
+            <span data-tp-est></span>
+            <span>Edit script below:</span>
+          </div>
+          <textarea rows="4" data-tp-in class="w-full rounded-xl border border-line bg-surface p-3 text-xs text-ink">Welcome everyone to today's research presentation. Keep your posture relaxed, pause naturally at every paragraph break, and adjust the WPM slider until the reading rhythm matches your voice comfortably.\n\nOur key finding shows that running tools directly inside the browser removes latency while keeping documents completely private on your own machine.</textarea>
+        `;
+
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-tp-in]')!;
+        const disp = container.querySelector<HTMLElement>('[data-tp-disp]')!;
+        const stage = container.querySelector<HTMLElement>('[data-tp-stage]')!;
+        const goBtn = container.querySelector<HTMLButtonElement>('[data-tp-go]')!;
+        const spdEl = container.querySelector<HTMLInputElement>('[data-tp-spd]')!;
+        const szEl = container.querySelector<HTMLInputElement>('[data-tp-sz]')!;
+        const mirEl = container.querySelector<HTMLInputElement>('[data-tp-mir]')!;
+
+        const sync = () => {
+          disp.textContent = inEl.value;
+          disp.style.fontSize = `${szEl.value}px`;
+          disp.style.transform = mirEl.checked ? 'scaleX(-1)' : 'none';
+          container.querySelector('[data-tp-spv]')!.textContent = spdEl.value;
+          container.querySelector('[data-tp-fsz]')!.textContent = szEl.value;
+          const words = inEl.value.trim() ? inEl.value.trim().split(/\s+/).length : 0;
+          const sec = Math.round((words / Number(spdEl.value)) * 60);
+          container.querySelector('[data-tp-est]')!.textContent = `${words} words · ~${Math.floor(sec / 60)}m ${sec % 60}s`;
+        };
+
+        const step = (ts: number) => {
+          if (!scrolling || !document.body.contains(container)) { scrolling = false; return; }
+          if (lastTs) {
+            const dt = (ts - lastTs) / 1000;
+            const pxPerSec = (Number(spdEl.value) / 60) * (Number(szEl.value) * 0.45);
+            stage.scrollTop += pxPerSec * dt;
+          }
+          lastTs = ts;
+          rafId = requestAnimationFrame(step);
+        };
+
+        goBtn.addEventListener('click', () => {
+          scrolling = !scrolling;
+          goBtn.textContent = scrolling ? '❚❚ Pause' : '▶ Scroll';
+          if (scrolling) { lastTs = 0; rafId = requestAnimationFrame(step); }
+          else cancelAnimationFrame(rafId);
+        });
+        container.querySelector('[data-tp-top]')!.addEventListener('click', () => { stage.scrollTop = 0; });
+        [inEl, spdEl, szEl, mirEl].forEach((e) => e.addEventListener('input', sync));
+        sync();
+        return;
+      }
+
+      // 2. TYPING SPEED & CODE WPM TEST
+      if (slug === 'typing-test') {
+        const TEXTS: Record<string, string> = {
+          prose: 'Clear thinking shows up on paper when each sentence carries one concrete idea. Practicing steady rhythm builds both accuracy and lasting speed across technical notes.',
+          code: 'const sum = items.reduce((acc, n) => acc + n.value, 0); if (sum > 0) { console.log(`Total: ${sum.toFixed(2)}`); }'
+        };
+        let targetText = TEXTS.prose;
+        let startTime = 0;
+        let timerId: number | null = null;
+        let timeLeft = 60;
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <select data-ty-mode class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="prose" selected>Prose Mode</option>
+              <option value="code">Code Syntax Mode</option>
+            </select>
+            <button type="button" data-ty-reset class="sk-btn px-3.5 py-2 rounded-lg">Reset Test</button>
+          </div>
+          <div data-ty-cards class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            ${card('WPM (Net)', '0', true)}${card('Accuracy', '100%')}${card('Time Left', '60s')}${card('Characters', '0 / 0')}
+          </div>
+          <div data-ty-prompt class="rounded-xl border border-line bg-surface-raised/70 p-4 font-mono text-sm leading-relaxed select-none"></div>
+          <textarea rows="3" data-ty-in placeholder="Click here and start typing the text above..." class="w-full rounded-xl border border-line bg-surface p-3 text-sm font-mono text-ink"></textarea>
+        `;
+
+        const promptEl = container.querySelector<HTMLElement>('[data-ty-prompt]')!;
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-ty-in]')!;
+        const cardsEl = container.querySelector<HTMLElement>('[data-ty-cards]')!;
+
+        const update = () => {
+          const typed = inEl.value;
+          let correct = 0;
+          promptEl.innerHTML = targetText.split('').map((ch, i) => {
+            if (i < typed.length) {
+              const ok = typed[i] === ch;
+              if (ok) correct++;
+              return `<span class="${ok ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-100 underline'}">${esc(ch)}</span>`;
+            }
+            if (i === typed.length) return `<span class="bg-accent/25 border-b-2 border-accent text-ink">${esc(ch)}</span>`;
+            return `<span class="text-ink-muted">${esc(ch)}</span>`;
+          }).join('');
+
+          const elapsedMin = startTime ? Math.max(1 / 60, (Date.now() - startTime) / 60000) : 1;
+          const wpm = startTime ? Math.round((correct / 5) / elapsedMin) : 0;
+          const acc = typed.length ? Math.round((correct / typed.length) * 100) : 100;
+          cardsEl.innerHTML = [
+            card('WPM (Net)', String(wpm), true),
+            card('Accuracy', `${acc}%`),
+            card('Time Left', `${timeLeft}s`),
+            card('Characters', `${typed.length} / ${targetText.length}`)
+          ].join('');
+
+          if (typed.length >= targetText.length && timerId) {
+            clearInterval(timerId);
+            timerId = null;
+            inEl.disabled = true;
+          }
+        };
+
+        const reset = () => {
+          if (timerId) clearInterval(timerId);
+          timerId = null; startTime = 0; timeLeft = 60;
+          targetText = TEXTS[container.querySelector<HTMLSelectElement>('[data-ty-mode]')!.value] || TEXTS.prose;
+          inEl.value = ''; inEl.disabled = false;
+          update();
+        };
+
+        inEl.addEventListener('input', () => {
+          if (!startTime && inEl.value.length > 0) {
+            startTime = Date.now();
+            timerId = window.setInterval(() => {
+              if (!document.body.contains(container)) { clearInterval(timerId!); return; }
+              timeLeft = Math.max(0, timeLeft - 1);
+              update();
+              if (timeLeft === 0) { clearInterval(timerId!); timerId = null; inEl.disabled = true; }
+            }, 1000);
+          }
+          update();
+        });
+        container.querySelector('[data-ty-reset]')!.addEventListener('click', reset);
+        container.querySelector('[data-ty-mode]')!.addEventListener('change', reset);
+        reset();
+        return;
+      }
+
+      // 3. SPEECH TO TEXT DICTATION
+      if (slug === 'speech-to-text') {
+        // @ts-ignore
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let rec: { lang: string; continuous: boolean; interimResults: boolean; start: () => void; stop: () => void; onresult: (e: unknown) => void; onerror: (e: unknown) => void; onend: () => void } | null = null;
+        let listening = false;
+        let finalTranscript = '';
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <select data-st-lang class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              <option value="en-US" selected>English (US)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="es-ES">Spanish</option>
+              <option value="fr-FR">French</option>
+            </select>
+            <button type="button" data-st-toggle class="sk-btn-primary px-4 py-2 rounded-lg font-semibold">● Start Dictation</button>
+            <span data-st-msg class="font-mono text-ink-muted">${SR ? 'Ready (Click Start Dictation)' : 'Web Speech API unsupported in this browser (supported in Chrome/Edge)'}</span>
+            <button type="button" data-st-dl class="sk-btn px-3 py-2 rounded-lg ml-auto">Download .TXT</button>
+          </div>
+          <textarea rows="8" data-st-out placeholder="Spoken transcript appears live here..." class="w-full rounded-xl border border-line bg-surface p-3 text-sm text-ink"></textarea>
+        `;
+        const outEl = container.querySelector<HTMLTextAreaElement>('[data-st-out]')!;
+        const msgEl = container.querySelector<HTMLElement>('[data-st-msg]')!;
+        const btn = container.querySelector<HTMLButtonElement>('[data-st-toggle]')!;
+
+        btn.addEventListener('click', () => {
+          if (!SR) { msgEl.textContent = 'Web Speech API unavailable in this browser.'; return; }
+          if (listening) { listening = false; rec?.stop(); btn.textContent = '● Start Dictation'; msgEl.textContent = 'Stopped'; return; }
+          rec = new SR();
+          rec!.lang = container.querySelector<HTMLSelectElement>('[data-st-lang]')!.value;
+          rec!.continuous = true;
+          rec!.interimResults = true;
+          finalTranscript = outEl.value ? outEl.value + ' ' : '';
+          rec!.onresult = (ev: unknown) => {
+            const e = ev as { resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] };
+            let interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+              if (e.results[i].isFinal) finalTranscript += e.results[i][0].transcript + ' ';
+              else interim += e.results[i][0].transcript;
+            }
+            outEl.value = (finalTranscript + interim).trim();
+          };
+          rec!.onerror = (err: unknown) => {
+            msgEl.textContent = `Speech error: ${(err as { error?: string }).error || 'denied'}`;
+            listening = false; btn.textContent = '● Start Dictation';
+          };
+          rec!.onend = () => { listening = false; btn.textContent = '● Start Dictation'; };
+          rec!.start();
+          listening = true;
+          btn.textContent = '■ Stop Dictation';
+          msgEl.textContent = 'Listening...';
+        });
+
+        container.querySelector('[data-st-dl]')!.addEventListener('click', () => {
+          const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([outEl.value], { type: 'text/plain' })); a.download = 'dictation.txt'; a.click();
+        });
+        return;
+      }
+
+      // 4. PASSPORT & ID PHOTO CUTTER
+      if (slug === 'passport-photo') {
+        let src = createDemoPhotoCanvas(640, 420, 'whitebg');
+        const PRESETS: Record<string, { w: number; h: number; label: string }> = {
+          us: { w: 600, h: 600, label: 'US Passport (2×2 in · 600×600px)' },
+          eu: { w: 413, h: 531, label: 'EU / Schengen / India (35×45mm · 413×531px)' },
+          uk: { w: 413, h: 531, label: 'UK ID / Visa (35×45mm)' },
+          jp: { w: 413, h: 531, label: 'Japan Visa (35×45mm)' }
+        };
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="sk-btn-primary px-4 py-2 rounded-lg cursor-pointer">Upload Portrait Photo<input type="file" accept="image/*" data-pp-file class="hidden" /></label>
+            <select data-pp-pre class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
+              ${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}
+            </select>
+            <label class="flex items-center gap-1.5 font-medium text-ink"><input type="checkbox" checked data-pp-guide /> Show Alignment Guide</label>
+            <button type="button" data-pp-single class="sk-btn px-3.5 py-2 rounded-lg ml-auto">Save Single PNG</button>
+            <button type="button" data-pp-sheet class="sk-btn-primary px-4 py-2 rounded-lg font-semibold">Download 4×6 Print Sheet</button>
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-4 flex justify-center">
+            <canvas data-pp-c class="max-h-80 w-auto rounded border border-line bg-white"></canvas>
+          </div>
+        `;
+        const canvas = container.querySelector<HTMLCanvasElement>('[data-pp-c]')!;
+
+        const renderPhoto = (drawGuide: boolean) => {
+          const p = PRESETS[container.querySelector<HTMLSelectElement>('[data-pp-pre]')!.value] || PRESETS.us;
+          canvas.width = p.w; canvas.height = p.h;
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, p.w, p.h);
+          const sr = src.width / src.height, tr = p.w / p.h;
+          let sx = 0, sy = 0, sw = src.width, sh = src.height;
+          if (sr > tr) { sw = Math.round(src.height * tr); sx = Math.round((src.width - sw) / 2); }
+          else { sh = Math.round(src.width / tr); sy = Math.round((src.height - sh) / 2); }
+          ctx.drawImage(src, sx, sy, sw, sh, 0, 0, p.w, p.h);
+          if (drawGuide) {
+            ctx.strokeStyle = 'rgba(180, 83, 9, 0.7)';
+            ctx.setLineDash([6, 4]);
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(p.w / 2, p.h * 0.44, p.w * 0.28, p.h * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, p.h * 0.42); ctx.lineTo(p.w, p.h * 0.42); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        };
+
+        container.querySelector<HTMLInputElement>('[data-pp-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          src = document.createElement('canvas'); src.width = img.naturalWidth; src.height = img.naturalHeight;
+          src.getContext('2d')!.drawImage(img, 0, 0);
+          renderPhoto(container.querySelector<HTMLInputElement>('[data-pp-guide]')!.checked);
+        });
+        container.querySelector('[data-pp-single]')!.addEventListener('click', async () => {
+          renderPhoto(false);
+          const b = await canvasToBlob(canvas, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'passport-photo.png'; a.click();
+          renderPhoto(container.querySelector<HTMLInputElement>('[data-pp-guide]')!.checked);
+        });
+        container.querySelector('[data-pp-sheet]')!.addEventListener('click', async () => {
+          renderPhoto(false);
+          const sheet = document.createElement('canvas'); sheet.width = 1800; sheet.height = 1200;
+          const sctx = sheet.getContext('2d')!;
+          sctx.fillStyle = '#FFFFFF'; sctx.fillRect(0, 0, 1800, 1200);
+          const cols = 3, rows = 2;
+          const cellW = Math.min(540, canvas.width), cellH = Math.min(540, Math.round((cellW * canvas.height) / canvas.width));
+          const gapX = (1800 - cols * cellW) / (cols + 1), gapY = (1200 - rows * cellH) / (rows + 1);
+          sctx.strokeStyle = '#D1D5DB'; sctx.lineWidth = 1;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = gapX + c * (cellW + gapX), y = gapY + r * (cellH + gapY);
+              sctx.drawImage(canvas, x, y, cellW, cellH);
+              sctx.strokeRect(x, y, cellW, cellH);
+            }
+          }
+          const b = await canvasToBlob(sheet, 'image/png');
+          const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'passport-4x6-sheet.png'; a.click();
+          renderPhoto(container.querySelector<HTMLInputElement>('[data-pp-guide]')!.checked);
+        });
+        container.addEventListener('change', () => renderPhoto(container.querySelector<HTMLInputElement>('[data-pp-guide]')!.checked));
+        renderPhoto(true);
+        return;
+      }
+
+      // 5. RENT VS BUY & FIRE CALCULATORS (2 tools)
+      if (slug === 'rent-vs-buy') {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Home Price ($)</span><input type="number" value="400000" step="10000" data-rb-p class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Down Payment (%)</span><input type="number" value="20" step="1" data-rb-d class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Mortgage APR (%)</span><input type="number" value="6.25" step="0.25" data-rb-r class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Monthly Rent ($)</span><input type="number" value="2200" step="100" data-rb-rent class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Home Appreciation (%/yr)</span><input type="number" value="3.5" step="0.5" data-rb-app class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Invest Return (%/yr)</span><input type="number" value="7.0" step="0.5" data-rb-inv class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Horizon (Years)</span><input type="number" min="1" max="30" value="10" data-rb-y class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+          </div>
+          <div data-rb-out class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        `;
+        const render = () => {
+          const price = +container.querySelector<HTMLInputElement>('[data-rb-p]')!.value;
+          const down = price * (+container.querySelector<HTMLInputElement>('[data-rb-d]')!.value / 100);
+          const apr = +container.querySelector<HTMLInputElement>('[data-rb-r]')!.value / 100 / 12;
+          const rent0 = +container.querySelector<HTMLInputElement>('[data-rb-rent]')!.value;
+          const app = +container.querySelector<HTMLInputElement>('[data-rb-app]')!.value / 100;
+          const inv = +container.querySelector<HTMLInputElement>('[data-rb-inv]')!.value / 100;
+          const yrs = Math.max(1, Math.min(30, Math.round(+container.querySelector<HTMLInputElement>('[data-rb-y]')!.value)));
+
+          const loan0 = price - down;
+          const pmt = apr === 0 ? loan0 / 360 : (loan0 * apr * (1 + apr) ** 360) / ((1 + apr) ** 360 - 1);
+          const annualBuyCost = pmt * 12 + price * 0.022; // P&I + tax/maint/ins (~2.2%)
+          let bal = loan0;
+          let homeVal = price;
+          let rentPort = down;
+          let rentMo = rent0;
+          let breakEvenYr = -1;
+
+          for (let y = 1; y <= yrs; y++) {
+            for (let m = 0; m < 12; m++) {
+              const int = bal * apr;
+              bal = Math.max(0, bal - (pmt - int));
+            }
+            homeVal *= 1 + app;
+            const buyEq = homeVal * 0.94 - bal; // 6% selling cost
+            const diffAnnual = annualBuyCost - rentMo * 12;
+            rentPort = rentPort * (1 + inv) + diffAnnual;
+            rentMo *= 1.03;
+            if (breakEvenYr < 0 && buyEq > rentPort) breakEvenYr = y;
+          }
+          const finalBuyNet = homeVal * 0.94 - bal;
+          const winner = finalBuyNet >= rentPort ? 'Buying Wins' : 'Renting + Investing Wins';
+          container.querySelector('[data-rb-out]')!.innerHTML = [
+            card(`${yrs}-Year Winner`, `${winner} by ${fmtMoney(Math.abs(finalBuyNet - rentPort))}`, true),
+            card('Buy Net Equity', fmtMoney(finalBuyNet)),
+            card('Rent + Invest Portfolio', fmtMoney(rentPort)),
+            card('Break-Even Year', breakEvenYr > 0 ? `Year ${breakEvenYr}` : `>${yrs} yrs`)
+          ].join('');
+        };
+        container.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      if (slug === 'fire-calculator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-medium text-ink">
+            <label class="block space-y-1"><span>Annual Expenses ($)</span><input type="number" value="48000" step="2000" data-fr-exp class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Current Portfolio ($)</span><input type="number" value="85000" step="5000" data-fr-cur class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Annual Savings ($)</span><input type="number" value="32000" step="2000" data-fr-sav class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Real Return (%/yr)</span><input type="number" value="6.5" step="0.5" data-fr-ret class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+            <label class="block space-y-1"><span>Withdrawal Rate (%)</span><input type="number" value="4.0" step="0.25" data-fr-swr class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 font-mono" /></label>
+          </div>
+          <div data-fr-out class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        `;
+        const render = () => {
+          const exp = +container.querySelector<HTMLInputElement>('[data-fr-exp]')!.value;
+          const cur = +container.querySelector<HTMLInputElement>('[data-fr-cur]')!.value;
+          const sav = +container.querySelector<HTMLInputElement>('[data-fr-sav]')!.value;
+          const ret = +container.querySelector<HTMLInputElement>('[data-fr-ret]')!.value / 100;
+          const swr = Math.max(0.01, +container.querySelector<HTMLInputElement>('[data-fr-swr]')!.value / 100);
+          const target = exp / swr;
+          let bal = cur, yrs = 0;
+          while (bal < target && yrs < 100) {
+            bal = bal * (1 + ret) + sav;
+            yrs++;
+          }
+          const savRate = exp + sav > 0 ? (sav / (exp + sav)) * 100 : 0;
+          container.querySelector('[data-fr-out]')!.innerHTML = [
+            card('FIRE Target Nest Egg', fmtMoney(target), true),
+            card('Years to FIRE', yrs >= 100 ? '100+ yrs' : `${yrs} years`, true),
+            card('Savings Rate', `${savRate.toFixed(1)}%`),
+            card('Lean / Fat FIRE', `${fmtMoney(target * 0.75)} / ${fmtMoney(target * 1.5)}`)
+          ].join('');
+        };
+        container.addEventListener('input', render);
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initExtraLife);
+  if (document.readyState !== 'loading') initExtraLife();
+</script>

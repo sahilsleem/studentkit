@@ -17,7 +17,7 @@ export interface Props {
           <input type="number" id="den-v" placeholder="e.g. 0.001" min="0.000001" step="any" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-sm" />
         </div>
 
-        <button id="den-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="den-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Density
         </button>
       </div>
@@ -26,7 +26,7 @@ export interface Props {
         <div>
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Density (ρ = m / V)</div>
           <div id="den-rho" class="text-4xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
-          <div id="den-gcm3" class="text-xs text-slate-muted mt-1">2.70 g/cm³ (Aluminum)</div>
+          <div id="den-gcm3" class="text-xs text-slate-muted mt-1">--</div>
         </div>
       </div>
     </div>
@@ -34,18 +34,24 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const m = parseFloat((document.getElementById('den-m') as HTMLInputElement)?.value || '0');
-    const v = parseFloat((document.getElementById('den-v') as HTMLInputElement)?.value || '1');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('den-m');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    if (v <= 0) return;
-    const rho = m / v;
-    const gcm3 = rho / 1000;
-
-    document.getElementById('den-rho')!.textContent = rho.toLocaleString() + ' kg/m³';
-    document.getElementById('den-gcm3')!.textContent = gcm3.toFixed(3) + ' g/cm³';
-  }
-
-
-  document.getElementById('den-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const m = parseFloat((document.getElementById('den-m') as HTMLInputElement)?.value || '0');
+        const v = parseFloat((document.getElementById('den-v') as HTMLInputElement)?.value || '1');
+    
+        if (v <= 0) return;
+        const rho = m / v;
+        const gcm3 = rho / 1000;
+    
+        document.getElementById('den-rho')!.textContent = rho.toLocaleString() + ' kg/m³';
+        document.getElementById('den-gcm3')!.textContent = gcm3.toFixed(3) + ' g/cm³';
+      }
+    
+    
+      document.getElementById('den-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

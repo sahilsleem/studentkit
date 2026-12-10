@@ -1,0 +1,476 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-pdf-pages data-slug={slug}>
+  <div data-ppo-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { PDFDocument, degrees } from 'pdf-lib';
+  import { createSamplePdfBytes, parsePageRanges, pdfjsLib } from '../../utils/pdfEngine';
+  import { createZipBlob } from '../../utils/zipTools';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  const PAPER_SIZES: Record<string, [number, number]> = {
+    a4: [595.28, 841.89],
+    letter: [612, 792],
+    a3: [841.89, 1190.55],
+    a5: [419.53, 595.28],
+    legal: [612, 1008]
+  };
+
+  function initPdfPages() {
+    document.querySelectorAll<HTMLElement>('[data-pdf-pages]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-ppo-root]')!;
+
+      // 1. MERGE PDF (Multi-file queue)
+      if (slug === 'pdf-merge') {
+        const docs: { name: string; bytes: Uint8Array; pages: number }[] = [];
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">+ Add PDF Files<input type="file" accept="application/pdf" multiple data-mg-files class="hidden" /></label>
+            <button type="button" data-mg-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">+ Add Sample PDF</button>
+            <a data-mg-dl download="merged.pdf" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Merged PDF</a>
+          </div>
+          <div data-mg-list class="space-y-2"></div>
+          <div data-mg-stats class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        `;
+        const listEl = container.querySelector<HTMLElement>('[data-mg-list]')!;
+        const dlEl = container.querySelector<HTMLAnchorElement>('[data-mg-dl]')!;
+        const statsEl = container.querySelector<HTMLElement>('[data-mg-stats]')!;
+
+        const rebuild = async () => {
+          listEl.innerHTML = docs.map((d, i) => `
+            <div class="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-raised/60 px-3 py-2 text-xs">
+              <span class="font-mono text-ink truncate">${i + 1}. ${esc(d.name)} (${d.pages} pages)</span>
+              <div class="flex gap-1">
+                <button type="button" data-mg-up="${i}" class="sk-btn px-2 py-0.5 rounded">↑</button>
+                <button type="button" data-mg-dn="${i}" class="sk-btn px-2 py-0.5 rounded">↓</button>
+                <button type="button" data-mg-rm="${i}" class="sk-btn px-2 py-0.5 rounded">✕</button>
+              </div>
+            </div>
+          `).join('');
+          if (!docs.length) return;
+          const outDoc = await PDFDocument.create();
+          for (const d of docs) {
+            const src = await PDFDocument.load(d.bytes, { ignoreEncryption: true });
+            const copied = await outDoc.copyPages(src, src.getPageIndices());
+            copied.forEach((p) => outDoc.addPage(p));
+          }
+          const outBytes = await outDoc.save();
+          const blob = new Blob([new Uint8Array(outBytes)], { type: 'application/pdf' });
+          dlEl.href = URL.createObjectURL(blob);
+          statsEl.innerHTML = [
+            card('Merged PDFs', String(docs.length), true),
+            card('Total Pages', String(outDoc.getPageCount())),
+            card('Output Size', `${(blob.size / 1024).toFixed(1)} KB`)
+          ].join('');
+        };
+
+        container.querySelector<HTMLInputElement>('[data-mg-files]')!.addEventListener('change', async (e) => {
+          for (const f of [...((e.target as HTMLInputElement).files || [])]) {
+            const b = new Uint8Array(await f.arrayBuffer());
+            const d = await PDFDocument.load(b, { ignoreEncryption: true });
+            docs.push({ name: f.name, bytes: b, pages: d.getPageCount() });
+          }
+          await rebuild();
+        });
+        container.querySelector('[data-mg-sample]')!.addEventListener('click', async () => {
+          const b = await createSamplePdfBytes(2);
+          docs.push({ name: `sample-part-${docs.length + 1}.pdf`, bytes: b, pages: 2 });
+          await rebuild();
+        });
+        listEl.addEventListener('click', async (e) => {
+          const up = (e.target as HTMLElement).closest<HTMLElement>('[data-mg-up]');
+          const dn = (e.target as HTMLElement).closest<HTMLElement>('[data-mg-dn]');
+          const rm = (e.target as HTMLElement).closest<HTMLElement>('[data-mg-rm]');
+          if (up) { const i = +up.dataset.mgUp!; if (i > 0) [docs[i - 1], docs[i]] = [docs[i], docs[i - 1]]; await rebuild(); }
+          else if (dn) { const i = +dn.dataset.mgDn!; if (i < docs.length - 1) [docs[i + 1], docs[i]] = [docs[i], docs[i + 1]]; await rebuild(); }
+          else if (rm && docs.length > 1) { docs.splice(+rm.dataset.mgRm!, 1); await rebuild(); }
+        });
+        Promise.all([createSamplePdfBytes(2), createSamplePdfBytes(3)]).then(([a, b]) => {
+          docs.push({ name: 'document-part-1.pdf', bytes: a, pages: 2 }, { name: 'document-part-2.pdf', bytes: b, pages: 3 });
+          rebuild();
+        });
+        return;
+      }
+
+      // 2. INTERLEAVE FRONT & BACK SCANS
+      if (slug === 'pdf-interleave') {
+        let frontB: Uint8Array | null = null;
+        let backB: Uint8Array | null = null;
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 text-xs">
+            <label class="sk-btn-primary px-3.5 py-2 rounded-lg cursor-pointer">Front Scans PDF<input type="file" accept="application/pdf" data-il-f class="hidden" /></label>
+            <label class="sk-btn px-3.5 py-2 rounded-lg cursor-pointer">Back Scans PDF<input type="file" accept="application/pdf" data-il-b class="hidden" /></label>
+            <label class="flex items-center gap-2 font-medium text-ink"><input type="checkbox" checked data-il-rev /> Reverse Back PDF Order (Simplex Feeder)</label>
+            <a data-il-dl download="interleaved.pdf" class="sk-btn-primary px-4 py-2 rounded-lg ml-auto font-semibold">Download Interleaved PDF</a>
+          </div>
+          <div data-il-stats class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        `;
+        const run = async () => {
+          if (!frontB || !backB) return;
+          const revBack = container.querySelector<HTMLInputElement>('[data-il-rev]')!.checked;
+          const fDoc = await PDFDocument.load(frontB, { ignoreEncryption: true });
+          const bDoc = await PDFDocument.load(backB, { ignoreEncryption: true });
+          const out = await PDFDocument.create();
+          const fPages = fDoc.getPageIndices();
+          const bPages = bDoc.getPageIndices();
+          if (revBack) bPages.reverse();
+          const maxLen = Math.max(fPages.length, bPages.length);
+          for (let i = 0; i < maxLen; i++) {
+            if (i < fPages.length) { const [p] = await out.copyPages(fDoc, [fPages[i]]); out.addPage(p); }
+            if (i < bPages.length) { const [p] = await out.copyPages(bDoc, [bPages[i]]); out.addPage(p); }
+          }
+          const bytes = await out.save();
+          const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+          container.querySelector<HTMLAnchorElement>('[data-il-dl]')!.href = URL.createObjectURL(blob);
+          container.querySelector('[data-il-stats]')!.innerHTML = [
+            card('Output Pages', String(out.getPageCount()), true),
+            card('Front / Back Pages', `${fPages.length} / ${bPages.length}`),
+            card('File Size', `${(blob.size / 1024).toFixed(1)} KB`)
+          ].join('');
+        };
+        container.querySelector<HTMLInputElement>('[data-il-f]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { frontB = new Uint8Array(await f.arrayBuffer()); run(); }
+        });
+        container.querySelector<HTMLInputElement>('[data-il-b]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) { backB = new Uint8Array(await f.arrayBuffer()); run(); }
+        });
+        container.querySelector('[data-il-rev]')!.addEventListener('change', run);
+        Promise.all([createSamplePdfBytes(2), createSamplePdfBytes(2)]).then(([f, b]) => { frontB = f; backB = b; run(); });
+        return;
+      }
+
+      // 3. VISUAL PAGE ORGANIZER / REORDER / ROTATE / DUPLICATE GRID (5 tools)
+      if (['pdf-organizer', 'pdf-reorder', 'pdf-rotate', 'pdf-duplicate', 'pdf-reverse'].includes(slug)) {
+        let srcBytes: Uint8Array | null = null;
+        let items: { srcIdx: number; rot: number; thumb: string }[] = [];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <label class="sk-btn-primary px-3.5 py-2 rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-or-file class="hidden" /></label>
+            <button type="button" data-or-rev class="sk-btn px-3 py-2 rounded-lg">Reverse Order</button>
+            <button type="button" data-or-rot90 class="sk-btn px-3 py-2 rounded-lg">Rotate All +90°</button>
+            <button type="button" data-or-dl class="sk-btn-primary px-4 py-2 rounded-lg ml-auto font-semibold">Export PDF</button>
+          </div>
+          <div data-or-stat class="text-xs font-mono text-ink-muted"></div>
+          <div data-or-grid class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-or-grid]')!;
+        const statEl = container.querySelector<HTMLElement>('[data-or-stat]')!;
+
+        const renderGrid = () => {
+          statEl.textContent = `${items.length} page(s) in export queue`;
+          gridEl.innerHTML = items.map((it, idx) => `
+            <div class="rounded-xl border border-line bg-surface-raised/60 p-2.5 space-y-2 flex flex-col">
+              <div class="relative flex items-center justify-center bg-white rounded border border-line overflow-hidden h-44">
+                <img src="${it.thumb}" alt="Page ${it.srcIdx + 1}" style="transform:rotate(${it.rot}deg)" class="max-h-40 w-auto object-contain transition-transform" />
+                <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono">#${idx + 1} (src p.${it.srcIdx + 1})</span>
+              </div>
+              <div class="flex justify-between gap-1 text-[11px]">
+                <button type="button" data-or-l="${idx}" class="sk-btn px-2 py-1 rounded">←</button>
+                <button type="button" data-or-r="${idx}" class="sk-btn px-2 py-1 rounded">→</button>
+                <button type="button" data-or-rt="${idx}" class="sk-btn px-2 py-1 rounded">↻</button>
+                <button type="button" data-or-dp="${idx}" class="sk-btn px-2 py-1 rounded">+</button>
+                <button type="button" data-or-rm="${idx}" class="sk-btn px-2 py-1 rounded">✕</button>
+              </div>
+            </div>
+          `).join('');
+        };
+
+        const loadPdf = async (bytes: Uint8Array) => {
+          srcBytes = bytes;
+          const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+          items = [];
+          for (let p = 1; p <= Math.min(24, pdf.numPages); p++) {
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale: 0.45 });
+            const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+            await page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+            items.push({ srcIdx: p - 1, rot: slug === 'pdf-rotate' ? 90 : 0, thumb: c.toDataURL('image/png') });
+          }
+          if (slug === 'pdf-reverse') items.reverse();
+          if (slug === 'pdf-duplicate' && items.length) items.splice(1, 0, { ...items[0] });
+          renderGrid();
+        };
+
+        gridEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest('button');
+          if (!btn) return;
+          if (btn.dataset.orL !== undefined) { const i = +btn.dataset.orL; if (i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]]; }
+          else if (btn.dataset.orR !== undefined) { const i = +btn.dataset.orR; if (i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]]; }
+          else if (btn.dataset.orRt !== undefined) { const i = +btn.dataset.orRt; items[i].rot = (items[i].rot + 90) % 360; }
+          else if (btn.dataset.orDp !== undefined) { const i = +btn.dataset.orDp; items.splice(i + 1, 0, { ...items[i] }); }
+          else if (btn.dataset.orRm !== undefined && items.length > 1) { items.splice(+btn.dataset.orRm, 1); }
+          renderGrid();
+        });
+
+        container.querySelector('[data-or-rev]')!.addEventListener('click', () => { items.reverse(); renderGrid(); });
+        container.querySelector('[data-or-rot90]')!.addEventListener('click', () => { items.forEach((it) => (it.rot = (it.rot + 90) % 360)); renderGrid(); });
+        container.querySelector<HTMLInputElement>('[data-or-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) await loadPdf(new Uint8Array(await f.arrayBuffer()));
+        });
+        container.querySelector('[data-or-dl]')!.addEventListener('click', async () => {
+          if (!srcBytes || !items.length) return;
+          const srcDoc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
+          const out = await PDFDocument.create();
+          for (const it of items) {
+            const [p] = await out.copyPages(srcDoc, [it.srcIdx]);
+            if (it.rot) p.setRotation(degrees((p.getRotation().angle + it.rot) % 360));
+            out.addPage(p);
+          }
+          const b = await out.save();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([new Uint8Array(b)], { type: 'application/pdf' }));
+          a.download = `${slug}.pdf`;
+          a.click();
+        });
+        createSamplePdfBytes(4).then(loadPdf);
+        return;
+      }
+
+      // 4. RANGE EXTRACT/SPLIT/DELETE + N-UP + BOOKLET + CROP/RESIZE/MARGINS (10 tools)
+      let curBytes: Uint8Array | null = null;
+      let ctrlHtml = '';
+      if (slug === 'pdf-split') {
+        ctrlHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Split Mode</span>
+            <select data-pp-mode class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+              <option value="every1" selected>Every 1 Page (Separate PDFs ZIP)</option>
+              <option value="everyN">Every N Pages</option>
+              <option value="range">Custom Range to One PDF</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>N Pages or Range (e.g. "2" or "1-2, 4")</span>
+            <input type="text" value="1-2" data-pp-val class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-mono" />
+          </label>
+        </div>`;
+      } else if (slug === 'pdf-extract' || slug === 'pdf-delete-pages' || slug === 'pdf-delete-blank') {
+        ctrlHtml = `<label class="block w-full sm:w-80 space-y-1 text-xs font-medium text-ink">
+          <span>${slug === 'pdf-extract' ? 'Pages to Extract (e.g. 1, 3-4)' : 'Pages to Remove (e.g. 2, 4)'}</span>
+          <input type="text" value="${slug === 'pdf-extract' ? '1, 3' : '2'}" data-pp-val class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+        </label>`;
+      } else if (slug === 'pdf-extract-odd-even') {
+        ctrlHtml = `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Keep Which Pages?</span>
+          <select data-pp-mode class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+            <option value="odd" selected>Odd Pages (1, 3, 5...)</option>
+            <option value="even">Even Pages (2, 4, 6...)</option>
+            <option value="both">Both Separate PDFs (ZIP)</option>
+          </select>
+        </label>`;
+      } else if (slug === 'pdf-n-up') {
+        ctrlHtml = `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Pages Per Sheet</span>
+          <select data-pp-val class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+            <option value="2">2-up (1×2 Landscape)</option>
+            <option value="4" selected>4-up (2×2 Grid)</option>
+            <option value="6">6-up (3×2 Grid)</option>
+            <option value="9">9-up (3×3 Grid)</option>
+          </select>
+        </label>`;
+      } else if (slug === 'pdf-crop' || slug === 'pdf-margins') {
+        const isCrop = slug === 'pdf-crop';
+        ctrlHtml = `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink">
+          <span>${isCrop ? 'Trim Margin (points, 72pt = 1 in)' : 'Added White Margin (points)'}</span>
+          <input type="number" min="0" max="150" step="6" value="36" data-pp-val class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-mono" />
+        </label>`;
+      } else if (slug === 'pdf-resize') {
+        ctrlHtml = `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Target Paper Size</span>
+          <select data-pp-val class="w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+            <option value="a4" selected>A4 (595 × 842 pt)</option>
+            <option value="letter">US Letter (612 × 792 pt)</option>
+            <option value="a3">A3 (842 × 1191 pt)</option>
+            <option value="a5">A5 (420 × 595 pt)</option>
+            <option value="legal">Legal (612 × 1008 pt)</option>
+          </select>
+        </label>`;
+      } else {
+        ctrlHtml = `<div class="text-xs text-ink-muted">Pages will be saddle-stitch imposed 2-up (last+first, second+second-last...) on landscape A4 sheets.</div>`;
+      }
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-pp-file class="hidden" /></label>
+          <button type="button" data-pp-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample (4 pages)</button>
+          <a data-pp-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Output</a>
+        </div>
+        ${ctrlHtml}
+        <div data-pp-stats class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+      `;
+
+      const dlEl = container.querySelector<HTMLAnchorElement>('[data-pp-dl]')!;
+      const statsEl = container.querySelector<HTMLElement>('[data-pp-stats]')!;
+
+      const process = async () => {
+        if (!curBytes) return;
+        const src = await PDFDocument.load(curBytes, { ignoreEncryption: true });
+        const total = src.getPageCount();
+        const mode = container.querySelector<HTMLSelectElement>('[data-pp-mode]')?.value || '';
+        const val = container.querySelector<HTMLInputElement | HTMLSelectElement>('[data-pp-val]')?.value || '';
+
+        if (slug === 'pdf-split' && mode !== 'range') {
+          const step = mode === 'everyN' ? Math.max(1, Number(val) || 2) : 1;
+          const entries: { path: string; data: Uint8Array }[] = [];
+          for (let i = 0; i < total; i += step) {
+            const chunk = await PDFDocument.create();
+            const indices = Array.from({ length: Math.min(step, total - i) }, (_, k) => i + k);
+            const copied = await chunk.copyPages(src, indices);
+            copied.forEach((p) => chunk.addPage(p));
+            entries.push({ path: `split-${i + 1}-${i + indices.length}.pdf`, data: await chunk.save() });
+          }
+          const zip = await createZipBlob(entries);
+          dlEl.href = URL.createObjectURL(zip);
+          dlEl.download = 'split-pdfs.zip';
+          dlEl.textContent = `Download ${entries.length} PDFs (ZIP)`;
+          statsEl.innerHTML = [
+            card('Output Files', `${entries.length} PDFs`, true),
+            card('Source Pages', String(total)),
+            card('ZIP Size', `${(zip.size / 1024).toFixed(1)} KB`)
+          ].join('');
+          return;
+        }
+
+        if (slug === 'pdf-extract-odd-even' && mode === 'both') {
+          const makePart = async (keepOdd: boolean) => {
+            const d = await PDFDocument.create();
+            const idx = src.getPageIndices().filter((i) => (keepOdd ? i % 2 === 0 : i % 2 === 1));
+            const cp = await d.copyPages(src, idx); cp.forEach((p) => d.addPage(p));
+            return await d.save();
+          };
+          const zip = await createZipBlob([
+            { path: 'odd-pages.pdf', data: await makePart(true) },
+            { path: 'even-pages.pdf', data: await makePart(false) }
+          ]);
+          dlEl.href = URL.createObjectURL(zip);
+          dlEl.download = 'odd-even-pdfs.zip';
+          dlEl.textContent = 'Download Odd + Even ZIP';
+          statsEl.innerHTML = [card('Mode', 'Odd & Even Split', true), card('Source Pages', String(total)), card('ZIP Size', `${(zip.size / 1024).toFixed(1)} KB`)].join('');
+          return;
+        }
+
+        const out = await PDFDocument.create();
+        if (slug === 'pdf-split' || slug === 'pdf-extract') {
+          const idx = parsePageRanges(val, total);
+          const cp = await out.copyPages(src, idx.length ? idx : [0]);
+          cp.forEach((p) => out.addPage(p));
+        } else if (slug === 'pdf-delete-pages' || slug === 'pdf-delete-blank') {
+          const drop = new Set(parsePageRanges(val, total));
+          const keep = src.getPageIndices().filter((i) => !drop.has(i));
+          const cp = await out.copyPages(src, keep.length ? keep : [0]);
+          cp.forEach((p) => out.addPage(p));
+        } else if (slug === 'pdf-extract-odd-even') {
+          const idx = src.getPageIndices().filter((i) => (mode === 'odd' ? i % 2 === 0 : i % 2 === 1));
+          const cp = await out.copyPages(src, idx.length ? idx : [0]);
+          cp.forEach((p) => out.addPage(p));
+        } else if (slug === 'pdf-n-up') {
+          const n = Number(val) || 4;
+          const cols = n === 2 ? 2 : n === 4 ? 2 : 3;
+          const rows = n === 2 ? 1 : n === 9 ? 3 : 2;
+          const sheetW = n === 2 || n === 6 ? 841.89 : 595.28;
+          const sheetH = n === 2 || n === 6 ? 595.28 : 841.89;
+          const embedded = await out.embedPages(src.getPages());
+          const cellW = sheetW / cols, cellH = sheetH / rows;
+          for (let i = 0; i < embedded.length; i += n) {
+            const page = out.addPage([sheetW, sheetH]);
+            for (let k = 0; k < n && i + k < embedded.length; k++) {
+              const ep = embedded[i + k];
+              const col = k % cols, row = Math.floor(k / cols);
+              const sc = Math.min((cellW - 16) / ep.width, (cellH - 16) / ep.height);
+              const dw = ep.width * sc, dh = ep.height * sc;
+              page.drawPage(ep, { x: col * cellW + (cellW - dw) / 2, y: sheetH - (row + 1) * cellH + (cellH - dh) / 2, width: dw, height: dh });
+            }
+          }
+        } else if (slug === 'pdf-booklet') {
+          const pages = src.getPages();
+          const padCount = Math.ceil(pages.length / 4) * 4;
+          const embedded = await out.embedPages(pages);
+          const getEmb = (idx: number) => (idx < embedded.length ? embedded[idx] : null);
+          const sheetW = 841.89, sheetH = 595.28;
+          for (let s = 0; s < padCount / 2; s++) {
+            const p = out.addPage([sheetW, sheetH]);
+            const leftIdx = s % 2 === 0 ? padCount - 1 - s : s;
+            const rightIdx = s % 2 === 0 ? s : padCount - 1 - s;
+            [leftIdx, rightIdx].forEach((pi, slot) => {
+              const ep = getEmb(pi);
+              if (!ep) return;
+              const sc = Math.min((sheetW / 2 - 20) / ep.width, (sheetH - 20) / ep.height);
+              p.drawPage(ep, { x: slot * (sheetW / 2) + 10, y: (sheetH - ep.height * sc) / 2, width: ep.width * sc, height: ep.height * sc });
+            });
+          }
+        } else if (slug === 'pdf-crop') {
+          const trim = Math.max(0, Number(val) || 0);
+          const cp = await out.copyPages(src, src.getPageIndices());
+          cp.forEach((p) => {
+            const { width, height } = p.getSize();
+            if (width > trim * 2 + 20 && height > trim * 2 + 20) {
+              p.setCropBox(trim, trim, width - trim * 2, height - trim * 2);
+            }
+            out.addPage(p);
+          });
+        } else if (slug === 'pdf-margins') {
+          const m = Math.max(0, Number(val) || 36);
+          const embedded = await out.embedPages(src.getPages());
+          embedded.forEach((ep) => {
+            const p = out.addPage([ep.width + m * 2, ep.height + m * 2]);
+            p.drawPage(ep, { x: m, y: m, width: ep.width, height: ep.height });
+          });
+        } else if (slug === 'pdf-resize') {
+          const [tw, th] = PAPER_SIZES[val] || PAPER_SIZES.a4;
+          const embedded = await out.embedPages(src.getPages());
+          embedded.forEach((ep) => {
+            const p = out.addPage([tw, th]);
+            const sc = Math.min(tw / ep.width, th / ep.height);
+            p.drawPage(ep, { x: (tw - ep.width * sc) / 2, y: (th - ep.height * sc) / 2, width: ep.width * sc, height: ep.height * sc });
+          });
+        }
+
+        const outBytes = await out.save();
+        const blob = new Blob([new Uint8Array(outBytes)], { type: 'application/pdf' });
+        dlEl.href = URL.createObjectURL(blob);
+        dlEl.download = `${slug}.pdf`;
+        dlEl.textContent = 'Download PDF';
+        statsEl.innerHTML = [
+          card('Output Pages', String(out.getPageCount()), true),
+          card('Source Pages', String(total)),
+          card('Output Size', `${(blob.size / 1024).toFixed(1)} KB`)
+        ].join('');
+      };
+
+      container.querySelector<HTMLInputElement>('[data-pp-file]')!.addEventListener('change', async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+        if (f) { curBytes = new Uint8Array(await f.arrayBuffer()); process(); }
+      });
+      container.querySelector('[data-pp-sample]')!.addEventListener('click', async () => { curBytes = await createSamplePdfBytes(4); process(); });
+      container.addEventListener('input', process);
+      container.addEventListener('change', process);
+      createSamplePdfBytes(4).then((b) => { curBytes = b; process(); });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initPdfPages);
+  if (document.readyState !== 'loading') initPdfPages();
+</script>

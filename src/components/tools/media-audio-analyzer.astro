@@ -1,0 +1,480 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-media-analyzer data-slug={slug}>
+  <div data-maa-root class="space-y-4"></div>
+</div>
+
+<script>
+  import {
+    decodeAudioFile,
+    createDemoAudioBuffer,
+    audioBufferToWav,
+    analyzeAudioStats,
+    fftMagnitude
+  } from '../../utils/mediaEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function card(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function freqToNote(hz: number): string {
+    if (!Number.isFinite(hz) || hz < 20) return '—';
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const midi = Math.round(12 * Math.log2(hz / 440) + 69);
+    return `${names[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+  }
+
+  function drawWaveform(canvas: HTMLCanvasElement, buf: AudioBuffer, fg = '#B45309', bg = '#FFFDF9', style: 'mirror' | 'bars' = 'mirror') {
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const data = buf.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / w));
+    const mid = h / 2;
+    ctx.fillStyle = fg;
+
+    if (style === 'bars') {
+      const barW = 4;
+      const gap = 2;
+      const cols = Math.floor(w / (barW + gap));
+      const bStep = Math.max(1, Math.floor(data.length / cols));
+      for (let c = 0; c < cols; c++) {
+        let max = 0;
+        const off = c * bStep;
+        for (let j = 0; j < bStep && off + j < data.length; j++) {
+          const a = Math.abs(data[off + j]);
+          if (a > max) max = a;
+        }
+        const barH = Math.max(2, max * (h - 16));
+        ctx.fillRect(c * (barW + gap), mid - barH / 2, barW, barH);
+      }
+    } else {
+      for (let x = 0; x < w; x++) {
+        let min = 1, max = -1;
+        const off = x * step;
+        for (let j = 0; j < step && off + j < data.length; j++) {
+          const v = data[off + j];
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        const yTop = mid - max * (mid - 8);
+        const yBot = mid - min * (mid - 8);
+        ctx.fillRect(x, yTop, 1, Math.max(1, yBot - yTop));
+      }
+    }
+  }
+
+  function drawSpectrogram(canvas: HTMLCanvasElement, buf: AudioBuffer, palette: 'amber' | 'heat') {
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = '#1E1710';
+    ctx.fillRect(0, 0, w, h);
+
+    const ch = buf.getChannelData(0);
+    const fftSize = 1024;
+    const bins = fftSize >> 1;
+    const cols = Math.min(w, Math.max(1, Math.floor((ch.length - fftSize) / (fftSize / 2))));
+    const hop = Math.max(256, Math.floor((ch.length - fftSize) / Math.max(1, cols)));
+    const img = ctx.createImageData(w, h);
+
+    let peakMag = 0;
+    let peakBin = 0;
+
+    for (let x = 0; x < w; x++) {
+      const start = Math.min(Math.max(0, Math.floor((x / w) * (ch.length - fftSize))), ch.length - fftSize);
+      const slice = ch.subarray(start, start + fftSize);
+      const mag = fftMagnitude(slice);
+
+      for (let b = 1; b < bins; b++) {
+        if (mag[b] > peakMag) {
+          peakMag = mag[b];
+          peakBin = b;
+        }
+      }
+
+      for (let y = 0; y < h; y++) {
+        // Flip Y (low freq bottom, high freq top, cap around ~11 kHz for clear view)
+        const bin = Math.min(bins - 1, Math.floor(((h - 1 - y) / h) * (bins * 0.55)));
+        const db = 20 * Math.log10(Math.max(1e-5, mag[bin]));
+        const norm = Math.max(0, Math.min(1, (db + 85) / 70));
+        const px = (y * w + x) * 4;
+        if (palette === 'amber') {
+          img.data[px] = Math.round(30 + norm * 225);
+          img.data[px + 1] = Math.round(23 + norm * 165);
+          img.data[px + 2] = Math.round(16 + Math.max(0, norm - 0.65) * 200);
+        } else {
+          img.data[px] = Math.round(norm * 255);
+          img.data[px + 1] = Math.round(Math.pow(norm, 1.8) * 230);
+          img.data[px + 2] = Math.round((1 - Math.abs(norm - 0.4) * 2) * 140);
+        }
+        img.data[px + 3] = 255;
+      }
+      void hop;
+    }
+    ctx.putImageData(img, 0, 0);
+    const domFreq = (peakBin * buf.sampleRate) / fftSize;
+    return { domFreq };
+  }
+
+  function initMediaAnalyzer() {
+    document.querySelectorAll<HTMLElement>('[data-media-analyzer]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-maa-root]')!;
+      const accept = slug === 'extract-audio' ? 'video/*,audio/*' : 'audio/*,video/*';
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer inline-flex items-center gap-2">
+            <span>${slug === 'extract-audio' ? 'Upload Video File' : 'Upload Audio File'}</span>
+            <input type="file" accept="${accept}" data-maa-file class="hidden" />
+          </label>
+          <button type="button" data-maa-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Audio</button>
+          <span data-maa-fname class="text-xs text-ink-muted font-mono truncate">No file loaded</span>
+        </div>
+        <div data-maa-controls class="space-y-3"></div>
+        <div class="rounded-xl border border-line bg-surface-raised/60 p-3 space-y-2">
+          <canvas width="760" height="170" data-maa-canvas class="w-full h-36 sm:h-44 rounded-lg border border-line/60 bg-surface"></canvas>
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <audio controls data-maa-player class="h-9 max-w-full flex-1 min-w-[200px]"></audio>
+            <a data-maa-dl download="${esc(slug)}.wav" class="sk-btn-primary px-4 py-2 text-xs rounded-lg hidden">Download Result</a>
+          </div>
+        </div>
+        <div data-maa-stats class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      `;
+
+      const fileEl = container.querySelector<HTMLInputElement>('[data-maa-file]')!;
+      const fnameEl = container.querySelector<HTMLElement>('[data-maa-fname]')!;
+      const controlsEl = container.querySelector<HTMLElement>('[data-maa-controls]')!;
+      const canvasEl = container.querySelector<HTMLCanvasElement>('[data-maa-canvas]')!;
+      const playerEl = container.querySelector<HTMLAudioElement>('[data-maa-player]')!;
+      const dlEl = container.querySelector<HTMLAnchorElement>('[data-maa-dl]')!;
+      const statsEl = container.querySelector<HTMLElement>('[data-maa-stats]')!;
+
+      let srcBuffer: AudioBuffer | null = null;
+      let fileSizeBytes = 0;
+      let fileFormat = 'PCM Sample';
+      let currentUrl = '';
+
+      // Tool-specific controls
+      if (slug === 'audio-waveform') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Style</span>
+            <select data-wf-style class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <option value="mirror">Symmetric Mirror</option>
+              <option value="bars">Rounded Bars</option>
+            </select>
+          </label>
+          <label class="block space-y-1"><span>Wave Color</span>
+            <input type="color" value="#B45309" data-wf-fg class="w-full h-9 rounded-lg border border-line bg-surface p-1" />
+          </label>
+          <label class="block space-y-1"><span>Background Color</span>
+            <input type="color" value="#FFFDF9" data-wf-bg class="w-full h-9 rounded-lg border border-line bg-surface p-1" />
+          </label>
+        </div>`;
+      } else if (slug === 'audio-spectrogram') {
+        controlsEl.innerHTML = `<label class="block w-full sm:w-64 space-y-1 text-xs font-medium text-ink"><span>Color Palette</span>
+          <select data-sp-pal class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+            <option value="amber">Warm Amber</option>
+            <option value="heat">Thermal Heat</option>
+          </select>
+        </label>`;
+      } else if (slug === 'audio-trimmer' || slug === 'extract-audio') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Start (sec)</span>
+            <input type="number" step="0.1" min="0" value="0" data-tr-start class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>End (sec)</span>
+            <input type="number" step="0.1" min="0.1" value="3.2" data-tr-end class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Fade In (sec)</span>
+            <input type="number" step="0.1" min="0" value="0" data-tr-fi class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Fade Out (sec)</span>
+            <input type="number" step="0.1" min="0" value="0" data-tr-fo class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+        </div>`;
+      } else if (slug === 'audio-volume') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Gain (<span data-vl-lbl>+3.0 dB / 141%</span>)</span>
+            <input type="range" min="-24" max="24" step="0.5" value="3" data-vl-db class="w-full mt-2 accent-amber-700" />
+          </label>
+          <label class="flex items-center gap-2 pt-4 cursor-pointer">
+            <input type="checkbox" checked data-vl-lim class="rounded border-line" /> Soft-clip limiter (prevent harsh distortion)
+          </label>
+        </div>`;
+      } else if (slug === 'audio-fade') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Fade In (seconds)</span>
+            <input type="number" step="0.1" min="0" value="0.6" data-fd-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Fade Out (seconds)</span>
+            <input type="number" step="0.1" min="0" value="0.8" data-fd-out class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono" />
+          </label>
+          <label class="block space-y-1"><span>Curve Shape</span>
+            <select data-fd-curve class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <option value="scurve">S-Curve (Smooth)</option>
+              <option value="linear">Linear</option>
+              <option value="exp">Exponential</option>
+            </select>
+          </label>
+        </div>`;
+      } else if (slug === 'normalize-audio') {
+        controlsEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Target Peak Level (dBFS)</span>
+            <select data-nm-target class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-mono">
+              <option value="-0.1">-0.1 dBFS (Maximum Safe)</option>
+              <option value="-1.0" selected>-1.0 dBFS (Streaming Standard)</option>
+              <option value="-3.0">-3.0 dBFS (Broadcast Headroom)</option>
+              <option value="-6.0">-6.0 dBFS (Gentle)</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-2 pt-4 cursor-pointer">
+            <input type="checkbox" checked data-nm-dc class="rounded border-line" /> Remove DC offset before normalizing
+          </label>
+        </div>`;
+      }
+
+      const setDownload = (blob: Blob, filename: string) => {
+        if (currentUrl) URL.revokeObjectURL(currentUrl);
+        currentUrl = URL.createObjectURL(blob);
+        dlEl.href = currentUrl;
+        dlEl.download = filename;
+        dlEl.classList.remove('hidden');
+        if (blob.type.startsWith('audio/')) {
+          playerEl.src = currentUrl;
+          dlEl.textContent = filename.endsWith('.wav') ? 'Download WAV' : 'Download PNG';
+        }
+      };
+
+      const render = () => {
+        if (!srcBuffer) return;
+        const sr = srcBuffer.sampleRate;
+        const chCount = srcBuffer.numberOfChannels;
+
+        if (slug === 'audio-waveform') {
+          const style = controlsEl.querySelector<HTMLSelectElement>('[data-wf-style]')!.value as 'mirror' | 'bars';
+          const fg = controlsEl.querySelector<HTMLInputElement>('[data-wf-fg]')!.value;
+          const bg = controlsEl.querySelector<HTMLInputElement>('[data-wf-bg]')!.value;
+          drawWaveform(canvasEl, srcBuffer, fg, bg, style);
+          const wav = audioBufferToWav(srcBuffer, 16);
+          if (currentUrl) URL.revokeObjectURL(currentUrl);
+          currentUrl = URL.createObjectURL(wav);
+          playerEl.src = currentUrl;
+          canvasEl.toBlob((png) => {
+            if (!png) return;
+            dlEl.href = URL.createObjectURL(png);
+            dlEl.download = 'waveform.png';
+            dlEl.textContent = 'Download PNG';
+            dlEl.classList.remove('hidden');
+          }, 'image/png');
+          const st = analyzeAudioStats(srcBuffer);
+          statsEl.innerHTML = [
+            card('Duration', `${srcBuffer.duration.toFixed(2)} s`, true),
+            card('Sample Rate', `${sr} Hz`),
+            card('Channels', chCount === 2 ? 'Stereo (2)' : chCount === 1 ? 'Mono (1)' : `${chCount}`),
+            card('Peak Level', `${st.peakDb.toFixed(1)} dBFS`)
+          ].join('');
+          return;
+        }
+
+        if (slug === 'audio-spectrogram') {
+          const pal = controlsEl.querySelector<HTMLSelectElement>('[data-sp-pal]')!.value as 'amber' | 'heat';
+          const { domFreq } = drawSpectrogram(canvasEl, srcBuffer, pal);
+          const wav = audioBufferToWav(srcBuffer, 16);
+          if (currentUrl) URL.revokeObjectURL(currentUrl);
+          currentUrl = URL.createObjectURL(wav);
+          playerEl.src = currentUrl;
+          canvasEl.toBlob((png) => {
+            if (!png) return;
+            dlEl.href = URL.createObjectURL(png);
+            dlEl.download = 'spectrogram.png';
+            dlEl.textContent = 'Download PNG';
+            dlEl.classList.remove('hidden');
+          }, 'image/png');
+          statsEl.innerHTML = [
+            card('Dominant Peak Freq', `${domFreq.toFixed(1)} Hz (${freqToNote(domFreq)})`, true),
+            card('Nyquist Ceiling', `${(sr / 2).toLocaleString()} Hz`),
+            card('Duration', `${srcBuffer.duration.toFixed(2)} s`),
+            card('FFT Resolution', `${(sr / 1024).toFixed(1)} Hz/bin`)
+          ].join('');
+          return;
+        }
+
+        // Audio-producing tools build a processed AudioBuffer -> WAV
+        let outBuf: AudioBuffer = srcBuffer;
+
+        if (slug === 'audio-trimmer' || slug === 'extract-audio') {
+          const sEl = controlsEl.querySelector<HTMLInputElement>('[data-tr-start]')!;
+          const eEl = controlsEl.querySelector<HTMLInputElement>('[data-tr-end]')!;
+          const fi = Math.max(0, Number(controlsEl.querySelector<HTMLInputElement>('[data-tr-fi]')!.value) || 0);
+          const fo = Math.max(0, Number(controlsEl.querySelector<HTMLInputElement>('[data-tr-fo]')!.value) || 0);
+          const startSec = Math.max(0, Math.min(srcBuffer.duration - 0.05, Number(sEl.value) || 0));
+          const endSec = Math.max(startSec + 0.05, Math.min(srcBuffer.duration, Number(eEl.value) || srcBuffer.duration));
+          const sIdx = Math.floor(startSec * sr);
+          const eIdx = Math.max(sIdx + 1, Math.floor(endSec * sr));
+          const len = eIdx - sIdx;
+          const off = new AudioBuffer({ numberOfChannels: chCount, length: len, sampleRate: sr });
+          const fiSam = Math.floor(fi * sr);
+          const foSam = Math.floor(fo * sr);
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            const dst = off.getChannelData(c);
+            for (let i = 0; i < len; i++) {
+              let gain = 1;
+              if (fiSam > 0 && i < fiSam) gain *= i / fiSam;
+              if (foSam > 0 && i > len - foSam) gain *= (len - i) / foSam;
+              dst[i] = src[sIdx + i] * gain;
+            }
+          }
+          outBuf = off;
+        } else if (slug === 'audio-volume') {
+          const db = Number(controlsEl.querySelector<HTMLInputElement>('[data-vl-db]')!.value);
+          const lim = controlsEl.querySelector<HTMLInputElement>('[data-vl-lim]')!.checked;
+          const gain = Math.pow(10, db / 20);
+          controlsEl.querySelector('[data-vl-lbl]')!.textContent = `${db >= 0 ? '+' : ''}${db.toFixed(1)} dB (${Math.round(gain * 100)}%)`;
+          const off = new AudioBuffer({ numberOfChannels: chCount, length: srcBuffer.length, sampleRate: sr });
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            const dst = off.getChannelData(c);
+            for (let i = 0; i < src.length; i++) {
+              const v = src[i] * gain;
+              dst[i] = lim ? Math.tanh(v) : Math.max(-1, Math.min(1, v));
+            }
+          }
+          outBuf = off;
+        } else if (slug === 'audio-fade') {
+          const fi = Math.max(0, Number(controlsEl.querySelector<HTMLInputElement>('[data-fd-in]')!.value) || 0);
+          const fo = Math.max(0, Number(controlsEl.querySelector<HTMLInputElement>('[data-fd-out]')!.value) || 0);
+          const curve = controlsEl.querySelector<HTMLSelectElement>('[data-fd-curve]')!.value;
+          const fiSam = Math.floor(fi * sr);
+          const foSam = Math.floor(fo * sr);
+          const len = srcBuffer.length;
+          const shape = (t: number) => (curve === 'exp' ? t * t : curve === 'scurve' ? 0.5 - 0.5 * Math.cos(Math.PI * t) : t);
+          const off = new AudioBuffer({ numberOfChannels: chCount, length: len, sampleRate: sr });
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            const dst = off.getChannelData(c);
+            for (let i = 0; i < len; i++) {
+              let g = 1;
+              if (fiSam > 0 && i < fiSam) g *= shape(i / fiSam);
+              if (foSam > 0 && i >= len - foSam) g *= shape((len - i) / foSam);
+              dst[i] = src[i] * g;
+            }
+          }
+          outBuf = off;
+        } else if (slug === 'reverse-audio') {
+          const len = srcBuffer.length;
+          const off = new AudioBuffer({ numberOfChannels: chCount, length: len, sampleRate: sr });
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            const dst = off.getChannelData(c);
+            for (let i = 0; i < len; i++) dst[i] = src[len - 1 - i];
+          }
+          outBuf = off;
+        } else if (slug === 'normalize-audio') {
+          const targetDb = Number(controlsEl.querySelector<HTMLSelectElement>('[data-nm-target]')!.value);
+          const rmDc = controlsEl.querySelector<HTMLInputElement>('[data-nm-dc]')!.checked;
+          const targetLin = Math.pow(10, targetDb / 20);
+          const len = srcBuffer.length;
+          const off = new AudioBuffer({ numberOfChannels: chCount, length: len, sampleRate: sr });
+          const means: number[] = [];
+          let maxAbs = 1e-6;
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            let sum = 0;
+            if (rmDc) for (let i = 0; i < len; i++) sum += src[i];
+            const mean = rmDc ? sum / len : 0;
+            means.push(mean);
+            for (let i = 0; i < len; i++) {
+              const v = Math.abs(src[i] - mean);
+              if (v > maxAbs) maxAbs = v;
+            }
+          }
+          const scale = targetLin / maxAbs;
+          for (let c = 0; c < chCount; c++) {
+            const src = srcBuffer.getChannelData(c);
+            const dst = off.getChannelData(c);
+            const mean = means[c];
+            for (let i = 0; i < len; i++) dst[i] = Math.max(-1, Math.min(1, (src[i] - mean) * scale));
+          }
+          outBuf = off;
+        }
+
+        drawWaveform(canvasEl, outBuf);
+        const wav = audioBufferToWav(outBuf, 16);
+        setDownload(wav, `${slug}.wav`);
+        const st = analyzeAudioStats(outBuf);
+        const origSt = analyzeAudioStats(srcBuffer);
+        statsEl.innerHTML = [
+          card('Duration', `${outBuf.duration.toFixed(2)} s`, true),
+          card('Sample Rate / Ch', `${sr} Hz · ${chCount}ch`),
+          card('Peak Level', `${st.peakDb.toFixed(1)} dBFS (was ${origSt.peakDb.toFixed(1)})`),
+          card(slug === 'audio-inspector' ? 'Format / Size' : 'Output WAV Size',
+            slug === 'audio-inspector' ? `${fileFormat} · ${(wav.size / 1024).toFixed(0)} KB` : `${(wav.size / 1024).toFixed(0)} KB`)
+        ].join('');
+        void fileSizeBytes;
+      };
+
+      const loadBuffer = (buf: AudioBuffer, name: string, size: number, fmt: string) => {
+        srcBuffer = buf;
+        fileSizeBytes = size;
+        fileFormat = fmt;
+        fnameEl.textContent = `${name} (${buf.duration.toFixed(2)}s · ${buf.sampleRate}Hz)`;
+        const endEl = controlsEl.querySelector<HTMLInputElement>('[data-tr-end]');
+        if (endEl) {
+          endEl.max = buf.duration.toFixed(2);
+          endEl.value = buf.duration.toFixed(2);
+        }
+        render();
+      };
+
+      fileEl.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        fnameEl.textContent = 'Decoding audio stream...';
+        try {
+          const decoded = await decodeAudioFile(f);
+          loadBuffer(decoded, f.name, f.size, f.type || 'Audio');
+        } catch (err) {
+          fnameEl.textContent = err instanceof Error ? err.message : 'Unable to decode audio';
+        }
+      });
+
+      container.querySelector('[data-maa-sample]')!.addEventListener('click', () => {
+        const demo = createDemoAudioBuffer(3.2, 44100);
+        loadBuffer(demo, 'sample-arpeggio.wav', 0, 'WAV 44.1kHz');
+      });
+
+      controlsEl.addEventListener('input', render);
+      controlsEl.addEventListener('change', render);
+
+      // Auto-load demo buffer on initial visit so UI is immediately useful and testable
+      loadBuffer(createDemoAudioBuffer(3.2, 44100), 'sample-arpeggio.wav', 0, 'WAV 44.1kHz');
+    });
+  }
+
+  document.addEventListener('astro:page-load', initMediaAnalyzer);
+  if (document.readyState !== 'loading') initMediaAnalyzer();
+</script>

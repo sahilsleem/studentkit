@@ -1,0 +1,68 @@
+---
+import BrandWordmark from './BrandWordmark.astro';
+
+export interface Props {
+  size?: 'sm' | 'md';
+  labelClass?: string;
+  showLabel?: boolean;
+  iconClass?: string;
+  svgClass?: string;
+}
+
+const {
+  size = 'md',
+  labelClass = '',
+  showLabel = true,
+  iconClass = '',
+  svgClass = ''
+} = Astro.props;
+
+const markSize = svgClass || (size === 'sm' ? 'w-7 h-[22px]' : 'w-8 h-6');
+const textSize = size === 'sm' ? 'text-[16px]' : 'text-[17.5px]';
+---
+
+<span class={`inline-flex items-center gap-2 min-w-0 select-none ${iconClass}`}>
+  <!-- Open Folded Tangram "SK" Monogram (Style 3) -->
+  <svg
+    class={`${markSize} shrink-0 overflow-visible`}
+    viewBox="0 0 36 28"
+    fill="none"
+    aria-hidden="true"
+  >
+    <!-- S: Top beveled stroke (Ink) -->
+    <polygon
+      points="6.5,3 17,3 13.5,7.8 2,7.8"
+      fill="currentColor"
+      class="text-ink"
+    />
+    <!-- S: Upper-left folded crease into mid (Bronze) -->
+    <polygon
+      points="2,7.8 7.2,7.8 7.2,12.2 15.2,12.2 11.4,16.4 5.8,16.4 2,12.2"
+      fill="var(--sk-accent)"
+      class="sk-tangram-fold"
+    />
+    <!-- S: Lower-right drop & bottom base (Ink) -->
+    <polygon
+      points="11.4,16.4 16.2,16.4 16.2,21.2 12.6,25 2,25 5.4,20.2 11.4,20.2"
+      fill="currentColor"
+      class="text-ink"
+    />
+
+    <!-- K: Vertical stem & upper arm (Ink) -->
+    <polygon
+      points="19.5,3 24.5,3 24.5,12.6 29.8,3 35.4,3 26.8,14 24.5,14 24.5,25 19.5,25"
+      fill="currentColor"
+      class="text-ink"
+    />
+    <!-- K: Lower folded leg extending tangram axis (Bronze) -->
+    <polygon
+      points="24.5,13.8 29.4,13.8 35.4,25 29.6,25"
+      fill="var(--sk-accent)"
+      class="sk-tangram-fold"
+    />
+  </svg>
+
+  {showLabel && (
+    <BrandWordmark className={`${textSize} ${labelClass}`} />
+  )}
+</span>

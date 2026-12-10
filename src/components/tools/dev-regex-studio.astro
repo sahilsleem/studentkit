@@ -1,0 +1,225 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isEscape = slug === 'regex-escape';
+const isLibrary = slug === 'regex-library';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-regex-studio data-slug={slug}>
+  {isLibrary ? (
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+        <span class="font-semibold text-slate-muted">Click any pattern card to load and test it live below</span>
+        <input type="text" data-rx-search class="px-3 py-1.5 rounded-lg border border-border-line text-xs w-56" placeholder="Filter patterns..." />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" data-rx-lib-grid></div>
+    </div>
+  ) : null}
+
+  {!isEscape && (
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-border-line text-xs text-ink">
+      <label class="md:col-span-8 block">
+        <span class="block text-slate-muted font-semibold mb-1">Regular Expression Pattern</span>
+        <div class="flex items-center rounded-xl border border-border-line bg-card px-3 py-1.5 font-mono">
+          <span class="text-slate-muted mr-1">/</span>
+          <input type="text" data-rx-pattern class="w-full text-xs font-mono focus:outline-hidden bg-transparent" placeholder="e.g. ([a-z0-9._%+-]+)@([a-z0-9.-]+\.[a-z]{2,})" />
+          <span class="text-slate-muted ml-1">/</span>
+        </div>
+      </label>
+      <label class="md:col-span-4 block">
+        <span class="block text-slate-muted font-semibold mb-1">Flags</span>
+        <div class="flex flex-wrap items-center gap-2.5 pt-1.5">
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" data-rx-flag="g" checked class="rounded" /> g</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" data-rx-flag="i" checked class="rounded" /> i</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" data-rx-flag="m" class="rounded" /> m</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" data-rx-flag="s" class="rounded" /> s</label>
+        </div>
+      </label>
+    </div>
+  )}
+
+  {slug === 'regex-tester' && (
+    <div class="flex flex-wrap items-center gap-3 text-xs text-ink">
+      <span class="font-semibold text-slate-muted">Replace with (optional):</span>
+      <input type="text" data-rx-replace class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-border-line font-mono text-xs" placeholder="$1 or replacement..." />
+    </div>
+  )}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted">{isEscape ? 'Literal Text to Escape' : 'Test String'}</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-rx-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+          <button type="button" data-rx-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+        </div>
+      </div>
+      <textarea data-rx-input rows="9" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand"></textarea>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-1.5 text-xs">
+        <span class="font-semibold text-slate-muted" data-rx-out-title>{isEscape ? 'Escaped Regex Literal' : 'Matches & Output'}</span>
+        <button type="button" data-rx-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy Output</button>
+      </div>
+      <div data-rx-panel class="min-h-[210px] max-h-[340px] overflow-auto p-3 rounded-xl border border-border-line bg-page/50 text-xs font-mono space-y-2"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const PATTERNS = [
+    { name: 'Email Address', pattern: '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}', sample: 'Reach team@studentkit.in or admin@campus.edu' },
+    { name: 'URL (HTTP/HTTPS)', pattern: 'https?:\\/\\/[^\\s<>"]+', sample: 'Visit https://studentkit.in/tools and http://example.org' },
+    { name: 'ISO Date (YYYY-MM-DD)', pattern: '\\b(\\d{4})-(\\d{2})-(\\d{2})\\b', sample: 'Exam dates: 2026-12-10 and 2027-01-15' },
+    { name: 'IPv4 Address', pattern: '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b', sample: 'Gateway 192.168.1.1 and DNS 8.8.8.8' },
+    { name: 'Hex Color (#RGB / #RRGGBB)', pattern: '#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\b', sample: 'Palette: #a9692e, #fcfaf6, #fff' },
+    { name: 'UUID v4', pattern: '\\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b', sample: 'ID: 550e8400-e29b-41d4-a716-446655440000' },
+    { name: 'Semantic Version (SemVer)', pattern: 'v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-[0-9A-Za-z.-]+)?', sample: 'Upgrading v2.4.1 -> 3.0.0-beta.1' },
+    { name: 'Slug / Kebab Identifier', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', sample: 'student-tool-kit' },
+    { name: 'Markdown Links', pattern: '\\[([^\\]]+)\\]\\((https?:\\/\\/[^)]+)\\)', sample: 'Check [Docs](https://astro.build) and [MDN](https://developer.mozilla.org)' }
+  ];
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initRegexStudio = () => {
+    document.querySelectorAll<HTMLElement>('[data-regex-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'regex-tester';
+      const patEl = root.querySelector<HTMLInputElement>('[data-rx-pattern]');
+      const repEl = root.querySelector<HTMLInputElement>('[data-rx-replace]');
+      const inputEl = root.querySelector<HTMLTextAreaElement>('[data-rx-input]')!;
+      const panelEl = root.querySelector<HTMLElement>('[data-rx-panel]')!;
+      const libGrid = root.querySelector<HTMLElement>('[data-rx-lib-grid]');
+      const searchEl = root.querySelector<HTMLInputElement>('[data-rx-search]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-rx-copy]')!;
+
+      let lastCopyText = '';
+
+      const renderLib = () => {
+        if (!libGrid) return;
+        const q = (searchEl?.value || '').trim().toLowerCase();
+        const items = PATTERNS.filter((p) => !q || p.name.toLowerCase().includes(q) || p.pattern.toLowerCase().includes(q));
+        libGrid.innerHTML = items
+          .map(
+            (p) => `<button type="button" data-pick-pat="${esc(p.pattern)}" data-pick-smp="${esc(p.sample)}" class="text-left rounded-xl border border-border-line bg-page/55 hover:border-brand p-3 space-y-1 cursor-pointer">
+              <div class="text-xs font-semibold text-ink">${esc(p.name)}</div>
+              <div class="text-[11px] font-mono text-brand truncate">/${esc(p.pattern)}/</div>
+            </button>`
+          )
+          .join('');
+        libGrid.querySelectorAll<HTMLButtonElement>('[data-pick-pat]').forEach((b) => {
+          b.addEventListener('click', () => {
+            if (patEl) patEl.value = b.dataset.pickPat || '';
+            inputEl.value = b.dataset.pickSmp || '';
+            render();
+          });
+        });
+      };
+
+      const render = () => {
+        const raw = inputEl.value;
+        if (slug === 'regex-escape') {
+          lastCopyText = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          panelEl.innerHTML = `<pre class="whitespace-pre-wrap text-ink">${esc(lastCopyText)}</pre>`;
+          return;
+        }
+        const pat = patEl?.value || '';
+        if (!pat) {
+          panelEl.innerHTML = '<div class="text-slate-muted">Enter a regex pattern above to evaluate matches.</div>';
+          return;
+        }
+        const flags = Array.from(root.querySelectorAll<HTMLInputElement>('[data-rx-flag]:checked')).map((c) => c.dataset.rxFlag).join('');
+        try {
+          const re = new RegExp(pat, flags);
+          if (slug === 'regex-splitter') {
+            const parts = raw.split(re);
+            lastCopyText = parts.join('\n');
+            panelEl.innerHTML = `
+              <div class="text-brand font-semibold">${parts.length} token(s)</div>
+              <div class="space-y-1">${parts.map((pt, i) => `<div class="rounded border border-border-line bg-card px-2 py-1"><span class="text-slate-muted mr-2">[${i}]</span>${esc(pt)}</div>`).join('')}</div>`;
+            return;
+          }
+
+          const gRe = flags.includes('g') ? re : new RegExp(pat, flags + 'g');
+          const matches = Array.from(raw.matchAll(gRe));
+
+          if (slug === 'regex-match-extractor') {
+            lastCopyText = matches.map((m) => m[0]).join('\n');
+            panelEl.innerHTML = `
+              <div class="text-brand font-semibold">${matches.length} match(es) extracted</div>
+              <pre class="whitespace-pre-wrap text-ink">${esc(lastCopyText || '(no matches)')}</pre>`;
+            return;
+          }
+
+          // Default tester / library view with highlights & groups
+          let highlighted = '';
+          let lastIdx = 0;
+          matches.forEach((m) => {
+            const idx = m.index ?? 0;
+            if (idx >= lastIdx) {
+              highlighted += esc(raw.slice(lastIdx, idx));
+              highlighted += `<mark class="bg-amber-300/60 dark:bg-amber-600/40 text-ink rounded px-0.5">${esc(m[0])}</mark>`;
+              lastIdx = idx + m[0].length;
+              if (m[0].length === 0) lastIdx++;
+            }
+          });
+          highlighted += esc(raw.slice(lastIdx));
+
+          const repVal = repEl?.value ?? '';
+          const replacedHtml = repVal ? `<div class="pt-2 border-t border-border-line"><div class="text-[11px] font-semibold text-slate-muted mb-1">Replaced Preview:</div><pre class="whitespace-pre-wrap text-emerald-700 dark:text-emerald-400">${esc(raw.replace(re, repVal))}</pre></div>` : '';
+
+          lastCopyText = matches.map((m) => m[0]).join('\n');
+          panelEl.innerHTML = `
+            <div class="flex items-center justify-between"><span class="font-semibold text-brand">${matches.length} match(es)</span><span class="text-slate-muted">/${esc(pat)}/${esc(flags)}</span></div>
+            <div class="p-2.5 rounded-lg bg-card border border-border-line whitespace-pre-wrap leading-relaxed text-ink">${highlighted || '<span class="text-slate-muted">(empty test string)</span>'}</div>
+            ${matches.slice(0, 15).map((m, i) => `<div class="text-[11px] text-slate-muted">Match #${i + 1} @ ${m.index}: <span class="text-ink font-semibold">"${esc(m[0])}"</span>${m.length > 1 ? ` · Groups: [${m.slice(1).map((g) => esc(String(g ?? ''))).join(', ')}]` : ''}</div>`).join('')}
+            ${replacedHtml}`;
+        } catch (e) {
+          panelEl.innerHTML = `<div class="text-red-600 font-semibold">Regex Error: ${esc(e instanceof Error ? e.message : String(e))}</div>`;
+        }
+      };
+
+      const loadSample = () => {
+        if (slug === 'regex-escape') inputEl.value = 'price: $19.99 (USD) [promo]*?';
+        else if (slug === 'regex-splitter') {
+          if (patEl) patEl.value = '[,;|\\s]+';
+          inputEl.value = 'apple, banana; cherry | date\tmango';
+        } else {
+          if (patEl) patEl.value = '([a-z0-9._%+-]+)@([a-z0-9.-]+\\.[a-z]{2,})';
+          inputEl.value = 'Contacts: alex@studentkit.in, team@campus.edu, hello@example.org';
+        }
+        render();
+      };
+
+      patEl?.addEventListener('input', render);
+      repEl?.addEventListener('input', render);
+      inputEl.addEventListener('input', render);
+      searchEl?.addEventListener('input', renderLib);
+      root.querySelectorAll('[data-rx-flag]').forEach((el) => el.addEventListener('change', render));
+      root.querySelector('[data-rx-sample]')?.addEventListener('click', loadSample);
+      root.querySelector('[data-rx-clear]')?.addEventListener('click', () => { inputEl.value = ''; render(); });
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(lastCopyText);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = prev; }, 1000);
+      });
+
+      renderLib();
+      loadSample();
+    });
+  };
+
+  initRegexStudio();
+  document.addEventListener('astro:page-load', initRegexStudio);
+</script>

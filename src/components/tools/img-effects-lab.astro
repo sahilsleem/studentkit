@@ -1,0 +1,448 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-img-effects data-slug={slug}>
+  <div data-iel-root class="space-y-4"></div>
+</div>
+
+<script>
+  import {
+    createDemoPhotoCanvas,
+    loadImageFromBlob,
+    canvasToBlob,
+    extractDominantColors,
+    applyColorBlindnessData,
+    applyConvolution,
+    applySobelEdges
+  } from '../../utils/imageEngine';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function hexToRgb(hex: string): [number, number, number] {
+    const clean = hex.replace('#', '');
+    return [
+      parseInt(clean.slice(0, 2), 16) || 0,
+      parseInt(clean.slice(2, 4), 16) || 0,
+      parseInt(clean.slice(4, 6), 16) || 0
+    ];
+  }
+
+  function clamp(v: number): number {
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+
+  const SLUG_TO_EFFECT: Record<string, string> = {
+    'grayscale-image': 'grayscale',
+    'sepia-filter': 'sepia',
+    'invert-image': 'invert',
+    'duotone-generator': 'duotone',
+    'posterize-image': 'posterize',
+    'threshold-image': 'threshold',
+    'emboss-image': 'emboss',
+    'edge-detection': 'edges',
+    'photo-to-sketch': 'sketch',
+    'halftone-generator': 'halftone',
+    'pixel-art-maker': 'pixelate',
+    'colorize-image': 'colorize',
+    'vignette-effect': 'vignette',
+    'film-grain': 'grain',
+    'blur-image': 'blur',
+    'sharpen-image': 'sharpen',
+    'gamma-correction': 'gamma',
+    'hue-shift': 'hue',
+    'solarize-image': 'solarize'
+  };
+
+  function initImgEffects() {
+    document.querySelectorAll<HTMLElement>('[data-img-effects]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-iel-root]')!;
+      let srcCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+
+      // 1. COLOR EXTRACTOR & IMAGE PALETTE
+      if (slug === 'color-extractor' || slug === 'image-palette') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-ce-file class="hidden" /></label>
+            <label class="text-xs font-medium text-ink">Colors:
+              <select data-ce-cnt class="ml-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs">
+                <option value="5">5</option><option value="6" selected>6</option><option value="8">8</option><option value="12">12</option>
+              </select>
+            </label>
+            <button type="button" data-ce-copy class="sk-btn px-3 py-1.5 text-xs rounded-lg ml-auto">Copy CSS Variables</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-[280px_1fr] gap-4 items-start">
+            <canvas width="640" height="420" data-ce-canvas class="w-full h-auto rounded-xl border border-line"></canvas>
+            <div class="space-y-3">
+              <div data-ce-swatches class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+              <pre data-ce-css class="rounded-xl border border-line bg-surface-raised/60 p-3 text-xs font-mono text-ink overflow-x-auto"></pre>
+            </div>
+          </div>
+        `;
+        const cEl = container.querySelector<HTMLCanvasElement>('[data-ce-canvas]')!;
+        const swEl = container.querySelector<HTMLElement>('[data-ce-swatches]')!;
+        const cssEl = container.querySelector<HTMLElement>('[data-ce-css]')!;
+        let cssText = '';
+
+        const render = () => {
+          cEl.width = srcCanvas.width; cEl.height = srcCanvas.height;
+          cEl.getContext('2d')!.drawImage(srcCanvas, 0, 0);
+          const cnt = Number(container.querySelector<HTMLSelectElement>('[data-ce-cnt]')!.value);
+          const data = cEl.getContext('2d')!.getImageData(0, 0, cEl.width, cEl.height);
+          const colors = extractDominantColors(data, cnt);
+
+          swEl.innerHTML = colors.map((col, idx) => `
+            <button type="button" data-sw-hex="${col.hex}" class="rounded-xl border border-line overflow-hidden bg-surface-raised/50 text-left hover:border-accent transition-colors">
+              <div style="background:${col.hex}" class="h-14 w-full"></div>
+              <div class="p-2 text-[11px] font-mono">
+                <div class="font-bold text-ink">${col.hex}</div>
+                <div class="text-ink-muted">${col.pct.toFixed(1)}% · #${idx + 1}</div>
+              </div>
+            </button>
+          `).join('');
+          cssText = `:root {\n${colors.map((col, idx) => `  --palette-${idx + 1}: ${col.hex}; /* rgb(${col.r}, ${col.g}, ${col.b}) */`).join('\n')}\n}`;
+          cssEl.textContent = cssText;
+        };
+
+        swEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-sw-hex]');
+          if (btn) navigator.clipboard?.writeText(btn.dataset.swHex!);
+        });
+        container.querySelector('[data-ce-copy]')!.addEventListener('click', (e) => {
+          navigator.clipboard?.writeText(cssText);
+          (e.target as HTMLElement).textContent = 'Copied CSS!';
+          setTimeout(() => ((e.target as HTMLElement).textContent = 'Copy CSS Variables'), 1200);
+        });
+        container.querySelector<HTMLInputElement>('[data-ce-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          srcCanvas = document.createElement('canvas');
+          srcCanvas.width = img.naturalWidth; srcCanvas.height = img.naturalHeight;
+          srcCanvas.getContext('2d')!.drawImage(img, 0, 0);
+          render();
+        });
+        container.querySelector('[data-ce-cnt]')!.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 2. COLOR BLINDNESS SIMULATOR
+      if (slug === 'image-color-blindness' || slug === 'color-blindness-simulator') {
+        const modes: { id: 'normal' | 'protanopia' | 'deuteranopia' | 'tritanopia' | 'achromatopsia'; label: string }[] = [
+          { id: 'protanopia', label: 'Protanopia (No Red)' },
+          { id: 'deuteranopia', label: 'Deuteranopia (No Green)' },
+          { id: 'tritanopia', label: 'Tritanopia (No Blue)' },
+          { id: 'achromatopsia', label: 'Achromatopsia (Monochrome)' }
+        ];
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image / Chart<input type="file" accept="image/*" data-cb-file class="hidden" /></label>
+            <button type="button" data-cb-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Chart</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-cb-grid></div>
+        `;
+        const gridEl = container.querySelector<HTMLElement>('[data-cb-grid]')!;
+
+        const render = () => {
+          const w = srcCanvas.width, h = srcCanvas.height;
+          const base = srcCanvas.getContext('2d')!.getImageData(0, 0, w, h);
+          gridEl.innerHTML = '';
+          modes.forEach((m) => {
+            const card = document.createElement('div');
+            card.className = 'rounded-xl border border-line bg-surface-raised/60 p-3 space-y-2';
+            const title = document.createElement('div');
+            title.className = 'text-xs font-semibold text-ink';
+            title.textContent = m.label;
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            c.className = 'w-full h-auto rounded-lg border border-line';
+            c.getContext('2d')!.putImageData(applyColorBlindnessData(base, m.id), 0, 0);
+            card.append(title, c);
+            gridEl.appendChild(card);
+          });
+        };
+
+        container.querySelector<HTMLInputElement>('[data-cb-file]')!.addEventListener('change', async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (!f) return;
+          const img = await loadImageFromBlob(f);
+          srcCanvas = document.createElement('canvas');
+          srcCanvas.width = img.naturalWidth; srcCanvas.height = img.naturalHeight;
+          srcCanvas.getContext('2d')!.drawImage(img, 0, 0);
+          render();
+        });
+        container.querySelector('[data-cb-sample]')!.addEventListener('click', () => {
+          srcCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+          render();
+        });
+        render();
+        return;
+      }
+
+      // 3. FILTER & PIXEL EFFECT LAB (21 tools)
+      const EFFECTS = [
+        { id: 'noir', label: 'Film Noir' },
+        { id: 'warm', label: 'Warm Sunset' },
+        { id: 'matte', label: 'Matte Fade' },
+        { id: 'grayscale', label: 'Grayscale' },
+        { id: 'sepia', label: 'Sepia Vintage' },
+        { id: 'invert', label: 'Invert Colors' },
+        { id: 'duotone', label: 'Duotone' },
+        { id: 'posterize', label: 'Posterize' },
+        { id: 'threshold', label: 'B&W Threshold' },
+        { id: 'emboss', label: 'Emboss Relief' },
+        { id: 'edges', label: 'Sobel Edge Detection' },
+        { id: 'sketch', label: 'Pencil Sketch' },
+        { id: 'halftone', label: 'Halftone Dots' },
+        { id: 'pixelate', label: 'Pixel Art Mosaic' },
+        { id: 'colorize', label: 'Colorize Tint' },
+        { id: 'vignette', label: 'Vignette' },
+        { id: 'grain', label: 'Film Grain' },
+        { id: 'blur', label: 'Gaussian Blur' },
+        { id: 'sharpen', label: 'Sharpen Detail' },
+        { id: 'gamma', label: 'Gamma Correction' },
+        { id: 'hue', label: 'Hue Shift' },
+        { id: 'solarize', label: 'Solarize' }
+      ];
+
+      let activeEffect = SLUG_TO_EFFECT[slug] || (slug === 'image-filters' ? 'warm' : 'duotone');
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-ef-file class="hidden" /></label>
+          <button type="button" data-ef-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
+          <button type="button" data-ef-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PNG</button>
+        </div>
+        ${slug === 'image-filters' || slug === 'image-effects' ? `<div class="flex flex-wrap gap-1.5" data-ef-chips>
+          ${(slug === 'image-filters' ? EFFECTS.slice(0, 6) : EFFECTS).map((ef) => `<button type="button" data-ef-pick="${ef.id}" class="${ef.id === activeEffect ? 'sk-btn-primary' : 'sk-btn'} px-2.5 py-1 text-xs rounded-lg">${esc(ef.label)}</button>`).join('')}
+        </div>` : ''}
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-medium text-ink">
+          <label class="block space-y-1"><span>Intensity / Parameter (<span data-ef-val>55</span>)</span>
+            <input type="range" min="1" max="100" value="55" data-ef-param class="w-full mt-1.5 accent-amber-700" />
+          </label>
+          <label class="block space-y-1"><span>Primary / Tint Color</span>
+            <input type="color" value="#B45309" data-ef-c1 class="w-full h-8 rounded-lg border border-line bg-surface p-0.5" />
+          </label>
+          <label class="block space-y-1"><span>Shadow / Secondary Color</span>
+            <input type="color" value="#1E1710" data-ef-c2 class="w-full h-8 rounded-lg border border-line bg-surface p-0.5" />
+          </label>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised/60 p-3 flex justify-center">
+          <canvas width="640" height="420" data-ef-canvas class="max-w-full h-auto rounded-lg border border-line"></canvas>
+        </div>
+      `;
+
+      const canvas = container.querySelector<HTMLCanvasElement>('[data-ef-canvas]')!;
+      const ctx = canvas.getContext('2d')!;
+      const paramEl = container.querySelector<HTMLInputElement>('[data-ef-param]')!;
+      const c1El = container.querySelector<HTMLInputElement>('[data-ef-c1]')!;
+      const c2El = container.querySelector<HTMLInputElement>('[data-ef-c2]')!;
+
+      const render = () => {
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        canvas.width = w;
+        canvas.height = h;
+        const p = Number(paramEl.value);
+        container.querySelector('[data-ef-val]')!.textContent = String(p);
+
+        const tmp = document.createElement('canvas');
+        tmp.width = w; tmp.height = h;
+        const tctx = tmp.getContext('2d')!;
+
+        if (activeEffect === 'blur') {
+          ctx.filter = `blur(${(p / 10).toFixed(1)}px)`;
+          ctx.drawImage(srcCanvas, 0, 0);
+          ctx.filter = 'none';
+          return;
+        }
+        if (activeEffect === 'hue') {
+          ctx.filter = `hue-rotate(${Math.round((p / 100) * 360)}deg)`;
+          ctx.drawImage(srcCanvas, 0, 0);
+          ctx.filter = 'none';
+          return;
+        }
+        if (activeEffect === 'noir') {
+          ctx.filter = `grayscale(100%) contrast(${115 + p}%) brightness(${95 - p * 0.1}%)`;
+          ctx.drawImage(srcCanvas, 0, 0);
+          ctx.filter = 'none';
+          return;
+        }
+        if (activeEffect === 'warm') {
+          ctx.filter = `sepia(${Math.round(p * 0.45)}%) saturate(${110 + p * 0.6}%) contrast(105%)`;
+          ctx.drawImage(srcCanvas, 0, 0);
+          ctx.filter = 'none';
+          return;
+        }
+        if (activeEffect === 'matte') {
+          ctx.filter = `contrast(${92 - p * 0.2}%) brightness(${102 + p * 0.1}%) saturate(85%)`;
+          ctx.drawImage(srcCanvas, 0, 0);
+          ctx.filter = 'none';
+          return;
+        }
+
+        tctx.drawImage(srcCanvas, 0, 0);
+        const imgData = tctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        if (activeEffect === 'emboss') {
+          ctx.putImageData(applyConvolution(imgData, [-2, -1, 0, -1, 1, 1, 0, 1, 2], 128), 0, 0);
+          return;
+        }
+        if (activeEffect === 'sharpen') {
+          const s = p / 45;
+          ctx.putImageData(applyConvolution(imgData, [0, -s, 0, -s, 1 + 4 * s, -s, 0, -s, 0], 0), 0, 0);
+          return;
+        }
+        if (activeEffect === 'edges') {
+          ctx.putImageData(applySobelEdges(imgData, false), 0, 0);
+          return;
+        }
+        if (activeEffect === 'sketch') {
+          ctx.putImageData(applySobelEdges(imgData, true), 0, 0);
+          return;
+        }
+        if (activeEffect === 'pixelate') {
+          const blk = Math.max(4, Math.round(p / 3));
+          for (let py = 0; py < h; py += blk) {
+            for (let px = 0; px < w; px += blk) {
+              const idx = (Math.min(h - 1, py + (blk >> 1)) * w + Math.min(w - 1, px + (blk >> 1))) * 4;
+              ctx.fillStyle = `rgb(${d[idx]},${d[idx + 1]},${d[idx + 2]})`;
+              ctx.fillRect(px, py, blk, blk);
+            }
+          }
+          return;
+        }
+        if (activeEffect === 'halftone') {
+          const cell = Math.max(5, Math.round(p / 5));
+          ctx.fillStyle = '#FFFDF9';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = c2El.value;
+          for (let py = 0; py < h; py += cell) {
+            for (let px = 0; px < w; px += cell) {
+              const idx = (Math.min(h - 1, py + (cell >> 1)) * w + Math.min(w - 1, px + (cell >> 1))) * 4;
+              const lum = (0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2]) / 255;
+              const rad = ((1 - lum) * cell) / 1.85;
+              if (rad > 0.4) {
+                ctx.beginPath();
+                ctx.arc(px + cell / 2, py + cell / 2, rad, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          return;
+        }
+
+        const [r1, g1, b1] = hexToRgb(c1El.value);
+        const [r2, g2, b2] = hexToRgb(c2El.value);
+        const levels = Math.max(2, Math.round(12 - (p / 100) * 10));
+        const cutoff = Math.round((p / 100) * 255);
+        const gamma = Math.max(0.2, 2.5 - (p / 100) * 2.0);
+        const cx = w / 2, cy = h / 2, maxR = Math.hypot(cx, cy);
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const t = lum / 255;
+
+          if (activeEffect === 'grayscale') {
+            d[i] = d[i + 1] = d[i + 2] = lum;
+          } else if (activeEffect === 'sepia') {
+            d[i] = clamp(0.393 * r + 0.769 * g + 0.189 * b);
+            d[i + 1] = clamp(0.349 * r + 0.686 * g + 0.168 * b);
+            d[i + 2] = clamp(0.272 * r + 0.534 * g + 0.131 * b);
+          } else if (activeEffect === 'invert') {
+            d[i] = 255 - r; d[i + 1] = 255 - g; d[i + 2] = 255 - b;
+          } else if (activeEffect === 'duotone') {
+            d[i] = Math.round(r2 + (r1 - r2) * t);
+            d[i + 1] = Math.round(g2 + (g1 - g2) * t);
+            d[i + 2] = Math.round(b2 + (b1 - b2) * t);
+          } else if (activeEffect === 'posterize') {
+            const step = 255 / (levels - 1);
+            d[i] = Math.round(Math.round(r / step) * step);
+            d[i + 1] = Math.round(Math.round(g / step) * step);
+            d[i + 2] = Math.round(Math.round(b / step) * step);
+          } else if (activeEffect === 'threshold') {
+            const v = lum >= cutoff ? 255 : 0;
+            d[i] = d[i + 1] = d[i + 2] = v;
+          } else if (activeEffect === 'colorize') {
+            const m = p / 100;
+            d[i] = Math.round(r * (1 - m) + r1 * t * m);
+            d[i + 1] = Math.round(g * (1 - m) + g1 * t * m);
+            d[i + 2] = Math.round(b * (1 - m) + b1 * t * m);
+          } else if (activeEffect === 'gamma') {
+            d[i] = Math.round(255 * Math.pow(r / 255, gamma));
+            d[i + 1] = Math.round(255 * Math.pow(g / 255, gamma));
+            d[i + 2] = Math.round(255 * Math.pow(b / 255, gamma));
+          } else if (activeEffect === 'solarize') {
+            d[i] = r > cutoff ? 255 - r : r;
+            d[i + 1] = g > cutoff ? 255 - g : g;
+            d[i + 2] = b > cutoff ? 255 - b : b;
+          } else if (activeEffect === 'grain') {
+            const n = (Math.random() - 0.5) * p * 1.4;
+            d[i] = clamp(r + n); d[i + 1] = clamp(g + n); d[i + 2] = clamp(b + n);
+          } else if (activeEffect === 'vignette') {
+            const px = (i / 4) % w;
+            const py = Math.floor(i / 4 / w);
+            const dist = Math.hypot(px - cx, py - cy) / maxR;
+            const dark = Math.max(0.15, 1 - Math.pow(dist, 2) * (p / 60));
+            d[i] = clamp(r * dark); d[i + 1] = clamp(g * dark); d[i + 2] = clamp(b * dark);
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      };
+
+      container.querySelector('[data-ef-chips]')?.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-ef-pick]');
+        if (!btn) return;
+        activeEffect = btn.dataset.efPick!;
+        container.querySelectorAll<HTMLElement>('[data-ef-pick]').forEach((b) => {
+          b.className = `${b === btn ? 'sk-btn-primary' : 'sk-btn'} px-2.5 py-1 text-xs rounded-lg`;
+        });
+        render();
+      });
+
+      container.querySelector<HTMLInputElement>('[data-ef-file]')!.addEventListener('change', async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+        if (!f) return;
+        const img = await loadImageFromBlob(f);
+        srcCanvas = document.createElement('canvas');
+        srcCanvas.width = img.naturalWidth; srcCanvas.height = img.naturalHeight;
+        srcCanvas.getContext('2d')!.drawImage(img, 0, 0);
+        render();
+      });
+
+      container.querySelector('[data-ef-sample]')!.addEventListener('click', () => {
+        srcCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
+        render();
+      });
+
+      container.querySelector('[data-ef-dl]')!.addEventListener('click', async () => {
+        const blob = await canvasToBlob(canvas, 'image/png');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug}.png`;
+        a.click();
+      });
+
+      [paramEl, c1El, c2El].forEach((e) => e.addEventListener('input', render));
+      render();
+    });
+  }
+
+  document.addEventListener('astro:page-load', initImgEffects);
+  if (document.readyState !== 'loading') initImgEffects();
+</script>

@@ -1,0 +1,801 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+
+const isFancyAll = slug === 'fancy-text-generator';
+const isUnicodeSingle = [
+  'bold-text-generator',
+  'italic-text-generator',
+  'cursive-text-generator',
+  'strikethrough-text',
+  'upside-down-text',
+  'small-caps-text',
+  'bubble-text'
+].includes(slug);
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-transform-workspace data-slug={slug}>
+  <!-- Toolbar options per tool -->
+  {slug === 'sort-lines' && (
+    <div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Order:</span>
+        <select data-tt-sort-mode class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="az">A &rarr; Z</option>
+          <option value="za">Z &rarr; A</option>
+          <option value="num-asc">Numeric (Low &rarr; High)</option>
+          <option value="num-desc">Numeric (High &rarr; Low)</option>
+          <option value="len-asc">Shortest &rarr; Longest</option>
+          <option value="len-desc">Longest &rarr; Shortest</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="case" class="rounded" /> Case sensitive</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="dedupe" class="rounded" /> Remove duplicates</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="skipEmpty" checked class="rounded" /> Drop empty lines</label>
+    </div>
+  )}
+
+  {slug === 'remove-duplicate-lines' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="ignoreCase" checked class="rounded" /> Ignore case</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="trimCompare" checked class="rounded" /> Trim lines when comparing</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="keepEmpty" class="rounded" /> Keep multiple empty lines</label>
+    </div>
+  )}
+
+  {slug === 'remove-empty-lines' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="wsEmpty" checked class="rounded" /> Treat whitespace-only lines as empty</label>
+    </div>
+  )}
+
+  {slug === 'shuffle-lines' && (
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="skipEmpty" checked class="rounded" /> Ignore empty lines</label>
+      <button type="button" data-tt-reshuffle class="sk-btn text-xs py-1 px-3">Reshuffle Lines</button>
+    </div>
+  )}
+
+  {slug === 'trim-whitespace' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Trim side:</span>
+        <select data-tt-trim-side class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="both">Leading &amp; trailing</option>
+          <option value="start">Leading only</option>
+          <option value="end">Trailing only</option>
+        </select>
+      </label>
+    </div>
+  )}
+
+  {slug === 'remove-extra-spaces' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="preserveLines" checked class="rounded" /> Preserve line breaks</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="tabs" checked class="rounded" /> Convert tabs to spaces</label>
+    </div>
+  )}
+
+  {slug === 'strip-html-tags' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="keepBreaks" checked class="rounded" /> Preserve block/line breaks</label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="decode" checked class="rounded" /> Decode HTML entities</label>
+    </div>
+  )}
+
+  {slug === 'smart-quotes' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Direction:</span>
+        <select data-tt-quote-dir class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="straight">Smart &ldquo;quotes&rdquo; &rarr; Straight "quotes"</option>
+          <option value="smart">Straight "quotes" &rarr; Typographic &ldquo;quotes&rdquo;</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="dashes" checked class="rounded" /> Normalize dashes / ellipses</label>
+    </div>
+  )}
+
+  {slug === 'line-numbers' && (
+    <div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Format:</span>
+        <select data-tt-ln-fmt class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="dot">1. Line</option>
+          <option value="colon">01: Line (padded)</option>
+          <option value="bracket">[1] Line</option>
+          <option value="tab">1&#9;Line</option>
+          <option value="strip">Remove existing line numbers</option>
+        </select>
+      </label>
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Start:</span>
+        <input type="number" data-tt-ln-start value="1" min="0" max="9999" class="w-16 px-2 py-1 rounded-lg border border-border-line text-xs font-mono" />
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="skipEmpty" class="rounded" /> Skip empty lines</label>
+    </div>
+  )}
+
+  {['extract-urls', 'extract-emails', 'extract-hashtags', 'extract-mentions', 'extract-numbers', 'extract-phone-numbers'].includes(slug) && (
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="dedupe" checked class="rounded" /> Unique only</label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="sort" class="rounded" /> Sort results</label>
+        {slug === 'extract-urls' && (
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="domainOnly" class="rounded" /> Domains only</label>
+        )}
+        {(slug === 'extract-hashtags' || slug === 'extract-mentions') && (
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-tt-opt="stripPrefix" class="rounded" /> Strip prefix ({slug === 'extract-hashtags' ? '#' : '@'})</label>
+        )}
+      </div>
+      <span class="font-mono text-brand font-semibold" data-tt-count>0 found</span>
+    </div>
+  )}
+
+  {slug === 'markdown-toc' && (
+    <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Max heading depth:</span>
+        <select data-tt-toc-depth class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="2">H1–H2</option>
+          <option value="3">H1–H3</option>
+          <option value="4" selected>H1–H4</option>
+          <option value="6">H1–H6</option>
+        </select>
+      </label>
+    </div>
+  )}
+
+  {slug === 'markdown-link-extractor' && (
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <label class="inline-flex items-center gap-1.5">
+        <span class="text-slate-muted font-semibold">Output format:</span>
+        <select data-tt-link-fmt class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+          <option value="md">Markdown [label](url)</option>
+          <option value="urls">URLs only</option>
+          <option value="csv">CSV (text, url)</option>
+        </select>
+      </label>
+      <span class="font-mono text-brand font-semibold" data-tt-count>0 links</span>
+    </div>
+  )}
+
+  {slug === 'markdown-to-html' && (
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      <div class="inline-flex rounded-lg border border-border-line p-0.5 bg-page/60">
+        <button type="button" data-tt-md-tab="code" class="px-2.5 py-1 rounded-md bg-card text-ink font-semibold shadow-xs cursor-pointer">HTML Code</button>
+        <button type="button" data-tt-md-tab="preview" class="px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer">Rendered Preview</button>
+      </div>
+    </div>
+  )}
+
+  {isUnicodeSingle && (
+    <div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs font-medium text-ink">
+      {slug === 'bold-text-generator' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Style:</span>
+          <select data-tt-style-pick class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="bold">Bold (Serif)</option>
+            <option value="bold-sans">Bold (Sans-Serif)</option>
+            <option value="bold-italic">Bold Italic</option>
+          </select>
+        </label>
+      )}
+      {slug === 'italic-text-generator' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Style:</span>
+          <select data-tt-style-pick class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="italic">Italic</option>
+            <option value="bold-italic">Bold Italic</option>
+          </select>
+        </label>
+      )}
+      {slug === 'cursive-text-generator' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Style:</span>
+          <select data-tt-style-pick class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="cursive">Cursive Script</option>
+            <option value="bold-cursive">Bold Cursive</option>
+          </select>
+        </label>
+      )}
+      {slug === 'strikethrough-text' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Decoration:</span>
+          <select data-tt-style-pick class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="strikethrough">Strikethrough (S&#822;t&#822;r&#822;i&#822;k&#822;e&#822;)</option>
+            <option value="underline">Underline (U&#818;n&#818;d&#818;e&#818;r&#818;)</option>
+          </select>
+        </label>
+      )}
+      {slug === 'bubble-text' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Style:</span>
+          <select data-tt-style-pick class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="bubble">Circled (Ⓑⓤⓑⓑⓛⓔ)</option>
+            <option value="bubble-filled">Dark Bubble (🅑🅤🅑🅑🅛🅔)</option>
+            <option value="square">Squared (🅂🅀🅄🄰🅁🄴)</option>
+          </select>
+        </label>
+      )}
+      {(slug === 'upside-down-text' || slug === 'small-caps-text') && (
+        <span class="text-slate-muted">Type below to generate Unicode characters ready to paste anywhere.</span>
+      )}
+    </div>
+  )}
+
+  {isFancyAll ? (
+    <div class="space-y-4">
+      <div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <label class="text-xs font-semibold text-slate-muted">Your Text</label>
+          <div class="flex items-center gap-2.5 text-xs">
+            <button type="button" data-tt-sample class="text-brand font-medium hover:underline cursor-pointer">Sample</button>
+            <button type="button" data-tt-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+          </div>
+        </div>
+        <textarea
+          data-tt-input
+          rows="3"
+          class="w-full p-3 rounded-xl border border-border-line text-sm focus:outline-hidden focus:border-brand"
+          placeholder="Type something to preview in 17 Unicode styles..."
+        ></textarea>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" data-tt-fancy-grid></div>
+    </div>
+  ) : (
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label class="text-xs font-semibold text-slate-muted">Input</label>
+            <div class="flex items-center gap-2.5 text-xs">
+              <label class="text-slate-muted hover:text-ink cursor-pointer">
+                Upload
+                <input type="file" accept=".txt,.md,.html,.htm,.csv,.log" data-tt-file class="hidden" />
+              </label>
+              <button type="button" data-tt-sample class="text-brand font-medium hover:underline cursor-pointer">Sample</button>
+              <button type="button" data-tt-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+            </div>
+          </div>
+          <textarea
+            data-tt-input
+            rows="11"
+            class="w-full p-3 rounded-xl border border-border-line text-sm font-mono focus:outline-hidden focus:border-brand"
+            placeholder="Paste text here..."
+          ></textarea>
+        </div>
+
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label class="text-xs font-semibold text-slate-muted">Output</label>
+            <div class="flex items-center gap-2.5 text-xs">
+              <button type="button" data-tt-swap class="text-slate-muted hover:text-ink cursor-pointer" title="Move output to input">Use as Input</button>
+              <button type="button" data-tt-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+              <button type="button" data-tt-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+            </div>
+          </div>
+          <textarea
+            data-tt-output
+            rows="11"
+            readonly
+            class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-sm font-mono focus:outline-hidden"
+            placeholder="Result appears live..."
+          ></textarea>
+          <div
+            data-tt-html-preview
+            class="hidden min-h-[260px] max-h-[420px] overflow-y-auto p-4 rounded-xl border border-border-line bg-card prose prose-sm max-w-none text-ink"
+          ></div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-muted" data-tt-meta></div>
+    </div>
+  )}
+</div>
+
+<script>
+  import {
+    markdownToHtml,
+    htmlToMarkdown,
+    generateMarkdownToc,
+    extractMarkdownLinks,
+    formatMarkdown
+  } from '../../utils/markdown';
+  import { UNICODE_STYLES, fancyToPlainText } from '../../utils/unicodeText';
+
+  const DEFAULT_UNICODE_STYLE: Record<string, string> = {
+    'bold-text-generator': 'bold',
+    'italic-text-generator': 'italic',
+    'cursive-text-generator': 'cursive',
+    'strikethrough-text': 'strikethrough',
+    'upside-down-text': 'upside-down',
+    'small-caps-text': 'small-caps',
+    'bubble-text': 'bubble'
+  };
+
+  const SAMPLES: Record<string, string> = {
+    'remove-duplicate-lines': 'apple\nbanana\nApple\ncherry\nbanana\ndate\ndate',
+    'sort-lines': 'Zebra\napple\n100\n20\nBanana\n3\nMango',
+    'reverse-lines': 'Step 1: Outline thesis\nStep 2: Gather sources\nStep 3: Draft argument\nStep 4: Proofread',
+    'remove-empty-lines': 'First paragraph line.\n\n\nSecond paragraph line.\n   \nThird paragraph line.',
+    'shuffle-lines': 'Question A\nQuestion B\nQuestion C\nQuestion D\nQuestion E',
+    'trim-whitespace': '   Leading spaces   \n\tIndented tab line\t\n   Normalizing margins  ',
+    'remove-extra-spaces': 'Too    many   spaces   between    these   words.\nAnother    line   with\textra\twhitespace.',
+    'strip-html-tags': '<article>\n  <h1>Study Notes &amp; Summary</h1>\n  <p>Water boils at <strong>100&deg;C</strong> under 1 atm.</p>\n</article>',
+    'smart-quotes': '“Hello,” she said—it’s time to check the ‘quotes’…\n"Regular quotes" & -- dashes.',
+    'line-numbers': 'Read chapter 1\nTake concise notes\nReview flashcards\nComplete practice set',
+    'extract-urls': 'Docs: https://docs.studentkit.in/guide?ref=top\nMirror: http://example.org/tools\nAgain: https://docs.studentkit.in/guide?ref=top',
+    'extract-emails': 'Contact admissions@university.edu or support@studentkit.in.\nCC: john.doe+lab@campus.ac.uk and support@studentkit.in',
+    'extract-hashtags': 'Studying #Calculus and #LinearAlgebra tonight! #StudyTips #Calculus #STEM',
+    'extract-mentions': 'Thanks @prof_miller and @study_group for reviewing notes with @alex99 and @prof_miller.',
+    'extract-numbers': 'Quiz scores: 88, 94.5, 79, -4.2 offset, and bonus 12.5 points.',
+    'extract-phone-numbers': 'Office: +1 (415) 555-0192\nHelpdesk: 415-555-0148 or +44 20 7946 0958',
+    'markdown-to-html': '# Study Guide\n\nWrite notes in **Markdown** and convert cleanly to *HTML*.\n\n- Fast\n- Client-side\n- Safe HTML output\n\n> Tip: Use semantic headings.',
+    'html-to-markdown': '<h1>Lecture Summary</h1><p>Key points for <strong>Exam 2</strong>:</p><ul><li>Review <a href="https://example.com">notes</a></li><li>Practice derivations</li></ul>',
+    'markdown-toc': '# Course Syllabus\n## Week 1: Foundations\n### Limits & Continuity\n## Week 2: Derivatives\n### Chain Rule\n#### Worked Examples\n## Week 3: Integrals',
+    'markdown-link-extractor': 'Read [MDN Docs](https://developer.mozilla.org), check [Astro](https://astro.build), and revisit [MDN](https://developer.mozilla.org).',
+    'markdown-formatter': '#  Messy   Title\n* first bullet\n+ second bullet\n>   quoted line\n\n\n\nNext   section',
+    'fancy-to-plain-text': '𝐇𝐞𝐥𝐥𝐨 𝓢𝓽𝓾𝓭𝓮𝓷𝓽! ꜱᴛᴀʏ 🅵🅾🅲🆄🆂🅴🅳 — 2026.',
+    default: 'StudentKit Text Studio — Write Clean, Study Fast 2026'
+  };
+
+  function escHtml(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function decodeEntities(str: string): string {
+    const map: Record<string, string> = {
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&#39;': "'",
+      '&apos;': "'",
+      '&nbsp;': ' ',
+      '&deg;': '°',
+      '&copy;': '©',
+      '&mdash;': '—',
+      '&ndash;': '–'
+    };
+    return str.replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp|deg|copy|mdash|ndash);/gi, (m) => map[m.toLowerCase()] || m);
+  }
+
+  const initTransformTools = () => {
+    document.querySelectorAll<HTMLElement>('[data-transform-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-tt-input]');
+      const output = root.querySelector<HTMLTextAreaElement>('[data-tt-output]');
+      const fancyGrid = root.querySelector<HTMLElement>('[data-tt-fancy-grid]');
+      const countEl = root.querySelector<HTMLElement>('[data-tt-count]');
+      const metaEl = root.querySelector<HTMLElement>('[data-tt-meta]');
+      const htmlPreviewEl = root.querySelector<HTMLElement>('[data-tt-html-preview]');
+
+      const fileEl = root.querySelector<HTMLInputElement>('[data-tt-file]');
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-tt-sample]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-tt-clear]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-tt-copy]');
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-tt-dl]');
+      const swapBtn = root.querySelector<HTMLButtonElement>('[data-tt-swap]');
+      const reshuffleBtn = root.querySelector<HTMLButtonElement>('[data-tt-reshuffle]');
+
+      if (!input) return;
+
+      const opt = (name: string) =>
+        Boolean(root.querySelector<HTMLInputElement>(`[data-tt-opt="${name}"]`)?.checked);
+      const sel = (attr: string) =>
+        root.querySelector<HTMLSelectElement | HTMLInputElement>(`[${attr}]`)?.value || '';
+
+      let shuffleSeed = 0;
+
+      // Markdown to HTML preview tab toggle
+      let mdView: 'code' | 'preview' = 'code';
+      root.querySelectorAll<HTMLButtonElement>('[data-tt-md-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mdView = (btn.dataset.ttMdTab as 'code' | 'preview') || 'code';
+          root.querySelectorAll<HTMLButtonElement>('[data-tt-md-tab]').forEach((b) => {
+            const active = b.dataset.ttMdTab === mdView;
+            b.className = active
+              ? 'px-2.5 py-1 rounded-md bg-card text-ink font-semibold shadow-xs cursor-pointer'
+              : 'px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer';
+          });
+          if (output && htmlPreviewEl) {
+            output.classList.toggle('hidden', mdView === 'preview');
+            htmlPreviewEl.classList.toggle('hidden', mdView === 'code');
+          }
+        });
+      });
+
+      const transform = (raw: string): { result: string; meta: string; countLabel?: string } => {
+        const lines = raw === '' ? [] : raw.split(/\r?\n/);
+
+        switch (slug) {
+          case 'remove-duplicate-lines': {
+            const ignoreCase = opt('ignoreCase');
+            const trimCompare = opt('trimCompare');
+            const keepEmpty = opt('keepEmpty');
+            const seen = new Set<string>();
+            const out: string[] = [];
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed && keepEmpty) {
+                out.push(line);
+                continue;
+              }
+              let key = trimCompare ? trimmed : line;
+              if (ignoreCase) key = key.toLowerCase();
+              if (!seen.has(key)) {
+                seen.add(key);
+                out.push(line);
+              }
+            }
+            const removed = lines.length - out.length;
+            return { result: out.join('\n'), meta: `${lines.length} input lines · ${out.length} kept (${removed} removed)` };
+          }
+
+          case 'sort-lines': {
+            const mode = sel('data-tt-sort-mode') || 'az';
+            const caseSens = opt('case');
+            const dedupe = opt('dedupe');
+            const skipEmpty = opt('skipEmpty');
+            let list = skipEmpty ? lines.filter((l) => l.trim().length > 0) : [...lines];
+            if (dedupe) {
+              const seen = new Set<string>();
+              list = list.filter((l) => {
+                const k = caseSens ? l : l.toLowerCase();
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+              });
+            }
+            list.sort((a, b) => {
+              if (mode === 'num-asc' || mode === 'num-desc') {
+                const na = parseFloat(a);
+                const nb = parseFloat(b);
+                const va = Number.isNaN(na) ? Number.POSITIVE_INFINITY : na;
+                const vb = Number.isNaN(nb) ? Number.POSITIVE_INFINITY : nb;
+                if (va !== vb) return mode === 'num-asc' ? va - vb : vb - va;
+              }
+              if (mode === 'len-asc') return a.length - b.length || a.localeCompare(b);
+              if (mode === 'len-desc') return b.length - a.length || a.localeCompare(b);
+              const cmp = a.localeCompare(b, undefined, { sensitivity: caseSens ? 'variant' : 'base', numeric: true });
+              return mode === 'za' ? -cmp : cmp;
+            });
+            return { result: list.join('\n'), meta: `${list.length} sorted lines` };
+          }
+
+          case 'reverse-lines': {
+            const out = [...lines].reverse();
+            return { result: out.join('\n'), meta: `${out.length} lines reversed` };
+          }
+
+          case 'remove-empty-lines': {
+            const wsEmpty = opt('wsEmpty');
+            const out = lines.filter((l) => (wsEmpty ? l.trim().length > 0 : l.length > 0));
+            return { result: out.join('\n'), meta: `${out.length} lines kept (${lines.length - out.length} empty lines removed)` };
+          }
+
+          case 'shuffle-lines': {
+            const skipEmpty = opt('skipEmpty');
+            const out = skipEmpty ? lines.filter((l) => l.trim().length > 0) : [...lines];
+            // Seed-influenced Fisher-Yates shuffle on user edits or clicks
+            void shuffleSeed;
+            for (let i = out.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [out[i], out[j]] = [out[j], out[i]];
+            }
+            return { result: out.join('\n'), meta: `${out.length} lines shuffled` };
+          }
+
+          case 'trim-whitespace': {
+            const side = sel('data-tt-trim-side') || 'both';
+            const out = lines.map((l) =>
+              side === 'start' ? l.trimStart() : side === 'end' ? l.trimEnd() : l.trim()
+            );
+            return { result: out.join('\n'), meta: `${out.length} lines trimmed` };
+          }
+
+          case 'remove-extra-spaces': {
+            const preserveLines = opt('preserveLines');
+            const tabs = opt('tabs');
+            let res = tabs ? raw.replace(/\t+/g, ' ') : raw;
+            if (preserveLines) {
+              res = res
+                .split(/\r?\n/)
+                .map((l) => l.replace(/ {2,}/g, ' ').trim())
+                .join('\n');
+            } else {
+              res = res.replace(/\s+/g, ' ').trim();
+            }
+            return { result: res, meta: `${raw.length} -> ${res.length} chars` };
+          }
+
+          case 'strip-html-tags': {
+            const keepBreaks = opt('keepBreaks');
+            const decode = opt('decode');
+            let res = raw.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+            if (keepBreaks) {
+              res = res
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(?:p|div|li|h[1-6]|tr|article|section|blockquote)>/gi, '\n');
+            }
+            res = res.replace(/<[^>]+>/g, '');
+            if (decode) res = decodeEntities(res);
+            res = res
+              .split(/\r?\n/)
+              .map((l) => l.replace(/[ \t]{2,}/g, ' ').trim())
+              .join('\n')
+              .replace(/\n{3,}/g, '\n\n')
+              .trim();
+            return { result: res, meta: `${res.length} plain characters` };
+          }
+
+          case 'smart-quotes': {
+            const dir = sel('data-tt-quote-dir') || 'straight';
+            const dashes = opt('dashes');
+            let res = raw;
+            if (dir === 'straight') {
+              res = res.replace(/[\u201c\u201d\u201e\u201f]/g, '"').replace(/[\u2018\u2019\u201a\u201b]/g, "'");
+              if (dashes) res = res.replace(/\u2014/g, '--').replace(/\u2013/g, '-').replace(/\u2026/g, '...');
+            } else {
+              res = res
+                .replace(/(^|[\s(\[{])"/g, '$1\u201c')
+                .replace(/"/g, '\u201d')
+                .replace(/(^|[\s(\[{])'/g, '$1\u2018')
+                .replace(/'/g, '\u2019');
+              if (dashes) res = res.replace(/---?/g, '\u2014').replace(/\.\.\./g, '\u2026');
+            }
+            return { result: res, meta: `${res.length} chars` };
+          }
+
+          case 'line-numbers': {
+            const fmt = sel('data-tt-ln-fmt') || 'dot';
+            const start = Number(sel('data-tt-ln-start') || 1);
+            const skipEmpty = opt('skipEmpty');
+            if (fmt === 'strip') {
+              const out = lines.map((l) => l.replace(/^\s*(?:\[\d+\]|\d+[.):|\t -]\s*)/, ''));
+              return { result: out.join('\n'), meta: `${out.length} lines unnumbered` };
+            }
+            let num = start;
+            const totalDigits = String(start + lines.length).length;
+            const out = lines.map((l) => {
+              if (skipEmpty && !l.trim()) return l;
+              const n = num++;
+              const prefix =
+                fmt === 'colon'
+                  ? `${String(n).padStart(Math.max(2, totalDigits), '0')}: `
+                  : fmt === 'bracket'
+                    ? `[${n}] `
+                    : fmt === 'tab'
+                      ? `${n}\t`
+                      : `${n}. `;
+              return prefix + l;
+            });
+            return { result: out.join('\n'), meta: `Numbered ${num - start} lines` };
+          }
+
+          case 'extract-urls': {
+            const matches = raw.match(/https?:\/\/[^\s<>"')\]}]+/gi) || [];
+            let list = matches.map((u) => u.replace(/[.,;:!?]+$/, ''));
+            if (opt('domainOnly')) {
+              list = list.map((u) => {
+                try {
+                  return new URL(u).hostname;
+                } catch {
+                  return u;
+                }
+              });
+            }
+            if (opt('dedupe')) list = Array.from(new Set(list));
+            if (opt('sort')) list.sort((a, b) => a.localeCompare(b));
+            return { result: list.join('\n'), meta: `${list.length} URL(s) extracted`, countLabel: `${list.length} found` };
+          }
+
+          case 'extract-emails': {
+            const matches = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+            let list = matches;
+            if (opt('dedupe')) {
+              const seen = new Set<string>();
+              list = list.filter((e) => {
+                const k = e.toLowerCase();
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+              });
+            }
+            if (opt('sort')) list.sort((a, b) => a.localeCompare(b));
+            return { result: list.join('\n'), meta: `${list.length} email(s) extracted`, countLabel: `${list.length} found` };
+          }
+
+          case 'extract-hashtags': {
+            const matches = raw.match(/#[\p{L}\p{N}_]+/gu) || [];
+            let list = opt('stripPrefix') ? matches.map((m) => m.slice(1)) : matches;
+            if (opt('dedupe')) list = Array.from(new Set(list));
+            if (opt('sort')) list.sort((a, b) => a.localeCompare(b));
+            return { result: list.join('\n'), meta: `${list.length} hashtag(s) extracted`, countLabel: `${list.length} found` };
+          }
+
+          case 'extract-mentions': {
+            const matches = raw.match(/@[a-zA-Z0-9_.]+/g) || [];
+            let list = opt('stripPrefix') ? matches.map((m) => m.slice(1)) : matches;
+            if (opt('dedupe')) list = Array.from(new Set(list));
+            if (opt('sort')) list.sort((a, b) => a.localeCompare(b));
+            return { result: list.join('\n'), meta: `${list.length} mention(s) extracted`, countLabel: `${list.length} found` };
+          }
+
+          case 'extract-numbers': {
+            const matches = raw.match(/-?\d+(?:\.\d+)?/g) || [];
+            let list = [...matches];
+            if (opt('dedupe')) list = Array.from(new Set(list));
+            if (opt('sort')) list.sort((a, b) => Number(a) - Number(b));
+            const sum = matches.reduce((s, n) => s + Number(n), 0);
+            return {
+              result: list.join('\n'),
+              meta: matches.length ? `Total sum: ${Number(sum.toFixed(6))} · Avg: ${Number((sum / matches.length).toFixed(4))}` : '0 numbers',
+              countLabel: `${list.length} found`
+            };
+          }
+
+          case 'extract-phone-numbers': {
+            const matches = raw.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{3,4}/g) || [];
+            let list = matches.map((m) => m.trim()).filter((m) => m.replace(/\D/g, '').length >= 7);
+            if (opt('dedupe')) list = Array.from(new Set(list));
+            if (opt('sort')) list.sort((a, b) => a.localeCompare(b));
+            return { result: list.join('\n'), meta: `${list.length} phone number(s) extracted`, countLabel: `${list.length} found` };
+          }
+
+          case 'markdown-to-html': {
+            const html = markdownToHtml(raw);
+            if (htmlPreviewEl) htmlPreviewEl.innerHTML = html || '<p class="text-slate-muted italic">Nothing to preview yet.</p>';
+            return { result: html, meta: `${html.length} HTML chars` };
+          }
+
+          case 'html-to-markdown': {
+            const md = htmlToMarkdown(raw);
+            return { result: md, meta: `${md.length} Markdown chars` };
+          }
+
+          case 'markdown-toc': {
+            const depth = Number(sel('data-tt-toc-depth') || 4);
+            const toc = generateMarkdownToc(raw, depth);
+            return { result: toc, meta: toc ? `${toc.split('\n').length} heading entries` : 'No headings (#) found yet' };
+          }
+
+          case 'markdown-link-extractor': {
+            const links = extractMarkdownLinks(raw);
+            const fmt = sel('data-tt-link-fmt') || 'md';
+            const res =
+              fmt === 'urls'
+                ? links.map((l) => l.url).join('\n')
+                : fmt === 'csv'
+                  ? links.map((l) => `"${l.text.replace(/"/g, '""')}","${l.url}"`).join('\n')
+                  : links.map((l) => `- [${l.text}](${l.url})`).join('\n');
+            return { result: res, meta: `${links.length} Markdown link(s) found`, countLabel: `${links.length} links` };
+          }
+
+          case 'markdown-formatter': {
+            const formatted = formatMarkdown(raw);
+            return { result: formatted, meta: `${formatted.split('\n').length} formatted lines` };
+          }
+
+          case 'fancy-to-plain-text': {
+            const plain = fancyToPlainText(raw);
+            return { result: plain, meta: `${plain.length} normalized plain chars` };
+          }
+
+          default: {
+            const pickedId = sel('data-tt-style-pick') || DEFAULT_UNICODE_STYLE[slug] || 'bold';
+            const style = UNICODE_STYLES.find((s) => s.id === pickedId) || UNICODE_STYLES[0];
+            const styled = style.transform(raw);
+            return { result: styled, meta: `Style: ${style.label}` };
+          }
+        }
+      };
+
+      const render = () => {
+        if (fancyGrid) {
+          const text = input.value;
+          const previewText = text || 'StudentKit 2026';
+          fancyGrid.innerHTML = UNICODE_STYLES.map((style) => {
+            const converted = style.transform(previewText);
+            return `<div class="rounded-xl border border-border-line bg-page/55 p-3 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-slate-muted">${escHtml(style.label)}</span>
+                <button type="button" data-copy-style="${escHtml(style.id)}" class="text-xs font-semibold text-brand hover:underline cursor-pointer">Copy</button>
+              </div>
+              <div class="text-sm text-ink break-words select-all leading-relaxed">${escHtml(converted)}</div>
+            </div>`;
+          }).join('');
+
+          fancyGrid.querySelectorAll<HTMLButtonElement>('[data-copy-style]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const s = UNICODE_STYLES.find((st) => st.id === btn.dataset.copyStyle);
+              if (!s) return;
+              await navigator.clipboard.writeText(s.transform(input.value || 'StudentKit 2026'));
+              btn.textContent = 'Copied';
+              setTimeout(() => {
+                btn.textContent = 'Copy';
+              }, 1100);
+            });
+          });
+          return;
+        }
+
+        if (!output) return;
+        const { result, meta, countLabel } = transform(input.value);
+        output.value = result;
+        if (metaEl) metaEl.textContent = meta;
+        if (countEl && countLabel) countEl.textContent = countLabel;
+      };
+
+      input.addEventListener('input', render);
+      root.querySelectorAll('input, select').forEach((ctrl) => {
+        if (ctrl === input || ctrl === fileEl) return;
+        ctrl.addEventListener('change', render);
+        ctrl.addEventListener('input', render);
+      });
+
+      reshuffleBtn?.addEventListener('click', () => {
+        shuffleSeed++;
+        render();
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f) return;
+        input.value = await f.text();
+        render();
+      });
+
+      sampleBtn?.addEventListener('click', () => {
+        input.value = SAMPLES[slug] || SAMPLES.default;
+        render();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        input.value = '';
+        render();
+      });
+
+      swapBtn?.addEventListener('click', () => {
+        if (!output) return;
+        input.value = output.value;
+        render();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        if (!output) return;
+        await navigator.clipboard.writeText(output.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        if (!output) return;
+        const ext = slug === 'markdown-to-html' ? 'html' : slug.startsWith('markdown') || slug === 'html-to-markdown' ? 'md' : 'txt';
+        const blob = new Blob([output.value], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug || 'text-output'}.${ext}`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      render();
+    });
+  };
+
+  initTransformTools();
+  document.addEventListener('astro:page-load', initTransformTools);
+</script>

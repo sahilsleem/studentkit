@@ -1,85 +1,183 @@
 ---
+import { tools, categories, getCategorySlug } from '../data/registry';
+import { getCategoryVisual } from '../data/categoryStyles';
+
 const pathname = new URL(Astro.request.url).pathname;
 
-const navItems = [
-  {
-    label: 'Home',
-    href: '/',
-    exact: true,
-    icon: `<path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />`
-  },
-  {
-    label: 'Tools',
-    href: '/tools',
-    exact: false,
-    icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.07a4.5 4.5 0 0 0 4.486-6.32l-3.27 3.27-2.54-2.54 3.27-3.27a4.5 4.5 0 0 0-6.32 4.486c.118.58.094 1.193-.07 1.743m0 0a5.002 5.002 0 0 1-.41 1.278l-2.496 3.03" />`
-  },
-  {
-    label: 'Search',
-    href: '#search',
-    isSearch: true,
-    icon: `<path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />`
-  },
-  {
-    label: 'About',
-    href: '/about',
-    exact: false,
-    icon: `<path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />`
-  }
-];
+const categoryItems = categories.map((cat) => {
+  const slug = getCategorySlug(cat.name);
+  const catTools = tools.filter((t) => t.category === cat.name);
+  const visual = getCategoryVisual(slug);
+  return {
+    name: cat.name,
+    description: cat.description,
+    slug,
+    href: `/category/${slug}`,
+    count: catTools.length,
+    icon: cat.icon || catTools[0]?.icon || '',
+    visual
+  };
+});
+
+const isHome = pathname === '/';
+const isRecent = pathname === '/recent';
+const isFavorites = pathname === '/favorites';
+const isBrowseActive = pathname === '/tools' || pathname.startsWith('/category/');
 ---
 
+<!-- Mobile 5-Tab Bottom Navigation Bar (JellyKit pattern, ExamStash colors) -->
 <nav
-  class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border-line px-2 py-1 shadow-lg shadow-slate-900/5 safe-area-pb"
-  aria-label="Mobile Navigation Bar"
+  class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 border-t border-border-line bg-card/95 backdrop-blur-md safe-area-pb flex items-stretch"
+  aria-label="Mobile Navigation"
 >
-  <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
-    {navItems.map((item) => {
-      const isActive = item.exact
-        ? pathname === item.href
-        : pathname.startsWith(item.href);
+  <a
+    href="/"
+    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+      isHome ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+    }`}
+    aria-current={isHome ? 'page' : undefined}
+  >
+    {isHome && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
+    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isHome ? '2.2' : '1.8'}>
+      <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" />
+    </svg>
+    <span>Home</span>
+  </a>
 
-      if (item.isSearch) {
-        return (
-          <button
-            type="button"
-            id="mobile-bottom-search-trigger"
-            class="flex flex-col items-center justify-center py-2 px-1 text-slate-muted hover:text-brand active:scale-95 transition-all cursor-pointer min-h-[48px]"
-            aria-label="Open global search"
-          >
-            <svg class="w-5 h-5 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" set:html={item.icon} />
-            <span class="text-[11px] font-medium tracking-tight leading-none">{item.label}</span>
-          </button>
-        );
-      }
+  <button
+    type="button"
+    id="sk-mobile-browse-btn"
+    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer transition-colors ${
+      isBrowseActive ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+    }`}
+    aria-haspopup="dialog"
+  >
+    {isBrowseActive && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
+    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isBrowseActive ? '2.2' : '1.8'}>
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+    </svg>
+    <span>Browse</span>
+  </button>
 
-      return (
-        <a
-          href={item.href}
-          class={`flex flex-col items-center justify-center py-2 px-1 rounded-lg transition-all min-h-[48px] ${
-            isActive
-              ? 'text-brand font-semibold'
-              : 'text-slate-muted hover:text-ink'
-          }`}
-          aria-current={isActive ? 'page' : undefined}
-        >
-          <svg
-            class={`w-5 h-5 mb-1 ${isActive ? 'text-brand' : 'text-slate-muted'}`}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width={isActive ? '2.2' : '1.8'}
-            set:html={item.icon}
-          />
-          <span class="text-[11px] tracking-tight leading-none">{item.label}</span>
-        </a>
-      );
-    })}
+  <!-- Center Search CTA -->
+  <div class="flex-1 flex items-center justify-center">
+    <button
+      type="button"
+      data-open-cmd
+      class="w-10 h-10 rounded-xl bg-brand hover:bg-brand-accent text-card flex items-center justify-center shadow-sm cursor-pointer transition-colors"
+      aria-label="Search tools"
+    >
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+      </svg>
+    </button>
   </div>
+
+  <a
+    href="/recent"
+    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+      isRecent ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+    }`}
+    aria-current={isRecent ? 'page' : undefined}
+  >
+    {isRecent && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
+    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isRecent ? '2.2' : '1.8'}>
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+    </svg>
+    <span>Recent</span>
+  </a>
+
+  <a
+    href="/favorites"
+    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+      isFavorites ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+    }`}
+    aria-current={isFavorites ? 'page' : undefined}
+  >
+    {isFavorites && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
+    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isFavorites ? '2.2' : '1.8'}>
+      <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+    </svg>
+    <span>Favorites</span>
+  </a>
 </nav>
 
-<style>
-  .safe-area-pb {
-    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
-  }
-</style>
+<!-- Browse Tools Bottom Sheet (Native <dialog>, JellyKit layout + ExamStash colors) -->
+<dialog
+  id="sk-browse-sheet"
+  class="sk-sheet lg:hidden m-0 mt-auto max-h-[82vh] w-full max-w-none rounded-t-2xl border border-b-0 border-border-line bg-card text-ink p-0 shadow-2xl backdrop:bg-ink/45 backdrop:backdrop-blur-xs open:flex open:flex-col"
+  aria-label="Browse Categories"
+>
+  <div class="pt-2.5 pb-3 px-4 border-b border-border-line shrink-0">
+    <div class="w-10 h-1 rounded-full bg-border-line mx-auto mb-2.5"></div>
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="text-sm font-bold tracking-tight text-ink">Browse Categories</span>
+        <a href="/tools" class="text-xs font-semibold text-brand hover:underline">All {tools.length} &rarr;</a>
+      </div>
+      <button
+        type="button"
+        id="sk-browse-sheet-close"
+        class="p-1.5 rounded-lg text-slate-muted hover:text-ink hover:bg-search cursor-pointer"
+        aria-label="Close browse sheet"
+      >
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="overflow-y-auto p-3.5 pb-6 grid grid-cols-2 gap-2.5">
+    {categoryItems.map((cat) => (
+      <a
+        href={cat.href}
+        class="sk-card sk-card-interactive flex flex-col gap-2 p-3 rounded-xl h-full"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span
+            class="cat-badge w-8 h-8 rounded-lg flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4"
+            style={`--cat-bg: ${cat.visual.pastel}; --cat-fg: ${cat.visual.pastelText}; --cat-dark-bg: ${cat.visual.darkPastel}; --cat-dark-fg: ${cat.visual.darkPastelText};`}
+            set:html={cat.icon}
+          />
+          <span class="text-xs font-mono font-bold text-slate-muted tabular-nums">{cat.count}</span>
+        </div>
+        <div>
+          <div class="text-[13.5px] font-bold text-ink leading-snug">{cat.name}</div>
+          <p class="text-[11px] text-slate-muted line-clamp-2 mt-0.5 leading-snug">{cat.description}</p>
+        </div>
+      </a>
+    ))}
+  </div>
+</dialog>
+
+<script>
+  const bindMobileBrowseSheet = () => {
+    const btn = document.getElementById('sk-mobile-browse-btn');
+    const sheet = document.getElementById('sk-browse-sheet') as HTMLDialogElement | null;
+    const closeBtn = document.getElementById('sk-browse-sheet-close');
+    if (!btn || !sheet) return;
+
+    if (!btn.dataset.bound) {
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        if (!sheet.open) sheet.showModal();
+      });
+    }
+
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = '1';
+      closeBtn.addEventListener('click', () => sheet.close());
+    }
+
+    if (!sheet.dataset.bound) {
+      sheet.dataset.bound = '1';
+      sheet.addEventListener('click', (e) => {
+        if (e.target === sheet) sheet.close();
+      });
+    }
+  };
+
+  bindMobileBrowseSheet();
+  document.addEventListener('astro:page-load', bindMobileBrowseSheet);
+</script>

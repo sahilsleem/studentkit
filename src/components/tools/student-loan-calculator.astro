@@ -29,7 +29,7 @@ export interface Props {
           </select>
         </div>
 
-        <button id="sl-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="sl-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Repayment
         </button>
       </div>
@@ -57,42 +57,48 @@ export interface Props {
 </div>
 
 <script>
-  const amountIn = document.getElementById('sl-amount') as HTMLInputElement;
-  const rateIn = document.getElementById('sl-rate') as HTMLInputElement;
-  const termSelect = document.getElementById('sl-term') as HTMLSelectElement;
-  const monthlyEl = document.getElementById('sl-monthly');
-  const totalCostEl = document.getElementById('sl-total-cost');
-  const principalEl = document.getElementById('sl-principal');
-  const interestEl = document.getElementById('sl-interest');
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('sl-amount');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-  function calculate() {
-    const P = parseFloat(amountIn?.value || '0');
-    const annualRate = parseFloat(rateIn?.value || '0');
-    const years = parseFloat(termSelect?.value || '10');
-
-    if (P <= 0) return;
-
-    const r = (annualRate / 100) / 12;
-    const n = years * 12;
-
-    let monthly = 0;
-    if (r === 0) {
-      monthly = P / n;
-    } else {
-      monthly = (P * (r * Math.pow(1 + r, n))) / (Math.pow(1 + r, n) - 1);
-    }
-
-    const totalRepay = monthly * n;
-    const totalInterest = totalRepay - P;
-
-    const fmt = (v: number) => '₹' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-    if (monthlyEl) monthlyEl.textContent = fmt(monthly);
-    if (totalCostEl) totalCostEl.textContent = 'Total Repayment: ' + fmt(totalRepay);
-    if (principalEl) principalEl.textContent = fmt(P);
-    if (interestEl) interestEl.textContent = fmt(totalInterest);
-  }
-
-
-  document.getElementById('sl-calc-btn')?.addEventListener('click', calculate);
+    const amountIn = document.getElementById('sl-amount') as HTMLInputElement;
+      const rateIn = document.getElementById('sl-rate') as HTMLInputElement;
+      const termSelect = document.getElementById('sl-term') as HTMLSelectElement;
+      const monthlyEl = document.getElementById('sl-monthly');
+      const totalCostEl = document.getElementById('sl-total-cost');
+      const principalEl = document.getElementById('sl-principal');
+      const interestEl = document.getElementById('sl-interest');
+    
+      function calculate() {
+        const P = parseFloat(amountIn?.value || '0');
+        const annualRate = parseFloat(rateIn?.value || '0');
+        const years = parseFloat(termSelect?.value || '10');
+    
+        if (P <= 0) return;
+    
+        const r = (annualRate / 100) / 12;
+        const n = years * 12;
+    
+        let monthly = 0;
+        if (r === 0) {
+          monthly = P / n;
+        } else {
+          monthly = (P * (r * Math.pow(1 + r, n))) / (Math.pow(1 + r, n) - 1);
+        }
+    
+        const totalRepay = monthly * n;
+        const totalInterest = totalRepay - P;
+    
+        const fmt = (v: number) => '₹' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    
+        if (monthlyEl) monthlyEl.textContent = fmt(monthly);
+        if (totalCostEl) totalCostEl.textContent = 'Total Repayment: ' + fmt(totalRepay);
+        if (principalEl) principalEl.textContent = fmt(P);
+        if (interestEl) interestEl.textContent = fmt(totalInterest);
+      }
+    
+    
+      document.getElementById('sl-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

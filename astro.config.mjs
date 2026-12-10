@@ -6,9 +6,16 @@ import sitemap from '@astrojs/sitemap';
 // https://astro.build/config
 export default defineConfig({
   site: 'https://studentkit.in',
+  trailingSlash: 'never',
+  build: {
+    format: 'file'
+  },
   vite: {
     plugins: [tailwindcss()]
   },
   integrations: [sitemap()],
-  redirects: {}
+  redirects: {
+    '/anti-brainrot': '/tools',
+    '/tests': '/tools'
+  }
 });

@@ -12,7 +12,7 @@ export interface Props {
         <textarea id="stat-data" rows="3" class="w-full px-3.5 py-2.5 bg-page border border-border-line rounded-xl text-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent font-mono" placeholder="e.g. 12, 15, 18, 22, 22, 25, 29, 34, 40"></textarea>
       </div>
 
-      <button id="stat-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+      <button id="stat-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
         Calculate Summary Statistics
       </button>
 
@@ -55,43 +55,49 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const raw = (document.getElementById('stat-data') as HTMLTextAreaElement)?.value || '';
-    const nums = raw.split(/[,\s]+/).map(s => parseFloat(s.trim())).filter(n => !isNaN(n)).sort((a, b) => a - b);
+  document.addEventListener('astro:page-load', () => {
+    const __anchor = document.getElementById('stat-data');
+    if (!__anchor || __anchor.dataset.skBound) return;
+    __anchor.dataset.skBound = '1';
 
-    const n = nums.length;
-    if (n === 0) return;
-
-    const sum = nums.reduce((a, b) => a + b, 0);
-    const mean = sum / n;
-    const median = n % 2 === 1 ? nums[Math.floor(n / 2)] : (nums[n / 2 - 1] + nums[n / 2]) / 2;
-
-    const freq: Record<number, number> = {};
-    nums.forEach(x => freq[x] = (freq[x] || 0) + 1);
-    let maxFreq = 0;
-    let modeVal = nums[0];
-    for (const [k, v] of Object.entries(freq)) {
-      if (v > maxFreq) { maxFreq = v; modeVal = parseFloat(k); }
-    }
-
-    const variance = n > 1 ? nums.reduce((acc, x) => acc + Math.pow(x - mean, 2), 0) / (n - 1) : 0;
-    const sd = Math.sqrt(variance);
-    const range = nums[n - 1] - nums[0];
-
-    const q1 = nums[Math.floor(n * 0.25)];
-    const q3 = nums[Math.floor(n * 0.75)];
-    const iqr = q3 - q1;
-
-    document.getElementById('stat-mean')!.textContent = mean.toFixed(2);
-    document.getElementById('stat-median')!.textContent = median.toFixed(2);
-    document.getElementById('stat-mode')!.textContent = modeVal.toString();
-    document.getElementById('stat-sd')!.textContent = sd.toFixed(2);
-    document.getElementById('stat-var')!.textContent = variance.toFixed(2);
-    document.getElementById('stat-range')!.textContent = range.toFixed(2);
-    document.getElementById('stat-iqr')!.textContent = iqr.toFixed(2);
-    document.getElementById('stat-count')!.textContent = n.toString();
-  }
-
-
-  document.getElementById('stat-calc-btn')?.addEventListener('click', calculate);
+    function calculate() {
+        const raw = (document.getElementById('stat-data') as HTMLTextAreaElement)?.value || '';
+        const nums = raw.split(/[,\s]+/).map(s => parseFloat(s.trim())).filter(n => !isNaN(n)).sort((a, b) => a - b);
+    
+        const n = nums.length;
+        if (n === 0) return;
+    
+        const sum = nums.reduce((a, b) => a + b, 0);
+        const mean = sum / n;
+        const median = n % 2 === 1 ? nums[Math.floor(n / 2)] : (nums[n / 2 - 1] + nums[n / 2]) / 2;
+    
+        const freq: Record<number, number> = {};
+        nums.forEach(x => freq[x] = (freq[x] || 0) + 1);
+        let maxFreq = 0;
+        let modeVal = nums[0];
+        for (const [k, v] of Object.entries(freq)) {
+          if (v > maxFreq) { maxFreq = v; modeVal = parseFloat(k); }
+        }
+    
+        const variance = n > 1 ? nums.reduce((acc, x) => acc + Math.pow(x - mean, 2), 0) / (n - 1) : 0;
+        const sd = Math.sqrt(variance);
+        const range = nums[n - 1] - nums[0];
+    
+        const q1 = nums[Math.floor(n * 0.25)];
+        const q3 = nums[Math.floor(n * 0.75)];
+        const iqr = q3 - q1;
+    
+        document.getElementById('stat-mean')!.textContent = mean.toFixed(2);
+        document.getElementById('stat-median')!.textContent = median.toFixed(2);
+        document.getElementById('stat-mode')!.textContent = modeVal.toString();
+        document.getElementById('stat-sd')!.textContent = sd.toFixed(2);
+        document.getElementById('stat-var')!.textContent = variance.toFixed(2);
+        document.getElementById('stat-range')!.textContent = range.toFixed(2);
+        document.getElementById('stat-iqr')!.textContent = iqr.toFixed(2);
+        document.getElementById('stat-count')!.textContent = n.toString();
+      }
+    
+    
+      document.getElementById('stat-calc-btn')?.addEventListener('click', calculate);
+  });
 </script>

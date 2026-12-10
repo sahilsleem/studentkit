@@ -1,0 +1,330 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isCompare = slug === 'file-compare';
+const isMulti = ['duplicate-files', 'file-size-analyzer', 'folder-inspector'].includes(slug);
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-file-inspector data-slug={slug}>
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs text-ink">
+    <div class="flex flex-wrap items-center gap-2.5">
+      {isCompare ? (
+        <>
+          <label class="sk-btn-primary py-1.5 px-3 cursor-pointer">
+            File A
+            <input type="file" data-fi-a class="hidden" />
+          </label>
+          <label class="sk-btn py-1.5 px-3 cursor-pointer">
+            File B
+            <input type="file" data-fi-b class="hidden" />
+          </label>
+        </>
+      ) : isMulti ? (
+        <>
+          <label class="sk-btn-primary py-1.5 px-3 cursor-pointer">
+            Select Multiple Files
+            <input type="file" multiple data-fi-multi class="hidden" />
+          </label>
+          <label class="sk-btn py-1.5 px-3 cursor-pointer">
+            Select Folder
+            <input type="file" webkitdirectory multiple data-fi-folder class="hidden" />
+          </label>
+        </>
+      ) : (
+        <label class="sk-btn-primary py-1.5 px-3.5 cursor-pointer">
+          Choose Any File
+          <input type="file" data-fi-single class="hidden" />
+        </label>
+      )}
+      <button type="button" data-fi-sample class="sk-btn py-1.5 px-3 text-xs">Load Sample</button>
+    </div>
+
+    <span class="font-mono text-brand font-semibold" data-fi-stat></span>
+  </div>
+
+  <div data-fi-out class="space-y-3"></div>
+</div>
+
+<script>
+  import { detectMagicSignature, sha256Hex, formatBytes, formatHexDump } from '../../utils/fileAnalysis';
+
+  interface LoadedFile {
+    name: string;
+    size: number;
+    type: string;
+    lastModified: number;
+    bytes: Uint8Array;
+    hash?: string;
+  }
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function categorizeExt(name: string): string {
+    const ext = name.split('.').pop()?.toLowerCase() || '';
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif'].includes(ext)) return 'Images';
+    if (['pdf', 'doc', 'docx', 'txt', 'md', 'rtf', 'csv', 'xlsx'].includes(ext)) return 'Documents & Data';
+    if (['js', 'ts', 'astro', 'py', 'java', 'c', 'cpp', 'html', 'css', 'json', 'yaml', 'yml'].includes(ext)) return 'Code & Config';
+    if (['zip', 'gz', 'tar', '7z', 'rar'].includes(ext)) return 'Archives';
+    if (['mp3', 'wav', 'ogg', 'mp4', 'webm', 'mov', 'flac'].includes(ext)) return 'Audio & Video';
+    return 'Other';
+  }
+
+  const initFileInspector = () => {
+    document.querySelectorAll<HTMLElement>('[data-file-inspector]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'file-inspector';
+      const isCompare = slug === 'file-compare';
+      const isMulti = ['duplicate-files', 'file-size-analyzer', 'folder-inspector'].includes(slug);
+      const outEl = root.querySelector<HTMLElement>('[data-fi-out]')!;
+      const statEl = root.querySelector<HTMLElement>('[data-fi-stat]')!;
+
+      let fileA: LoadedFile | null = null;
+      let fileB: LoadedFile | null = null;
+
+      const readFile = async (f: File): Promise<LoadedFile> => {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+        return { name: rel, size: f.size, type: f.type, lastModified: f.lastModified, bytes };
+      };
+
+      const renderSingle = async (lf: LoadedFile) => {
+        const sig = detectMagicSignature(lf.bytes);
+        const hash = await sha256Hex(lf.bytes);
+        const ext = lf.name.includes('.') ? lf.name.split('.').pop()!.toLowerCase() : '(none)';
+        const extMatch = sig.expectedExtensions.length === 0 || sig.expectedExtensions.includes(ext);
+
+        statEl.textContent = `${formatBytes(lf.size)} · ${sig.label}`;
+
+        outEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Filename &amp; Ext</div>
+              <div class="font-mono font-bold text-ink truncate mt-0.5">${esc(lf.name)}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Detected Magic Signature</div>
+              <div class="font-bold text-brand mt-0.5">${esc(sig.label)}</div>
+              <div class="font-mono text-[11px] text-slate-muted">${esc(sig.mime)}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Extension Consistency</div>
+              <div class="font-bold mt-0.5 ${extMatch ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}">${extMatch ? `Matches .${esc(ext)}` : `Mismatch! File claims .${esc(ext)}`}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/55 p-3">
+              <div class="text-slate-muted">Exact Size</div>
+              <div class="font-mono font-bold text-ink mt-0.5">${lf.size.toLocaleString()} bytes (${formatBytes(lf.size)})</div>
+            </div>
+          </div>
+          <div class="rounded-xl border border-border-line bg-page/45 p-3 text-xs">
+            <div class="text-slate-muted font-semibold mb-1">SHA-256 Digest</div>
+            <div class="font-mono text-ink break-all select-all">${esc(hash)}</div>
+          </div>
+          ${
+            slug === 'file-inspector' || slug === 'hex-viewer'
+              ? `<div class="rounded-xl border border-border-line bg-page/45 p-3 text-xs space-y-1.5">
+                  <div class="text-slate-muted font-semibold">Hex &amp; ASCII Header Inspection (first 256 bytes)</div>
+                  <pre class="font-mono text-[11px] text-ink overflow-x-auto leading-relaxed">${esc(formatHexDump(lf.bytes, 256))}</pre>
+                </div>`
+              : ''
+          }`;
+      };
+
+      const renderCompare = async () => {
+        if (!fileA && !fileB) {
+          outEl.innerHTML = '<div class="rounded-xl border border-dashed border-border-line p-6 text-center text-xs text-slate-muted">Choose File A and File B above (or click <strong>Load Sample</strong>) to compare SHA-256 hashes and find exact byte differences.</div>';
+          return;
+        }
+        if (!fileA || !fileB) {
+          outEl.innerHTML = `<div class="rounded-xl border border-border-line bg-page/45 p-4 text-xs text-slate-muted">Loaded <strong>${esc((fileA || fileB)!.name)}</strong> (${formatBytes((fileA || fileB)!.size)}). Select the second file to compare.</div>`;
+          return;
+        }
+        const [hashA, hashB] = await Promise.all([sha256Hex(fileA.bytes), sha256Hex(fileB.bytes)]);
+        const identical = hashA === hashB && fileA.bytes.length === fileB.bytes.length;
+        let firstDiff = -1;
+        const minLen = Math.min(fileA.bytes.length, fileB.bytes.length);
+        for (let i = 0; i < minLen; i++) {
+          if (fileA.bytes[i] !== fileB.bytes[i]) {
+            firstDiff = i;
+            break;
+          }
+        }
+        if (!identical && firstDiff < 0 && fileA.bytes.length !== fileB.bytes.length) firstDiff = minLen;
+
+        statEl.textContent = identical ? 'Identical (SHA-256 match)' : 'Different Files';
+        outEl.innerHTML = `
+          <div class="rounded-xl border ${identical ? 'border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400' : 'border-amber-500/40 bg-amber-500/5 text-amber-800 dark:text-amber-300'} p-3.5 text-xs font-semibold">
+            ${identical ? 'Byte-for-byte identical — both files have the exact same SHA-256 digest.' : `Files differ (first byte mismatch at offset ${firstDiff} / 0x${firstDiff.toString(16)}).`}
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div class="rounded-xl border border-border-line bg-page/50 p-3 space-y-1">
+              <div class="font-semibold text-ink">File A: ${esc(fileA.name)}</div>
+              <div class="font-mono text-slate-muted">${fileA.size.toLocaleString()} bytes</div>
+              <div class="font-mono text-[11px] break-all text-ink">${esc(hashA)}</div>
+            </div>
+            <div class="rounded-xl border border-border-line bg-page/50 p-3 space-y-1">
+              <div class="font-semibold text-ink">File B: ${esc(fileB.name)}</div>
+              <div class="font-mono text-slate-muted">${fileB.size.toLocaleString()} bytes</div>
+              <div class="font-mono text-[11px] break-all text-ink">${esc(hashB)}</div>
+            </div>
+          </div>`;
+      };
+
+      const renderMulti = async (files: LoadedFile[]) => {
+        if (!files.length) {
+          outEl.innerHTML = '<div class="rounded-xl border border-dashed border-border-line p-6 text-center text-xs text-slate-muted">Choose multiple files or a folder above, or click <strong>Load Sample</strong> to inspect storage, types, and duplicate hashes.</div>';
+          return;
+        }
+        const totalBytes = files.reduce((s, f) => s + f.size, 0);
+        statEl.textContent = `${files.length} files · ${formatBytes(totalBytes)}`;
+
+        if (slug === 'duplicate-files') {
+          const hashed = await Promise.all(
+            files.map(async (f) => ({ ...f, hash: await sha256Hex(f.bytes) }))
+          );
+          const groups = new Map<string, typeof hashed>();
+          hashed.forEach((f) => {
+            const arr = groups.get(f.hash) || [];
+            arr.push(f);
+            groups.set(f.hash, arr);
+          });
+          const dupGroups = Array.from(groups.values()).filter((g) => g.length > 1);
+          const wasted = dupGroups.reduce((s, g) => s + g[0].size * (g.length - 1), 0);
+
+          outEl.innerHTML = `
+            <div class="rounded-xl border border-border-line bg-page/55 p-3 text-xs flex flex-wrap gap-4">
+              <span>Duplicate Groups: <strong class="text-brand">${dupGroups.length}</strong></span>
+              <span>Reclaimable Space: <strong class="text-ink">${formatBytes(wasted)}</strong></span>
+            </div>
+            ${
+              dupGroups.length
+                ? dupGroups
+                    .map(
+                      (g) => `<div class="rounded-xl border border-border-line bg-page/40 p-3 text-xs space-y-1">
+                        <div class="flex justify-between font-mono text-[11px] text-slate-muted">
+                          <span>SHA-256: ${esc(g[0].hash.slice(0, 16))}...</span>
+                          <span class="text-brand font-semibold">${g.length} copies · ${formatBytes(g[0].size)} each</span>
+                        </div>
+                        <ul class="list-disc pl-5 font-mono text-ink">
+                          ${g.map((f) => `<li>${esc(f.name)}</li>`).join('')}
+                        </ul>
+                      </div>`
+                    )
+                    .join('')
+                : '<div class="text-xs text-slate-muted">No identical duplicate files found among your selection.</div>'
+            }`;
+          return;
+        }
+
+        if (slug === 'folder-inspector') {
+          const byCat = new Map<string, { count: number; bytes: number }>();
+          files.forEach((f) => {
+            const c = categorizeExt(f.name);
+            const cur = byCat.get(c) || { count: 0, bytes: 0 };
+            cur.count++;
+            cur.bytes += f.size;
+            byCat.set(c, cur);
+          });
+          const cats = Array.from(byCat.entries()).sort((a, b) => b[1].bytes - a[1].bytes);
+          outEl.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+              ${cats
+                .map(
+                  ([cat, info]) => `<div class="rounded-xl border border-border-line bg-page/55 p-3">
+                    <div class="font-semibold text-ink">${esc(cat)}</div>
+                    <div class="font-mono text-brand font-bold mt-1">${info.count} file(s) · ${formatBytes(info.bytes)}</div>
+                  </div>`
+                )
+                .join('')}
+            </div>`;
+          return;
+        }
+
+        // file-size-analyzer
+        const sorted = [...files].sort((a, b) => b.size - a.size);
+        outEl.innerHTML = `
+          <div class="rounded-xl border border-border-line overflow-hidden text-xs">
+            ${sorted
+              .map((f) => {
+                const pct = totalBytes > 0 ? Math.max(2, Math.round((f.size / totalBytes) * 100)) : 0;
+                return `<div class="border-b border-border-line/70 last:border-0 px-3 py-2 space-y-1">
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="font-mono text-ink truncate">${esc(f.name)}</span>
+                    <span class="font-mono font-semibold text-brand shrink-0">${formatBytes(f.size)} (${pct}%)</span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-border-line/70 overflow-hidden"><div class="h-full bg-brand rounded-full" style="width:${pct}%"></div></div>
+                </div>`;
+              })
+              .join('')}
+          </div>`;
+      };
+
+      root.querySelector<HTMLInputElement>('[data-fi-single]')?.addEventListener('change', async (e) => {
+        const f = (e.currentTarget as HTMLInputElement).files?.[0];
+        if (f) renderSingle(await readFile(f));
+      });
+      root.querySelector<HTMLInputElement>('[data-fi-a]')?.addEventListener('change', async (e) => {
+        const f = (e.currentTarget as HTMLInputElement).files?.[0];
+        if (f) { fileA = await readFile(f); renderCompare(); }
+      });
+      root.querySelector<HTMLInputElement>('[data-fi-b]')?.addEventListener('change', async (e) => {
+        const f = (e.currentTarget as HTMLInputElement).files?.[0];
+        if (f) { fileB = await readFile(f); renderCompare(); }
+      });
+
+      const handleMulti = async (fl: FileList | null) => {
+        if (!fl) return;
+        const list = await Promise.all(Array.from(fl).map(readFile));
+        renderMulti(list);
+      };
+      root.querySelector<HTMLInputElement>('[data-fi-multi]')?.addEventListener('change', (e) => handleMulti((e.currentTarget as HTMLInputElement).files));
+      root.querySelector<HTMLInputElement>('[data-fi-folder]')?.addEventListener('change', (e) => handleMulti((e.currentTarget as HTMLInputElement).files));
+
+      root.querySelector<HTMLButtonElement>('[data-fi-sample]')?.addEventListener('click', () => {
+        const enc = new TextEncoder();
+        if (isCompare) {
+          const b1 = enc.encode('StudentKit config v1\nmode=production\nport=4321\n');
+          const b2 = enc.encode('StudentKit config v2\nmode=production\nport=4321\n');
+          fileA = { name: 'config-v1.txt', size: b1.length, type: 'text/plain', lastModified: Date.now(), bytes: b1 };
+          fileB = { name: 'config-v2.txt', size: b2.length, type: 'text/plain', lastModified: Date.now(), bytes: b2 };
+          renderCompare();
+        } else if (isMulti) {
+          const dupPayload = enc.encode('Identical lecture slides payload for duplicate hash detection.');
+          const samples: LoadedFile[] = [
+            { name: 'slides/lecture-1.pdf', size: 12400, type: 'application/pdf', lastModified: Date.now(), bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, ...dupPayload]) },
+            { name: 'archive/lecture-copy.pdf', size: 12400, type: 'application/pdf', lastModified: Date.now(), bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, ...dupPayload]) },
+            { name: 'src/app.ts', size: 2800, type: 'text/typescript', lastModified: Date.now(), bytes: enc.encode('export const ok = true;') },
+            { name: 'assets/banner.png', size: 6400, type: 'image/png', lastModified: Date.now(), bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }
+          ];
+          renderMulti(samples);
+        } else {
+          // Real PNG header disguised as .txt to demonstrate magic-byte detection
+          const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+          renderSingle({
+            name: slug === 'file-type-detector' ? 'renamed-image.txt' : 'sample-header.png',
+            size: pngHeader.length,
+            type: 'image/png',
+            lastModified: Date.now(),
+            bytes: pngHeader
+          });
+        }
+      });
+
+      if (isCompare) renderCompare();
+      else if (isMulti) renderMulti([]);
+      else outEl.innerHTML = '<div class="rounded-xl border border-dashed border-border-line p-6 text-center text-xs text-slate-muted">Choose any file above or click <strong>Load Sample</strong> to inspect its magic-byte signature, SHA-256 digest, and hex header.</div>';
+    });
+  };
+
+  initFileInspector();
+  document.addEventListener('astro:page-load', initFileInspector);
+</script>

@@ -1,0 +1,272 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isCodeToImg = slug === 'code-to-image';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-code-format data-slug={slug}>
+  {isCodeToImg ? (
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs text-ink">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-slate-muted font-semibold">Theme:</span>
+            <select data-c2i-theme class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+              <option value="espresso">Warm Espresso</option>
+              <option value="amber">Bronze Sunset</option>
+              <option value="midnight">Midnight Slate</option>
+            </select>
+          </label>
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-slate-muted font-semibold">Title:</span>
+            <input type="text" data-c2i-title value="binarySearch.ts" class="w-36 px-2.5 py-1 rounded-lg border border-border-line font-mono text-xs" />
+          </label>
+        </div>
+        <button type="button" data-c2i-dl class="sk-btn-primary py-1.5 px-3.5 text-xs">Download PNG</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <textarea data-c2i-code rows="11" class="lg:col-span-5 w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand"></textarea>
+        <div class="lg:col-span-7 rounded-2xl border border-border-line bg-page/55 p-3 overflow-hidden flex justify-center">
+          <canvas data-c2i-canvas width="900" height="520" class="max-w-full h-auto rounded-xl"></canvas>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="space-y-3">
+      {slug === 'sql-in-clause' && (
+        <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs text-ink">
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-slate-muted font-semibold">Column (optional):</span>
+            <input type="text" data-cf-col value="user_id" class="w-32 px-2.5 py-1 rounded-lg border border-border-line font-mono text-xs" />
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cf-quote checked class="rounded" /> Quote string values</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-cf-dedupe checked class="rounded" /> Deduplicate</label>
+        </div>
+      )}
+
+      {slug === 'sql-insert-generator' && (
+        <div class="flex flex-wrap items-center gap-4 pb-3 border-b border-border-line text-xs text-ink">
+          <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Table:</span><input type="text" data-cf-tbl value="courses" class="w-32 px-2.5 py-1 rounded-lg border border-border-line font-mono text-xs" /></label>
+          <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Dialect:</span>
+            <select data-cf-dial class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs">
+              <option value="postgres">PostgreSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="sqlite">SQLite</option>
+            </select>
+          </label>
+        </div>
+      )}
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <div class="flex items-center justify-between mb-1.5 text-xs">
+            <span class="font-semibold text-slate-muted">Source Input</span>
+            <div class="flex items-center gap-2.5">
+              <button type="button" data-cf-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+              <button type="button" data-cf-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+            </div>
+          </div>
+          <textarea data-cf-input rows="11" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand"></textarea>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5 text-xs">
+            <span class="font-semibold text-slate-muted" data-cf-status>Formatted Output</span>
+            <button type="button" data-cf-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+          </div>
+          <textarea data-cf-output rows="11" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden"></textarea>
+        </div>
+      </div>
+    </div>
+  )}
+</div>
+
+<script>
+  import { formatSql, minifySql, formatXmlOrHtml, minifyHtml, formatCss, minifyCss } from '../../utils/devFormats';
+  import { parseCsv, rowsToSql } from '../../utils/csv';
+
+  const SAMPLES: Record<string, string> = {
+    'sql-formatter': 'select u.id, u.name, count(o.id) as orders from users u left join orders o on o.user_id = u.id where u.active = 1 group by u.id, u.name order by orders desc limit 25;',
+    'sql-minifier': 'SELECT id, title\nFROM courses\n-- active courses\nWHERE published = TRUE\nORDER BY title ASC;',
+    'xml-formatter': '<catalog><book id="1"><title>Algorithms</title><price>39.99</price></book></catalog>',
+    'xml-validator': '<note>\n  <to>Students</to>\n  <heading>Reminder</heading>\n  <body>Lab due Friday!</body>\n</note>',
+    'html-formatter': '<section class="hero"><h1>StudentKit</h1><p>Fast utilities for students.</p></section>',
+    'html-minifier': '<section class="hero">\n  <!-- main heading -->\n  <h1>StudentKit</h1>\n  <p>Fast utilities for students.</p>\n</section>',
+    'css-formatter': '.card{background:#fcfaf6;border:1px solid #e4ddd2;padding:16px;border-radius:12px;}',
+    'css-minifier': '/* card styles */\n.card {\n  background: #fcfaf6;\n  padding: 16px;\n  border-radius: 12px;\n}',
+    'sql-in-clause': 'alex@campus.edu\nmaya@campus.edu\nliam@campus.edu\nalex@campus.edu',
+    'sql-insert-generator': 'code,title,credits\nCS101,Intro to CS,4\nMATH201,Linear Algebra,3\nPHYS110,Mechanics,4'
+  };
+
+  const SAMPLE_CODE = `function binarySearch(arr: number[], target: number): number {\n  let lo = 0, hi = arr.length - 1;\n  while (lo <= hi) {\n    const mid = (lo + hi) >> 1;\n    if (arr[mid] === target) return mid;\n    if (arr[mid] < target) lo = mid + 1;\n    else hi = mid - 1;\n  }\n  return -1;\n}`;
+
+  const initCodeFormat = () => {
+    document.querySelectorAll<HTMLElement>('[data-code-format]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'sql-formatter';
+
+      if (slug === 'code-to-image') {
+        const codeEl = root.querySelector<HTMLTextAreaElement>('[data-c2i-code]')!;
+        const themeEl = root.querySelector<HTMLSelectElement>('[data-c2i-theme]')!;
+        const titleEl = root.querySelector<HTMLInputElement>('[data-c2i-title]')!;
+        const canvas = root.querySelector<HTMLCanvasElement>('[data-c2i-canvas]')!;
+        const dlBtn = root.querySelector<HTMLButtonElement>('[data-c2i-dl]')!;
+
+        const draw = () => {
+          const lines = (codeEl.value || '').split(/\r?\n/).slice(0, 28);
+          const W = 900;
+          const lineH = 26;
+          const H = Math.max(300, 170 + lines.length * lineH);
+          canvas.width = W;
+          canvas.height = H;
+          const ctx = canvas.getContext('2d')!;
+          const th = themeEl.value;
+          const grad = ctx.createLinearGradient(0, 0, W, H);
+          if (th === 'amber') { grad.addColorStop(0, '#c27b38'); grad.addColorStop(1, '#5e3514'); }
+          else if (th === 'midnight') { grad.addColorStop(0, '#1e293b'); grad.addColorStop(1, '#0f172a'); }
+          else { grad.addColorStop(0, '#46372a'); grad.addColorStop(1, '#221f1b'); }
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+
+          // Window frame
+          const pad = 48;
+          ctx.fillStyle = '#181411';
+          ctx.beginPath();
+          ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 16);
+          ctx.fill();
+
+          // Traffic dots + filename
+          ['#ef4444', '#f59e0b', '#10b981'].forEach((col, i) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(pad + 24 + i * 20, pad + 24, 6, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = '#a89f93';
+          ctx.font = '600 13px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(titleEl.value || 'snippet.ts', W / 2, pad + 28);
+
+          // Code lines
+          ctx.textAlign = 'left';
+          ctx.font = '15px Consolas, ui-monospace, monospace';
+          lines.forEach((line, idx) => {
+            const y = pad + 70 + idx * lineH;
+            ctx.fillStyle = '#6b6257';
+            ctx.fillText(String(idx + 1).padStart(2, ' '), pad + 22, y);
+            ctx.fillStyle = '#f5efe6';
+            ctx.fillText(line.slice(0, 82), pad + 58, y);
+          });
+        };
+
+        codeEl.value = SAMPLE_CODE;
+        [codeEl, themeEl, titleEl].forEach((el) => el.addEventListener('input', draw));
+        themeEl.addEventListener('change', draw);
+        dlBtn.addEventListener('click', () => {
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = `${(titleEl.value || 'code').replace(/[^a-z0-9._-]/gi, '_')}.png`;
+          a.click();
+        });
+        draw();
+        return;
+      }
+
+      const inputEl = root.querySelector<HTMLTextAreaElement>('[data-cf-input]')!;
+      const outputEl = root.querySelector<HTMLTextAreaElement>('[data-cf-output]')!;
+      const statusEl = root.querySelector<HTMLElement>('[data-cf-status]')!;
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-cf-copy]')!;
+
+      const render = () => {
+        const raw = inputEl.value;
+        if (!raw.trim()) {
+          outputEl.value = '';
+          statusEl.textContent = 'Formatted Output';
+          return;
+        }
+        switch (slug) {
+          case 'sql-formatter':
+            outputEl.value = formatSql(raw);
+            break;
+          case 'sql-minifier':
+            outputEl.value = minifySql(raw);
+            break;
+          case 'xml-formatter':
+            outputEl.value = formatXmlOrHtml(raw, false);
+            break;
+          case 'xml-validator': {
+            const doc = new DOMParser().parseFromString(raw, 'application/xml');
+            const err = doc.querySelector('parsererror');
+            if (err) {
+              statusEl.textContent = 'Invalid XML';
+              outputEl.value = err.textContent?.trim() || 'XML syntax error.';
+            } else {
+              statusEl.textContent = 'Valid XML';
+              outputEl.value = `Valid well-formed XML.\nRoot element: <${doc.documentElement.tagName}> (${doc.querySelectorAll('*').length} total tags)`;
+            }
+            break;
+          }
+          case 'html-formatter':
+            outputEl.value = formatXmlOrHtml(raw, true);
+            break;
+          case 'html-minifier':
+            outputEl.value = minifyHtml(raw);
+            break;
+          case 'css-formatter':
+            outputEl.value = formatCss(raw);
+            break;
+          case 'css-minifier':
+            outputEl.value = minifyCss(raw);
+            break;
+          case 'sql-in-clause': {
+            const col = root.querySelector<HTMLInputElement>('[data-cf-col]')?.value.trim();
+            const quote = Boolean(root.querySelector<HTMLInputElement>('[data-cf-quote]')?.checked);
+            const dedupe = Boolean(root.querySelector<HTMLInputElement>('[data-cf-dedupe]')?.checked);
+            let items = raw.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+            if (dedupe) items = Array.from(new Set(items));
+            const formatted = items.map((v) => (quote ? `'${v.replace(/'/g, "''")}'` : v)).join(', ');
+            outputEl.value = col ? `${col} IN (${formatted})` : `IN (${formatted})`;
+            statusEl.textContent = `${items.length} value(s)`;
+            break;
+          }
+          case 'sql-insert-generator': {
+            const tbl = root.querySelector<HTMLInputElement>('[data-cf-tbl]')?.value.trim() || 'records';
+            const dial = (root.querySelector<HTMLSelectElement>('[data-cf-dial]')?.value as 'postgres' | 'mysql' | 'sqlite') || 'postgres';
+            const parsed = parseCsv(raw, 'auto', { trimCells: true, skipEmptyRows: true });
+            outputEl.value = parsed.headers.length ? rowsToSql(tbl, parsed.headers, parsed.rows, { dialect: dial, includeCreate: true }) : '';
+            break;
+          }
+        }
+      };
+
+      inputEl.addEventListener('input', render);
+      root.querySelectorAll('input, select').forEach((el) => {
+        if (el !== inputEl) el.addEventListener('input', render);
+        if (el !== inputEl) el.addEventListener('change', render);
+      });
+      root.querySelector('[data-cf-sample]')?.addEventListener('click', () => {
+        inputEl.value = SAMPLES[slug] || SAMPLES['sql-formatter'];
+        render();
+      });
+      root.querySelector('[data-cf-clear]')?.addEventListener('click', () => { inputEl.value = ''; render(); });
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(outputEl.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = prev; }, 1000);
+      });
+
+      inputEl.value = SAMPLES[slug] || SAMPLES['sql-formatter'];
+      render();
+    });
+  };
+
+  initCodeFormat();
+  document.addEventListener('astro:page-load', initCodeFormat);
+</script>

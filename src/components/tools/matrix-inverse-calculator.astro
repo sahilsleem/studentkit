@@ -8,15 +8,26 @@ export interface Props {
   <div class="bg-card rounded-2xl border border-border-line/90 shadow-sm p-4 sm:p-5">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
       <div class="space-y-3.5">
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-muted mb-1">2×2 Matrix A</label>
-        <div class="grid grid-cols-2 gap-2">
-          <input type="number" id="mi-a" placeholder="e.g. 4" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-          <input type="number" id="mi-b" placeholder="e.g. 7" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-          <input type="number" id="mi-c" placeholder="e.g. 2" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
-          <input type="number" id="mi-d" placeholder="e.g. 6" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+        <div class="flex items-center justify-between gap-2">
+          <label id="mi-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-muted">2×2 Matrix A</label>
+          <select id="mi-size" class="px-2.5 py-1 bg-page border border-border-line rounded-lg text-xs text-ink">
+            <option value="2" selected>2 × 2</option>
+            <option value="3">3 × 3</option>
+          </select>
+        </div>
+        <div id="mi-grid" class="grid grid-cols-2 gap-2">
+          <input type="number" id="mi-a" placeholder="4" step="any" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-b" placeholder="7" step="any" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-m13" placeholder="0" step="any" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-c" placeholder="2" step="any" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-d" placeholder="6" step="any" class="px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-m23" placeholder="0" step="any" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-m31" placeholder="0" step="any" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-m32" placeholder="0" step="any" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
+          <input type="number" id="mi-m33" placeholder="1" step="any" class="hidden px-3 py-2 bg-page border border-border-line rounded-lg text-center font-bold" />
         </div>
 
-        <button id="mi-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base bg-gradient-to-r from-violet-600 via-blue-600 to-teal-500 text-white hover:from-violet-500 hover:via-blue-500 hover:to-teal-400 hover:opacity-90 active:scale-[0.98] animate-gradient-x font-semibold rounded-xl shadow-sm transition-all has-ripple magnetic transition-transform duration-300">
+        <button id="mi-calc-btn" type="button" class="w-full px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-semibold rounded-xl shadow-sm transition-all">
           Calculate Inverse Matrix
         </button>
       </div>
@@ -24,12 +35,12 @@ export interface Props {
       <div class="flex flex-col justify-between p-4 sm:p-5 bg-page rounded-xl border border-border-line/80">
         <div>
           <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Inverse Matrix A⁻¹</div>
-          <div id="mi-result" class="text-2xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
+          <div id="mi-result" class="text-xl sm:text-2xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
         </div>
 
         <div class="pt-3 border-t border-border-line/80 mt-4 text-xs text-slate-muted">
           <span>Determinant det(A): </span>
-          <strong id="mi-det" class="text-ink font-mono break-words">10.00</strong>
+          <strong id="mi-det" class="text-ink font-mono break-words">--</strong>
         </div>
       </div>
     </div>
@@ -37,29 +48,82 @@ export interface Props {
 </div>
 
 <script>
-  function calculate() {
-    const a = parseFloat((document.getElementById('mi-a') as HTMLInputElement)?.value || '0');
-    const b = parseFloat((document.getElementById('mi-b') as HTMLInputElement)?.value || '0');
-    const c = parseFloat((document.getElementById('mi-c') as HTMLInputElement)?.value || '0');
-    const d = parseFloat((document.getElementById('mi-d') as HTMLInputElement)?.value || '0');
-
-    const det = a * d - b * c;
+  function initMatrixInverse() {
+    const sizeEl = document.getElementById('mi-size') as HTMLSelectElement | null;
+    const gridEl = document.getElementById('mi-grid');
+    const labelEl = document.getElementById('mi-label');
     const detEl = document.getElementById('mi-det');
     const resEl = document.getElementById('mi-result');
+    const btn = document.getElementById('mi-calc-btn');
+    if (!sizeEl || !btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
 
-    if (detEl) detEl.textContent = det.toFixed(2);
+    const extraIds = ['mi-m13', 'mi-m23', 'mi-m31', 'mi-m32', 'mi-m33'];
 
-    if (Math.abs(det) < 1e-9) {
-      if (resEl) resEl.textContent = 'Non-Invertible (Singular Matrix, det = 0)';
-    } else {
-      const invA = d / det;
-      const invB = -b / det;
-      const invC = -c / det;
-      const invD = a / det;
-      if (resEl) resEl.textContent = '[' + invA.toFixed(2) + ', ' + invB.toFixed(2) + ']  |  [' + invC.toFixed(2) + ', ' + invD.toFixed(2) + ']';
+    function syncSize() {
+      const is3 = sizeEl!.value === '3';
+      if (gridEl) gridEl.className = is3 ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2';
+      if (labelEl) labelEl.textContent = is3 ? '3×3 Matrix A' : '2×2 Matrix A';
+      extraIds.forEach(id => document.getElementById(id)?.classList.toggle('hidden', !is3));
     }
+
+    function val(id: string) {
+      return parseFloat((document.getElementById(id) as HTMLInputElement)?.value || '0') || 0;
+    }
+
+    function calculate() {
+      if (sizeEl!.value === '2') {
+        const a = val('mi-a'), b = val('mi-b'), c = val('mi-c'), d = val('mi-d');
+        const det = a * d - b * c;
+        if (detEl) detEl.textContent = det.toFixed(4);
+        if (Math.abs(det) < 1e-9) {
+          if (resEl) resEl.textContent = 'Non-Invertible (Singular Matrix, det = 0)';
+        } else {
+          if (resEl) resEl.textContent = '[' + (d / det).toFixed(3) + ', ' + (-b / det).toFixed(3) + ']  |  [' + (-c / det).toFixed(3) + ', ' + (a / det).toFixed(3) + ']';
+        }
+        return;
+      }
+
+      const m = [
+        [val('mi-a'), val('mi-b'), val('mi-m13')],
+        [val('mi-c'), val('mi-d'), val('mi-m23')],
+        [val('mi-m31'), val('mi-m32'), val('mi-m33')]
+      ];
+      const det =
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+        m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+        m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+
+      if (detEl) detEl.textContent = det.toFixed(4);
+      if (Math.abs(det) < 1e-9) {
+        if (resEl) resEl.textContent = 'Non-Invertible (Singular Matrix, det = 0)';
+        return;
+      }
+
+      const adj = [
+        [
+          (m[1][1] * m[2][2] - m[1][2] * m[2][1]) / det,
+          -(m[0][1] * m[2][2] - m[0][2] * m[2][1]) / det,
+          (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / det
+        ],
+        [
+          -(m[1][0] * m[2][2] - m[1][2] * m[2][0]) / det,
+          (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / det,
+          -(m[0][0] * m[1][2] - m[0][2] * m[1][0]) / det
+        ],
+        [
+          (m[1][0] * m[2][1] - m[1][1] * m[2][0]) / det,
+          -(m[0][0] * m[2][1] - m[0][1] * m[2][0]) / det,
+          (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det
+        ]
+      ];
+      if (resEl) resEl.textContent = adj.map(r => '[' + r.map(x => (Math.abs(x) < 1e-9 ? 0 : x).toFixed(3)).join(', ') + ']').join('  |  ');
+    }
+
+    sizeEl.addEventListener('change', syncSize);
+    btn.addEventListener('click', calculate);
+    syncSize();
   }
 
-
-  document.getElementById('mi-calc-btn')?.addEventListener('click', calculate);
+  document.addEventListener('astro:page-load', initMatrixInverse);
 </script>

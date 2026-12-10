@@ -1,0 +1,894 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-5" data-util-math data-slug={slug}>
+  <div data-um-root class="space-y-4"></div>
+</div>
+
+<script>
+  import { evaluate } from 'mathjs';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function gcdNum(a: number, b: number): number {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b) {
+      const t = b;
+      b = a % b;
+      a = t;
+    }
+    return a || 1;
+  }
+
+  function gcdBig(a: bigint, b: bigint): bigint {
+    a = a < 0n ? -a : a;
+    b = b < 0n ? -b : b;
+    while (b !== 0n) {
+      const t = b;
+      b = a % b;
+      a = t;
+    }
+    return a;
+  }
+
+  function cardHtml(label: string, value: string, accent = false): string {
+    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
+      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
+      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    </div>`;
+  }
+
+  function initUtilMath() {
+    document.querySelectorAll<HTMLElement>('[data-util-math]').forEach((root) => {
+      if (root.dataset.init === '1') return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || '';
+      const container = root.querySelector<HTMLElement>('[data-um-root]');
+      if (!container) return;
+
+      // 1. SCIENTIFIC CALCULATOR (Standard & Pro)
+      if (slug === 'scientific-calculator' || slug === 'scientific-calculator-pro') {
+        const isPro = slug === 'scientific-calculator-pro';
+        let angleMode: 'deg' | 'rad' = 'deg';
+        let memory = 0;
+        let lastAns = 0;
+        const history: { expr: string; res: string }[] = [];
+
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button type="button" data-sc-mode class="sk-btn px-3 py-1 text-xs rounded-lg font-semibold">DEG</button>
+              <span class="text-xs text-ink-muted font-mono" data-sc-mem>M: 0</span>
+              <span class="text-xs text-ink-muted font-mono" data-sc-ans>Ans: 0</span>
+            </div>
+            ${isPro ? `<div class="flex flex-wrap gap-1.5">
+              <button type="button" data-sc-const="299792458" class="sk-btn px-2 py-1 text-[11px] rounded">c</button>
+              <button type="button" data-sc-const="6.6743e-11" class="sk-btn px-2 py-1 text-[11px] rounded">G</button>
+              <button type="button" data-sc-const="6.62607015e-34" class="sk-btn px-2 py-1 text-[11px] rounded">h</button>
+              <button type="button" data-sc-const="6.02214076e23" class="sk-btn px-2 py-1 text-[11px] rounded">Nₐ</button>
+              <button type="button" data-sc-const="8.3144626" class="sk-btn px-2 py-1 text-[11px] rounded">R</button>
+            </div>` : ''}
+          </div>
+          <div class="rounded-xl border border-line bg-surface-raised/80 p-3 space-y-1.5">
+            <input type="text" data-sc-expr value="sin(30) + sqrt(144) * 2" placeholder="Enter math expression, e.g. (3 + 4)^2 / sqrt(49)" class="w-full bg-transparent text-base sm:text-lg font-mono text-ink outline-none" />
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-ink-muted" data-sc-status>Press Enter or = to evaluate</span>
+              <div class="text-xl sm:text-2xl font-bold font-mono text-accent text-right truncate" data-sc-out>= 12.5</div>
+            </div>
+            ${isPro ? `<div class="pt-1.5 border-t border-line/60 flex flex-wrap gap-3 text-[11px] font-mono text-ink-muted" data-sc-bases></div>` : ''}
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 grid grid-cols-5 gap-1.5" data-sc-pad></div>
+            <div class="rounded-xl border border-line bg-surface-raised/40 p-3 flex flex-col">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold text-ink">History Tape</span>
+                <button type="button" data-sc-clear-hist class="text-[11px] text-ink-muted hover:text-ink">Clear</button>
+              </div>
+              <div data-sc-hist class="space-y-1.5 text-xs font-mono max-h-64 overflow-y-auto text-ink-muted">
+                <div class="text-[11px] opacity-70">Calculations appear here.</div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const keys: { label: string; insert?: string; act?: string; cls?: string }[] = [
+          { label: 'MC', act: 'mc' }, { label: 'MR', act: 'mr' }, { label: 'M+', act: 'm+' }, { label: 'DEL', act: 'del' }, { label: 'AC', act: 'ac', cls: 'text-red-600' },
+          { label: 'sin', insert: 'sin(' }, { label: 'cos', insert: 'cos(' }, { label: 'tan', insert: 'tan(' }, { label: 'ln', insert: 'ln(' }, { label: 'log', insert: 'log(' },
+          { label: 'asin', insert: 'asin(' }, { label: 'acos', insert: 'acos(' }, { label: 'atan', insert: 'atan(' }, { label: '√', insert: 'sqrt(' }, { label: 'xʸ', insert: '^' },
+          { label: 'x²', insert: '^2' }, { label: 'π', insert: 'pi' }, { label: 'e', insert: 'e' }, { label: '(', insert: '(' }, { label: ')', insert: ')' },
+          { label: '7', insert: '7' }, { label: '8', insert: '8' }, { label: '9', insert: '9' }, { label: '÷', insert: '/' }, { label: 'n!', insert: '!' },
+          { label: '4', insert: '4' }, { label: '5', insert: '5' }, { label: '6', insert: '6' }, { label: '×', insert: '*' }, { label: 'nCr', insert: 'combinations(' },
+          { label: '1', insert: '1' }, { label: '2', insert: '2' }, { label: '3', insert: '3' }, { label: '−', insert: '-' }, { label: 'Ans', insert: 'Ans' },
+          { label: '0', insert: '0' }, { label: '.', insert: '.' }, { label: '%', insert: '/100' }, { label: '+', insert: '+' }, { label: '=', act: 'eq', cls: 'sk-btn-primary font-bold' }
+        ];
+
+        const pad = container.querySelector<HTMLElement>('[data-sc-pad]')!;
+        pad.innerHTML = keys
+          .map((k, idx) => `<button type="button" data-sc-k="${idx}" class="${k.cls?.includes('sk-btn-primary') ? 'sk-btn-primary' : 'sk-btn'} py-2.5 text-xs sm:text-sm font-mono rounded-lg ${esc(k.cls || '')}">${esc(k.label)}</button>`)
+          .join('');
+
+        const exprEl = container.querySelector<HTMLInputElement>('[data-sc-expr]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-sc-out]')!;
+        const statusEl = container.querySelector<HTMLElement>('[data-sc-status]')!;
+        const memEl = container.querySelector<HTMLElement>('[data-sc-mem]')!;
+        const ansEl = container.querySelector<HTMLElement>('[data-sc-ans]')!;
+        const histEl = container.querySelector<HTMLElement>('[data-sc-hist]')!;
+        const modeBtn = container.querySelector<HTMLButtonElement>('[data-sc-mode]')!;
+        const basesEl = container.querySelector<HTMLElement>('[data-sc-bases]');
+
+        const toRad = (x: number) => (angleMode === 'deg' ? (x * Math.PI) / 180 : x);
+        const fromRad = (x: number) => (angleMode === 'deg' ? (x * 180) / Math.PI : x);
+
+        const evalExpr = (pushHistory: boolean) => {
+          const raw = exprEl.value.trim();
+          if (!raw) {
+            outEl.textContent = '= 0';
+            statusEl.textContent = 'Ready';
+            return null;
+          }
+          try {
+            const scope: Record<string, unknown> = {
+              Ans: lastAns,
+              M: memory,
+              ln: (x: number) => Math.log(x),
+              log: (x: number) => Math.log10(x),
+              sin: (x: number) => Math.sin(toRad(x)),
+              cos: (x: number) => Math.cos(toRad(x)),
+              tan: (x: number) => Math.tan(toRad(x)),
+              asin: (x: number) => fromRad(Math.asin(x)),
+              acos: (x: number) => fromRad(Math.acos(x)),
+              atan: (x: number) => fromRad(Math.atan(x))
+            };
+            const res = evaluate(raw, scope);
+            let display = '';
+            if (typeof res === 'number') {
+              const cleaned = Math.abs(res) < 1e-14 ? 0 : Number(res.toPrecision(12));
+              display = String(cleaned);
+              if (pushHistory) {
+                lastAns = cleaned;
+                ansEl.textContent = `Ans: ${display}`;
+              }
+              if (basesEl) {
+                if (Number.isInteger(cleaned) && Math.abs(cleaned) <= Number.MAX_SAFE_INTEGER) {
+                  const bi = BigInt(Math.trunc(cleaned));
+                  basesEl.innerHTML = `<span>HEX: ${esc(bi.toString(16).toUpperCase())}</span><span>BIN: ${esc(bi.toString(2))}</span><span>OCT: ${esc(bi.toString(8))}</span>`;
+                } else {
+                  basesEl.innerHTML = `<span>SCI: ${esc(cleaned.toExponential(6))}</span>`;
+                }
+              }
+            } else {
+              display = String(res);
+              if (basesEl) basesEl.innerHTML = '';
+            }
+            outEl.textContent = `= ${display}`;
+            statusEl.textContent = angleMode.toUpperCase();
+            if (pushHistory) {
+              history.unshift({ expr: raw, res: display });
+              if (history.length > 15) history.pop();
+              renderHistory();
+            }
+            return res;
+          } catch (err) {
+            statusEl.textContent = err instanceof Error ? err.message : 'Invalid expression';
+            return null;
+          }
+        };
+
+        const renderHistory = () => {
+          if (!history.length) {
+            histEl.innerHTML = `<div class="text-[11px] opacity-70">Calculations appear here.</div>`;
+            return;
+          }
+          histEl.innerHTML = history
+            .map((h, i) => `<button type="button" data-sc-h="${i}" class="w-full text-left p-1.5 rounded hover:bg-surface border border-transparent hover:border-line transition-colors">
+              <div class="truncate text-ink-muted">${esc(h.expr)}</div>
+              <div class="font-bold text-ink">= ${esc(h.res)}</div>
+            </button>`)
+            .join('');
+        };
+
+        histEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-sc-h]');
+          if (!btn) return;
+          const item = history[Number(btn.dataset.scH)];
+          if (item) {
+            exprEl.value = item.expr;
+            evalExpr(false);
+          }
+        });
+
+        container.querySelector('[data-sc-clear-hist]')?.addEventListener('click', () => {
+          history.length = 0;
+          renderHistory();
+        });
+
+        modeBtn.addEventListener('click', () => {
+          angleMode = angleMode === 'deg' ? 'rad' : 'deg';
+          modeBtn.textContent = angleMode.toUpperCase();
+          evalExpr(false);
+        });
+
+        container.querySelectorAll<HTMLButtonElement>('[data-sc-const]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            exprEl.value += btn.dataset.scConst || '';
+            exprEl.focus();
+            evalExpr(false);
+          });
+        });
+
+        pad.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-sc-k]');
+          if (!btn) return;
+          const k = keys[Number(btn.dataset.scK)];
+          if (!k) return;
+          if (k.insert) {
+            const start = exprEl.selectionStart ?? exprEl.value.length;
+            const end = exprEl.selectionEnd ?? exprEl.value.length;
+            exprEl.value = exprEl.value.slice(0, start) + k.insert + exprEl.value.slice(end);
+            const pos = start + k.insert.length;
+            exprEl.setSelectionRange(pos, pos);
+            exprEl.focus();
+            evalExpr(false);
+          } else if (k.act === 'ac') {
+            exprEl.value = '';
+            outEl.textContent = '= 0';
+            statusEl.textContent = 'Cleared';
+          } else if (k.act === 'del') {
+            exprEl.value = exprEl.value.slice(0, -1);
+            evalExpr(false);
+          } else if (k.act === 'eq') {
+            evalExpr(true);
+          } else if (k.act === 'mc') {
+            memory = 0;
+            memEl.textContent = 'M: 0';
+          } else if (k.act === 'mr') {
+            exprEl.value += String(memory);
+            evalExpr(false);
+          } else if (k.act === 'm+') {
+            const val = evalExpr(false);
+            if (typeof val === 'number' && Number.isFinite(val)) {
+              memory += val;
+              memEl.textContent = `M: ${Number(memory.toPrecision(10))}`;
+            }
+          }
+        });
+
+        exprEl.addEventListener('input', () => evalExpr(false));
+        exprEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            evalExpr(true);
+          } else if (e.key === 'Escape') {
+            exprEl.value = '';
+            outEl.textContent = '= 0';
+          }
+        });
+        evalExpr(false);
+        return;
+      }
+
+      // 2. UNIT CONVERTER
+      if (slug === 'unit-converter') {
+        type UnitDef = { name: string; toBase: (v: number) => number; fromBase: (b: number) => number };
+        const lin = (name: string, factor: number): UnitDef => ({ name, toBase: (v) => v * factor, fromBase: (b) => b / factor });
+        const CATEGORIES: Record<string, UnitDef[]> = {
+          Length: [lin('Meter (m)', 1), lin('Kilometer (km)', 1000), lin('Centimeter (cm)', 0.01), lin('Millimeter (mm)', 0.001), lin('Mile (mi)', 1609.344), lin('Yard (yd)', 0.9144), lin('Foot (ft)', 0.3048), lin('Inch (in)', 0.0254), lin('Nautical Mile (nmi)', 1852)],
+          Mass: [lin('Kilogram (kg)', 1), lin('Gram (g)', 0.001), lin('Milligram (mg)', 1e-6), lin('Metric Ton (t)', 1000), lin('Pound (lb)', 0.45359237), lin('Ounce (oz)', 0.028349523125), lin('Stone (st)', 6.35029318)],
+          Temperature: [
+            { name: 'Celsius (°C)', toBase: (v) => v, fromBase: (b) => b },
+            { name: 'Fahrenheit (°F)', toBase: (v) => (v - 32) * (5 / 9), fromBase: (b) => b * (9 / 5) + 32 },
+            { name: 'Kelvin (K)', toBase: (v) => v - 273.15, fromBase: (b) => b + 273.15 }
+          ],
+          Area: [lin('Square Meter (m²)', 1), lin('Square Kilometer (km²)', 1e6), lin('Hectare (ha)', 1e4), lin('Acre (ac)', 4046.8564224), lin('Square Foot (ft²)', 0.09290304), lin('Square Inch (in²)', 0.00064516)],
+          Volume: [lin('Liter (L)', 1), lin('Milliliter (mL)', 0.001), lin('Cubic Meter (m³)', 1000), lin('US Gallon (gal)', 3.785411784), lin('US Quart (qt)', 0.946352946), lin('US Cup', 0.2365882365), lin('Fluid Ounce (fl oz)', 0.0295735296)],
+          Speed: [lin('Meters/sec (m/s)', 1), lin('Kilometers/hr (km/h)', 1 / 3.6), lin('Miles/hr (mph)', 0.44704), lin('Knot (kn)', 0.514444), lin('Feet/sec (ft/s)', 0.3048)],
+          Time: [lin('Second (s)', 1), lin('Millisecond (ms)', 0.001), lin('Minute (min)', 60), lin('Hour (hr)', 3600), lin('Day (d)', 86400), lin('Week (wk)', 604800), lin('Year (365d)', 31536000)],
+          Pressure: [lin('Pascal (Pa)', 1), lin('Kilopascal (kPa)', 1000), lin('Bar', 100000), lin('PSI', 6894.75729), lin('Atmosphere (atm)', 101325)],
+          Energy: [lin('Joule (J)', 1), lin('Kilojoule (kJ)', 1000), lin('Calorie (cal)', 4.184), lin('Kilocalorie (kcal)', 4184), lin('Watt-hour (Wh)', 3600), lin('Kilowatt-hour (kWh)', 3.6e6), lin('BTU', 1055.05585)],
+          Data: [lin('Byte (B)', 1), lin('Bit (b)', 0.125), lin('Kilobyte (KB)', 1000), lin('Megabyte (MB)', 1e6), lin('Gigabyte (GB)', 1e9), lin('Terabyte (TB)', 1e12), lin('Gibibyte (GiB)', 1073741824)]
+        };
+        const catNames = Object.keys(CATEGORIES);
+        container.innerHTML = `
+          <div class="flex flex-wrap gap-1.5" data-uc-tabs>
+            ${catNames.map((c, i) => `<button type="button" data-uc-cat="${esc(c)}" class="${i === 0 ? 'sk-btn-primary' : 'sk-btn'} px-3 py-1.5 text-xs rounded-lg">${esc(c)}</button>`).join('')}
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-end">
+            <label class="block space-y-1 text-xs font-medium text-ink">
+              <span>From</span>
+              <div class="flex gap-2">
+                <input type="number" step="any" value="1" data-uc-val class="w-1/2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+                <select data-uc-from class="w-1/2 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink"></select>
+              </div>
+            </label>
+            <button type="button" data-uc-swap class="sk-btn px-3 py-2 text-xs rounded-lg h-10">⇄ Swap</button>
+            <label class="block space-y-1 text-xs font-medium text-ink">
+              <span>To</span>
+              <div class="flex gap-2">
+                <input type="text" readonly data-uc-out class="w-1/2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm font-bold text-accent font-mono" />
+                <select data-uc-to class="w-1/2 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink"></select>
+              </div>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" data-uc-all></div>
+        `;
+        let activeCat = 'Length';
+        const valEl = container.querySelector<HTMLInputElement>('[data-uc-val]')!;
+        const fromEl = container.querySelector<HTMLSelectElement>('[data-uc-from]')!;
+        const toEl = container.querySelector<HTMLSelectElement>('[data-uc-to]')!;
+        const outEl = container.querySelector<HTMLInputElement>('[data-uc-out]')!;
+        const allEl = container.querySelector<HTMLElement>('[data-uc-all]')!;
+
+        const fmtU = (n: number) => (Math.abs(n) < 1e-12 ? '0' : Number(n.toPrecision(10)).toString());
+        const populateUnits = () => {
+          const list = CATEGORIES[activeCat];
+          const opts = list.map((u, i) => `<option value="${i}">${esc(u.name)}</option>`).join('');
+          fromEl.innerHTML = opts;
+          toEl.innerHTML = opts;
+          toEl.value = list.length > 1 ? '1' : '0';
+        };
+        const compute = () => {
+          const list = CATEGORIES[activeCat];
+          const v = Number(valEl.value);
+          const f = list[Number(fromEl.value)] || list[0];
+          const t = list[Number(toEl.value)] || list[0];
+          if (!Number.isFinite(v)) {
+            outEl.value = '—';
+            allEl.innerHTML = '';
+            return;
+          }
+          const base = f.toBase(v);
+          outEl.value = fmtU(t.fromBase(base));
+          allEl.innerHTML = list.map((u) => cardHtml(u.name, fmtU(u.fromBase(base)), u === t)).join('');
+        };
+        container.querySelector('[data-uc-tabs]')!.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-uc-cat]');
+          if (!btn) return;
+          activeCat = btn.dataset.ucCat || 'Length';
+          container.querySelectorAll<HTMLElement>('[data-uc-cat]').forEach((b) => {
+            b.className = `${b === btn ? 'sk-btn-primary' : 'sk-btn'} px-3 py-1.5 text-xs rounded-lg`;
+          });
+          populateUnits();
+          compute();
+        });
+        container.querySelector('[data-uc-swap]')!.addEventListener('click', () => {
+          const tmp = fromEl.value;
+          fromEl.value = toEl.value;
+          toEl.value = tmp;
+          compute();
+        });
+        [valEl, fromEl, toEl].forEach((el) => el.addEventListener('input', compute));
+        populateUnits();
+        compute();
+        return;
+      }
+
+      // 3. BYTES CONVERTER
+      if (slug === 'bytes-converter') {
+        const UNITS: { key: string; label: string; bytes: number; group: string }[] = [
+          { key: 'bit', label: 'Bit (b)', bytes: 0.125, group: 'Base' },
+          { key: 'B', label: 'Byte (B)', bytes: 1, group: 'Base' },
+          { key: 'KB', label: 'Kilobyte (KB, 10³)', bytes: 1e3, group: 'SI Decimal' },
+          { key: 'MB', label: 'Megabyte (MB, 10⁶)', bytes: 1e6, group: 'SI Decimal' },
+          { key: 'GB', label: 'Gigabyte (GB, 10⁹)', bytes: 1e9, group: 'SI Decimal' },
+          { key: 'TB', label: 'Terabyte (TB, 10¹²)', bytes: 1e12, group: 'SI Decimal' },
+          { key: 'PB', label: 'Petabyte (PB, 10¹⁵)', bytes: 1e15, group: 'SI Decimal' },
+          { key: 'KiB', label: 'Kibibyte (KiB, 2¹⁰)', bytes: 1024, group: 'IEC Binary' },
+          { key: 'MiB', label: 'Mebibyte (MiB, 2²⁰)', bytes: 1024 ** 2, group: 'IEC Binary' },
+          { key: 'GiB', label: 'Gibibyte (GiB, 2³⁰)', bytes: 1024 ** 3, group: 'IEC Binary' },
+          { key: 'TiB', label: 'Tebibyte (TiB, 2⁴⁰)', bytes: 1024 ** 4, group: 'IEC Binary' },
+          { key: 'PiB', label: 'Pebibyte (PiB, 2⁵⁰)', bytes: 1024 ** 5, group: 'IEC Binary' }
+        ];
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Value</span>
+              <input type="number" step="any" min="0" value="4" data-bc-val class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Input Unit</span>
+              <select data-bc-unit class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">
+                ${UNITS.map((u) => `<option value="${u.key}" ${u.key === 'GB' ? 'selected' : ''}>${esc(u.label)}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5" data-bc-grid></div>
+        `;
+        const valEl = container.querySelector<HTMLInputElement>('[data-bc-val]')!;
+        const unitEl = container.querySelector<HTMLSelectElement>('[data-bc-unit]')!;
+        const gridEl = container.querySelector<HTMLElement>('[data-bc-grid]')!;
+        const render = () => {
+          const val = Number(valEl.value);
+          const u = UNITS.find((x) => x.key === unitEl.value) || UNITS[1];
+          const bytes = Number.isFinite(val) ? val * u.bytes : 0;
+          gridEl.innerHTML = UNITS.map((item) => {
+            const v = bytes / item.bytes;
+            const txt = v === 0 ? '0' : v >= 1e6 || (v > 0 && v < 1e-4) ? v.toExponential(4) : Number(v.toPrecision(8)).toLocaleString();
+            return cardHtml(item.label, `${txt} ${item.key}`, item.key === 'GiB' || item.key === 'MB');
+          }).join('');
+        };
+        valEl.addEventListener('input', render);
+        unitEl.addEventListener('change', render);
+        render();
+        return;
+      }
+
+      // 4. PERCENTAGE CHANGE
+      if (slug === 'percentage-change') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Original Value</span>
+              <input type="number" step="any" value="120" data-pc-old class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>New Value</span>
+              <input type="number" step="any" value="156" data-pc-new class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-pc-out></div>
+        `;
+        const oldEl = container.querySelector<HTMLInputElement>('[data-pc-old]')!;
+        const newEl = container.querySelector<HTMLInputElement>('[data-pc-new]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-pc-out]')!;
+        const render = () => {
+          const o = Number(oldEl.value);
+          const n = Number(newEl.value);
+          const diff = n - o;
+          const pct = o !== 0 ? (diff / Math.abs(o)) * 100 : Infinity;
+          const mult = o !== 0 ? n / o : Infinity;
+          const sign = diff > 0 ? '+' : '';
+          outEl.innerHTML = [
+            cardHtml('Percentage Change', Number.isFinite(pct) ? `${sign}${pct.toFixed(4).replace(/\.?0+$/, '')}%` : 'Undefined (old = 0)', true),
+            cardHtml('Absolute Difference', `${sign}${Number(diff.toPrecision(10))}`),
+            cardHtml('Multiplier', Number.isFinite(mult) ? `${Number(mult.toPrecision(6))}×` : '—')
+          ].join('');
+        };
+        oldEl.addEventListener('input', render);
+        newEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 5. RATIO CALCULATOR
+      if (slug === 'ratio-calculator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Value A</span>
+              <input type="number" step="any" value="1920" data-rc-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Value B</span>
+              <input type="number" step="any" value="1080" data-rc-b class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Target A (Scale To)</span>
+              <input type="number" step="any" value="1280" data-rc-target class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-rc-out></div>
+        `;
+        const aEl = container.querySelector<HTMLInputElement>('[data-rc-a]')!;
+        const bEl = container.querySelector<HTMLInputElement>('[data-rc-b]')!;
+        const tEl = container.querySelector<HTMLInputElement>('[data-rc-target]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-rc-out]')!;
+        const render = () => {
+          const a = Number(aEl.value);
+          const b = Number(bEl.value);
+          const t = Number(tEl.value);
+          const g = Number.isInteger(a) && Number.isInteger(b) && (a !== 0 || b !== 0) ? gcdNum(a, b) : 1;
+          const total = a + b;
+          const scaledB = a !== 0 ? (t * b) / a : NaN;
+          outEl.innerHTML = [
+            cardHtml('Simplified Ratio', `${a / g} : ${b / g}`, true),
+            cardHtml('Unit Ratio (x : 1)', b !== 0 ? `${(a / b).toFixed(4)} : 1` : '—'),
+            cardHtml('Percentage Share', total !== 0 ? `${((a / total) * 100).toFixed(1)}% / ${((b / total) * 100).toFixed(1)}%` : '—'),
+            cardHtml(`Scaled (${t} : ?)`, Number.isFinite(scaledB) ? `${t} : ${Number(scaledB.toPrecision(7))}` : '—')
+          ].join('');
+        };
+        [aEl, bEl, tEl].forEach((e) => e.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      // 6. PROPORTION CALCULATOR (A / B = C / D)
+      if (slug === 'proportion-calculator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>A</span>
+              <input type="number" step="any" value="3" data-pr-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>B</span>
+              <input type="number" step="any" value="4" data-pr-b class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>C</span>
+              <input type="number" step="any" value="9" data-pr-c class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>D (leave 1 blank to solve)</span>
+              <input type="number" step="any" value="" placeholder="x" data-pr-d class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-pr-out></div>
+        `;
+        const els = ['a', 'b', 'c', 'd'].map((k) => container.querySelector<HTMLInputElement>(`[data-pr-${k}]`)!);
+        const outEl = container.querySelector<HTMLElement>('[data-pr-out]')!;
+        const render = () => {
+          const vals = els.map((e) => (e.value.trim() === '' ? null : Number(e.value)));
+          const blanks = vals.filter((v) => v === null).length;
+          if (blanks !== 1) {
+            outEl.innerHTML = cardHtml('Instruction', blanks === 0 ? 'Clear any 1 field (A, B, C, or D) to solve it.' : 'Enter 3 values and leave exactly 1 blank.', true);
+            return;
+          }
+          const idx = vals.indexOf(null);
+          const [a, b, c, d] = vals;
+          let solved = NaN;
+          let formula = '';
+          if (idx === 0 && d) { solved = (b! * c!) / d; formula = `A = (B × C) / D = (${b} × ${c}) / ${d}`; }
+          if (idx === 1 && c) { solved = (a! * d!) / c; formula = `B = (A × D) / C = (${a} × ${d}) / ${c}`; }
+          if (idx === 2 && b) { solved = (a! * d!) / b; formula = `C = (A × D) / B = (${a} × ${d}) / ${b}`; }
+          if (idx === 3 && a) { solved = (b! * c!) / a; formula = `D = (B × C) / A = (${b} × ${c}) / ${a}`; }
+          const label = ['A', 'B', 'C', 'D'][idx];
+          outEl.innerHTML =
+            cardHtml(`Solved ${label}`, Number.isFinite(solved) ? String(Number(solved.toPrecision(10))) : 'Undefined (division by 0)', true) +
+            cardHtml('Cross-Multiplication', formula || '—');
+        };
+        els.forEach((e) => e.addEventListener('input', render));
+        render();
+        return;
+      }
+
+      // 7. AVERAGE CALCULATOR
+      if (slug === 'average-calculator') {
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Numbers (comma, space, or newline separated)</span>
+            <textarea rows="3" data-av-in class="w-full rounded-lg border border-line bg-surface p-3 text-sm text-ink font-mono">12, 15, 18, 22, 22, 25, 31, 35</textarea>
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-av-out></div>
+        `;
+        const inEl = container.querySelector<HTMLTextAreaElement>('[data-av-in]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-av-out]')!;
+        const render = () => {
+          const nums = inEl.value.split(/[\s,;]+/).map(Number).filter((n) => Number.isFinite(n));
+          if (!nums.length) {
+            outEl.innerHTML = cardHtml('Status', 'Enter at least 1 valid number', true);
+            return;
+          }
+          const sorted = [...nums].sort((a, b) => a - b);
+          const n = nums.length;
+          const sum = nums.reduce((s, x) => s + x, 0);
+          const mean = sum / n;
+          const mid = Math.floor(n / 2);
+          const median = n % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+          const counts = new Map<number, number>();
+          let maxF = 0;
+          nums.forEach((x) => { const c = (counts.get(x) || 0) + 1; counts.set(x, c); if (c > maxF) maxF = c; });
+          const modes = maxF > 1 ? [...counts.entries()].filter(([, c]) => c === maxF).map(([v]) => v).join(', ') : 'None';
+          const popVar = nums.reduce((s, x) => s + (x - mean) ** 2, 0) / n;
+          const sampVar = n > 1 ? nums.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1) : 0;
+          const fmt = (x: number) => String(Number(x.toPrecision(8)));
+          outEl.innerHTML = [
+            cardHtml('Arithmetic Mean', fmt(mean), true),
+            cardHtml('Median', fmt(median)),
+            cardHtml('Mode', modes),
+            cardHtml('Sum / Count', `${fmt(sum)} / ${n}`),
+            cardHtml('Min / Max', `${sorted[0]} / ${sorted[n - 1]}`),
+            cardHtml('Range', fmt(sorted[n - 1] - sorted[0])),
+            cardHtml('Std Dev (Sample)', fmt(Math.sqrt(sampVar))),
+            cardHtml('Std Dev (Pop.)', fmt(Math.sqrt(popVar)))
+          ].join('');
+        };
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 8. WEIGHTED AVERAGE
+      if (slug === 'weighted-average') {
+        const rows: { val: number; wt: number }[] = [
+          { val: 88, wt: 20 },
+          { val: 94, wt: 30 },
+          { val: 91, wt: 50 }
+        ];
+        container.innerHTML = `
+          <div class="space-y-2" data-wa-rows></div>
+          <button type="button" data-wa-add class="sk-btn px-3 py-1.5 text-xs rounded-lg">+ Add Row</button>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-wa-out></div>
+        `;
+        const rowsEl = container.querySelector<HTMLElement>('[data-wa-rows]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-wa-out]')!;
+        const compute = () => {
+          let wSum = 0;
+          let wtTotal = 0;
+          let plainSum = 0;
+          rows.forEach((r) => {
+            if (Number.isFinite(r.val) && Number.isFinite(r.wt)) {
+              wSum += r.val * r.wt;
+              wtTotal += r.wt;
+              plainSum += r.val;
+            }
+          });
+          const wMean = wtTotal !== 0 ? wSum / wtTotal : NaN;
+          const uMean = rows.length ? plainSum / rows.length : NaN;
+          outEl.innerHTML = [
+            cardHtml('Weighted Average', Number.isFinite(wMean) ? wMean.toFixed(4).replace(/\.?0+$/, '') : 'Total weight = 0', true),
+            cardHtml('Total Weight', String(Number(wtTotal.toPrecision(8)))),
+            cardHtml('Unweighted Mean', Number.isFinite(uMean) ? uMean.toFixed(4).replace(/\.?0+$/, '') : '—')
+          ].join('');
+        };
+        const renderRows = () => {
+          rowsEl.innerHTML = rows
+            .map((r, i) => `<div class="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
+              <input type="number" step="any" data-wa-v="${i}" value="${r.val}" placeholder="Value" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink font-mono" />
+              <input type="number" step="any" data-wa-w="${i}" value="${r.wt}" placeholder="Weight" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink font-mono" />
+              <button type="button" data-wa-del="${i}" class="sk-btn px-2.5 py-1.5 text-xs rounded-lg">✕</button>
+            </div>`)
+            .join('');
+          compute();
+        };
+        rowsEl.addEventListener('input', (e) => {
+          const inp = e.target as HTMLInputElement;
+          if (inp.dataset.waV !== undefined) rows[Number(inp.dataset.waV)].val = Number(inp.value);
+          if (inp.dataset.waW !== undefined) rows[Number(inp.dataset.waW)].wt = Number(inp.value);
+          compute();
+        });
+        rowsEl.addEventListener('click', (e) => {
+          const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-wa-del]');
+          if (!btn || rows.length <= 1) return;
+          rows.splice(Number(btn.dataset.waDel), 1);
+          renderRows();
+        });
+        container.querySelector('[data-wa-add]')!.addEventListener('click', () => {
+          rows.push({ val: 85, wt: 10 });
+          renderRows();
+        });
+        renderRows();
+        return;
+      }
+
+      // 9. PRIME CHECKER
+      if (slug === 'prime-checker') {
+        const isPrime = (n: number): boolean => {
+          if (n < 2 || !Number.isInteger(n)) return false;
+          if (n === 2 || n === 3) return true;
+          if (n % 2 === 0 || n % 3 === 0) return false;
+          for (let i = 5; i * i <= n; i += 6) {
+            if (n % i === 0 || n % (i + 2) === 0) return false;
+          }
+          return true;
+        };
+        const factorize = (n: number): string => {
+          if (n < 2) return String(n);
+          const parts: string[] = [];
+          let rem = n;
+          for (let d = 2; d * d <= rem; d++) {
+            let count = 0;
+            while (rem % d === 0) {
+              rem /= d;
+              count++;
+            }
+            if (count) parts.push(count > 1 ? `${d}^${count}` : `${d}`);
+          }
+          if (rem > 1) parts.push(`${rem}`);
+          return parts.join(' × ');
+        };
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Positive Integer (up to 10¹²)</span>
+            <input type="number" step="1" min="0" max="1000000000000" value="360" data-pm-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" data-pm-out></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-pm-in]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-pm-out]')!;
+        const render = () => {
+          const n = Math.floor(Number(inEl.value));
+          if (!Number.isFinite(n) || n < 0 || n > 1e12) {
+            outEl.innerHTML = cardHtml('Status', 'Enter an integer between 0 and 10¹²', true);
+            return;
+          }
+          const prime = isPrime(n);
+          let nextP = Math.max(2, n + 1);
+          while (!isPrime(nextP)) nextP++;
+          let prevP: string = 'None';
+          for (let p = n - 1; p >= 2; p--) {
+            if (isPrime(p)) { prevP = String(p); break; }
+          }
+          outEl.innerHTML = [
+            cardHtml('Classification', n < 2 ? 'Neither prime nor composite' : prime ? 'Prime Number' : 'Composite Number', true),
+            cardHtml('Prime Factorization', n < 2 ? String(n) : factorize(n)),
+            cardHtml('Previous Prime', prevP),
+            cardHtml('Next Prime', String(nextP))
+          ].join('');
+        };
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 10. GCD & LCM CALCULATOR
+      if (slug === 'gcd-lcm') {
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Integers (comma or space separated)</span>
+            <input type="text" value="48, 180, 72" data-gl-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-gl-out></div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-gl-in]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-gl-out]')!;
+        const render = () => {
+          const parts = inEl.value.split(/[\s,;]+/).filter(Boolean);
+          try {
+            const nums = parts.map((p) => {
+              const bi = BigInt(p);
+              return bi < 0n ? -bi : bi;
+            });
+            if (!nums.length) throw new Error('empty');
+            const g = nums.reduce((acc, v) => gcdBig(acc, v));
+            const l = nums.reduce((acc, v) => (acc === 0n || v === 0n ? 0n : (acc / gcdBig(acc, v)) * v));
+            outEl.innerHTML = [
+              cardHtml('Greatest Common Divisor (GCD)', g.toString(), true),
+              cardHtml('Least Common Multiple (LCM)', l.toString()),
+              cardHtml('Coprime?', g === 1n ? 'Yes (GCD = 1)' : `No (divisible by ${g})`)
+            ].join('');
+          } catch {
+            outEl.innerHTML = cardHtml('Status', 'Enter valid integers', true);
+          }
+        };
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 11. FACTORIAL CALCULATOR
+      if (slug === 'factorial-calculator') {
+        container.innerHTML = `
+          <label class="block space-y-1 text-xs font-medium text-ink"><span>Non-negative Integer n (0 – 1500)</span>
+            <input type="number" min="0" max="1500" step="1" value="25" data-fc-in class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-fc-stats></div>
+          <div class="rounded-xl border border-line bg-surface-raised/60 p-3">
+            <div class="text-[11px] uppercase tracking-wider font-medium text-ink-muted mb-1">Exact Value (n!)</div>
+            <pre data-fc-exact class="text-xs sm:text-sm font-mono text-ink whitespace-pre-wrap break-all max-h-48 overflow-y-auto"></pre>
+          </div>
+        `;
+        const inEl = container.querySelector<HTMLInputElement>('[data-fc-in]')!;
+        const statsEl = container.querySelector<HTMLElement>('[data-fc-stats]')!;
+        const exactEl = container.querySelector<HTMLElement>('[data-fc-exact]')!;
+        const render = () => {
+          const n = Math.floor(Number(inEl.value));
+          if (!Number.isInteger(n) || n < 0 || n > 1500) {
+            statsEl.innerHTML = cardHtml('Error', 'Enter an integer from 0 to 1500', true);
+            exactEl.textContent = '';
+            return;
+          }
+          let res = 1n;
+          for (let i = 2n; i <= BigInt(n); i++) res *= i;
+          const str = res.toString();
+          let zeros = 0;
+          for (let d = 5; Math.floor(n / d) > 0; d *= 5) zeros += Math.floor(n / d);
+          const sci = str.length > 1 ? `${str[0]}.${str.slice(1, 7)} × 10^${str.length - 1}` : str;
+          statsEl.innerHTML = [
+            cardHtml('Scientific Notation', sci, true),
+            cardHtml('Total Digits', str.length.toLocaleString()),
+            cardHtml('Trailing Zeros', zeros.toLocaleString())
+          ].join('');
+          exactEl.textContent = str;
+        };
+        inEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 12. MODULO CALCULATOR
+      if (slug === 'modulo-calculator') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Dividend (a)</span>
+              <input type="number" step="any" value="137" data-md-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>Divisor (n)</span>
+              <input type="number" step="any" value="11" data-md-n class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-md-out></div>
+        `;
+        const aEl = container.querySelector<HTMLInputElement>('[data-md-a]')!;
+        const nEl = container.querySelector<HTMLInputElement>('[data-md-n]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-md-out]')!;
+        const render = () => {
+          const a = Number(aEl.value);
+          const n = Number(nEl.value);
+          if (!Number.isFinite(a) || !Number.isFinite(n) || n === 0) {
+            outEl.innerHTML = cardHtml('Result', 'Divisor cannot be 0', true);
+            return;
+          }
+          const eucMod = ((a % n) + Math.abs(n)) % Math.abs(n);
+          const eucQ = Math.floor((a - eucMod) / n);
+          const truncRem = a % n;
+          outEl.innerHTML = [
+            cardHtml('Euclidean Remainder (a mod n)', String(Number(eucMod.toPrecision(10))), true),
+            cardHtml('Integer Quotient', String(eucQ)),
+            cardHtml('Identity Check', `${a} = ${eucQ} × ${n} + ${Number(eucMod.toPrecision(8))}` + (truncRem !== eucMod ? ` (trunc rem: ${truncRem})` : ''))
+          ].join('');
+        };
+        aEl.addEventListener('input', render);
+        nEl.addEventListener('input', render);
+        render();
+        return;
+      }
+
+      // 13. QUADRATIC SOLVER (ax^2 + bx + c = 0)
+      if (slug === 'quadratic-solver') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>a (x² coeff)</span>
+              <input type="number" step="any" value="2" data-qd-a class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>b (x coeff)</span>
+              <input type="number" step="any" value="-5" data-qd-b class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+            <label class="block space-y-1 text-xs font-medium text-ink"><span>c (constant)</span>
+              <input type="number" step="any" value="2" data-qd-c class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink font-mono" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" data-qd-out></div>
+        `;
+        const aEl = container.querySelector<HTMLInputElement>('[data-qd-a]')!;
+        const bEl = container.querySelector<HTMLInputElement>('[data-qd-b]')!;
+        const cEl = container.querySelector<HTMLInputElement>('[data-qd-c]')!;
+        const outEl = container.querySelector<HTMLElement>('[data-qd-out]')!;
+        const fmt = (x: number) => String(Number(x.toPrecision(7)));
+        const render = () => {
+          const a = Number(aEl.value);
+          const b = Number(bEl.value);
+          const c = Number(cEl.value);
+          if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return;
+          if (a === 0) {
+            const root = b !== 0 ? fmt(-c / b) : 'No unique solution';
+            outEl.innerHTML = [
+              cardHtml('Linear Root (a = 0)', root, true),
+              cardHtml('Equation Type', 'Linear (bx + c = 0)')
+            ].join('');
+            return;
+          }
+          const disc = b * b - 4 * a * c;
+          const vx = -b / (2 * a);
+          const vy = a * vx * vx + b * vx + c;
+          let r1 = '';
+          let r2 = '';
+          let kind = '';
+          if (disc > 0) {
+            const s = Math.sqrt(disc);
+            r1 = fmt((-b + s) / (2 * a));
+            r2 = fmt((-b - s) / (2 * a));
+            kind = 'Two distinct real roots';
+          } else if (disc === 0) {
+            r1 = fmt(vx);
+            r2 = r1;
+            kind = 'One repeated real root';
+          } else {
+            const real = fmt(-b / (2 * a));
+            const imag = fmt(Math.sqrt(-disc) / (2 * a));
+            r1 = `${real} + ${imag}i`;
+            r2 = `${real} - ${imag}i`;
+            kind = 'Two complex conjugate roots';
+          }
+          outEl.innerHTML = [
+            cardHtml('Root x₁', r1, true),
+            cardHtml('Root x₂', r2, true),
+            cardHtml('Discriminant (Δ)', `${fmt(disc)} (${kind})`),
+            cardHtml('Vertex (h, k)', `(${fmt(vx)}, ${fmt(vy)})`)
+          ].join('');
+        };
+        [aEl, bEl, cEl].forEach((e) => e.addEventListener('input', render));
+        render();
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', initUtilMath);
+  if (document.readyState !== 'loading') initUtilMath();
+</script>

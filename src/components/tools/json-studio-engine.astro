@@ -1,0 +1,678 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+
+const isDiff = slug === 'json-diff';
+const isViewer = slug === 'json-viewer';
+const isStudio = slug === 'json-studio';
+const isValidator = slug === 'json-validator';
+const isYaml = slug === 'yaml-json' || slug === 'yaml-formatter';
+const isPath = slug === 'json-path';
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-json-workspace data-slug={slug}>
+  <!-- Header controls -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-line text-xs">
+    <div class="flex flex-wrap items-center gap-2.5 text-ink">
+      <label class="sk-btn py-1.5 px-3 cursor-pointer">
+        Upload File
+        <input type="file" accept=".json,.yaml,.yml,.txt" data-jn-file class="hidden" />
+      </label>
+
+      {(slug === 'json-formatter' || isStudio) && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Indent:</span>
+          <select data-jn-indent class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="2">2 spaces</option>
+            <option value="4">4 spaces</option>
+            <option value="tab">Tab</option>
+            <option value="0">Minify (0)</option>
+          </select>
+        </label>
+      )}
+
+      {slug === 'json-sort-keys' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Order:</span>
+          <select data-jn-sort-dir class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value="asc">Keys A &rarr; Z</option>
+            <option value="desc">Keys Z &rarr; A</option>
+          </select>
+        </label>
+      )}
+
+      {(slug === 'json-flatten' || slug === 'json-unflatten') && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Separator:</span>
+          <input type="text" data-jn-sep value="." class="w-12 px-2 py-1 rounded-lg border border-border-line text-xs font-mono text-center" />
+        </label>
+      )}
+
+      {slug === 'json-schema' && (
+        <div class="flex flex-wrap items-center gap-3">
+          <input type="text" data-jn-root value="RootSchema" class="w-32 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" placeholder="Schema title" />
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-jn-opt="required" checked class="rounded" /> Mark required</label>
+        </div>
+      )}
+
+      {slug === 'json-to-typescript' && (
+        <div class="flex flex-wrap items-center gap-3">
+          <input type="text" data-jn-root value="Root" class="w-28 px-2.5 py-1 rounded-lg border border-border-line text-xs font-mono" placeholder="Root name" />
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-jn-opt="exportTs" checked class="rounded" /> Include export</label>
+        </div>
+      )}
+
+      {slug === 'json-to-csv' && (
+        <label class="inline-flex items-center gap-1.5">
+          <span class="text-slate-muted font-semibold">Delimiter:</span>
+          <select data-jn-csv-delim class="px-2 py-1 rounded-lg border border-border-line bg-card text-xs">
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="	">Tab (\t)</option>
+          </select>
+        </label>
+      )}
+
+      {slug === 'json-escape' && (
+        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-jn-opt="wrapQuotes" checked class="rounded" /> Wrap outer quotes</label>
+      )}
+
+      {isYaml && (
+        <div class="inline-flex rounded-lg border border-border-line p-0.5 bg-page/60">
+          <button type="button" data-jn-yaml-dir="yaml2json" class="px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer">YAML &rarr; JSON</button>
+          <button type="button" data-jn-yaml-dir="json2yaml" class="px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer">JSON &rarr; YAML</button>
+        </div>
+      )}
+
+      <span class="font-mono text-xs" data-jn-status></span>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <button type="button" data-jn-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+      <button type="button" data-jn-clear class="text-slate-muted hover:text-ink cursor-pointer">Clear</button>
+    </div>
+  </div>
+
+  {isStudio && (
+    <div class="flex flex-wrap gap-1.5 rounded-xl border border-border-line p-1 bg-page/60 text-xs">
+      <button type="button" data-jn-tab="format" class="px-3 py-1.5 rounded-lg bg-card font-semibold text-ink shadow-xs cursor-pointer">Format</button>
+      <button type="button" data-jn-tab="tree" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">Tree Viewer</button>
+      <button type="button" data-jn-tab="path" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">JSONPath</button>
+      <button type="button" data-jn-tab="schema" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">Schema</button>
+      <button type="button" data-jn-tab="ts" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">TypeScript</button>
+      <button type="button" data-jn-tab="yaml" class="px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer">YAML</button>
+    </div>
+  )}
+
+  {(isPath || isStudio) && (
+    <div class={`flex flex-wrap items-center gap-2 text-xs ${isStudio ? 'hidden' : ''}`} data-jn-path-bar>
+      <span class="font-semibold text-slate-muted">JSONPath:</span>
+      <input type="text" data-jn-path-expr value="$.store.books[*].title" class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-border-line font-mono text-xs focus:outline-hidden focus:border-brand" placeholder="e.g. $.items[?(@.price<20)].name" />
+      <button type="button" data-jn-path-preset="$.store.books[*].title" class="px-2 py-1 rounded border border-border-line bg-page/60 hover:text-brand cursor-pointer font-mono">[*].title</button>
+      <button type="button" data-jn-path-preset="$.store.books[?(@.price<15)]" class="px-2 py-1 rounded border border-border-line bg-page/60 hover:text-brand cursor-pointer font-mono">price&lt;15</button>
+      <button type="button" data-jn-path-preset="$..author" class="px-2 py-1 rounded border border-border-line bg-page/60 hover:text-brand cursor-pointer font-mono">..author</button>
+    </div>
+  )}
+
+  {isDiff ? (
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-muted mb-1.5">Left JSON (Base)</label>
+          <textarea data-jn-left rows="10" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste original JSON..."></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-muted mb-1.5">Right JSON (Modified)</label>
+          <textarea data-jn-right rows="10" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste modified JSON..."></textarea>
+        </div>
+      </div>
+      <div data-jn-diff-out class="rounded-xl border border-border-line bg-page/45 p-3.5 text-xs space-y-2"></div>
+    </div>
+  ) : (
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div>
+        <div class="flex items-center justify-between mb-1.5 text-xs">
+          <span class="font-semibold text-slate-muted">{isYaml ? 'Source' : 'JSON Input'}</span>
+          <span class="font-mono text-slate-muted" data-jn-in-bytes>0 B</span>
+        </div>
+        <textarea data-jn-input rows="13" class="w-full p-3 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand" placeholder="Paste JSON or YAML here..."></textarea>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5 text-xs">
+          <span class="font-semibold text-slate-muted" data-jn-out-label>
+            {isViewer ? 'Interactive Tree' : isValidator ? 'Validation Diagnostics' : 'Result'}
+          </span>
+          <div class="flex items-center gap-2.5">
+            {isViewer && (
+              <>
+                <button type="button" data-jn-expand class="text-slate-muted hover:text-ink cursor-pointer">Expand</button>
+                <button type="button" data-jn-collapse class="text-slate-muted hover:text-ink cursor-pointer">Collapse</button>
+              </>
+            )}
+            <button type="button" data-jn-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+            <button type="button" data-jn-dl class="text-slate-muted hover:text-ink cursor-pointer">Download</button>
+          </div>
+        </div>
+
+        <textarea
+          data-jn-output
+          rows="13"
+          readonly
+          class={`w-full p-3 rounded-xl border border-border-line bg-page/60 text-xs font-mono focus:outline-hidden ${isViewer || isValidator ? 'hidden' : ''}`}
+          placeholder="Output appears here..."
+        ></textarea>
+
+        <div
+          data-jn-panel
+          class={`min-h-[300px] max-h-[440px] overflow-auto p-3.5 rounded-xl border border-border-line bg-page/45 text-xs font-mono ${isViewer || isValidator ? '' : 'hidden'}`}
+        ></div>
+      </div>
+    </div>
+  )}
+</div>
+
+<script>
+  import {
+    validateJsonWithLocation,
+    sortJsonKeys,
+    flattenJson,
+    unflattenJson,
+    diffJson,
+    inferJsonSchema,
+    jsonToTypeScript,
+    jsonToTabular,
+    evaluateJsonPath,
+    jsonToYaml,
+    yamlToJson
+  } from '../../utils/jsonTools';
+  import { serializeCsv } from '../../utils/csv';
+
+  const SAMPLE_JSON = JSON.stringify(
+    {
+      store: {
+        name: 'Campus Books',
+        open: true,
+        books: [
+          { id: 1, title: 'Linear Algebra Done Right', author: 'Sheldon Axler', price: 34.5, inStock: true },
+          { id: 2, title: 'Clean Code', author: 'Robert Martin', price: 29.0, inStock: true },
+          { id: 3, title: 'Designing Data-Intensive Applications', author: 'Martin Kleppmann', price: 42.99, inStock: false }
+        ]
+      }
+    },
+    null,
+    2
+  );
+
+  const SAMPLE_FLAT = JSON.stringify(
+    {
+      'user.id': 42,
+      'user.profile.name': 'Maya Patel',
+      'user.profile.email': 'maya@example.edu',
+      'user.tags.0': 'cs',
+      'user.tags.1': 'math'
+    },
+    null,
+    2
+  );
+
+  const SAMPLE_YAML = `name: studentkit-api
+version: 2.0
+features:
+  clientSide: true
+  offlineReady: true
+maintainers:
+  - name: Alex
+    role: lead
+  - name: Priya
+    role: design`;
+
+  const SAMPLE_LEFT = JSON.stringify({ z: 1, a: 'hello', nested: { count: 10, items: ['a', 'b'] } }, null, 2);
+  const SAMPLE_RIGHT = JSON.stringify({ a: 'hello', z: 2, addedKey: true, nested: { items: ['a', 'c'], count: 10 } }, null, 2);
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  function renderTreeHtml(val: unknown, keyLabel?: string, path = '$', defaultOpen = true): string {
+    const keyHtml = keyLabel !== undefined ? `<span class="text-brand font-semibold">"${esc(keyLabel)}"</span><span class="text-slate-muted">: </span>` : '';
+    if (val === null) return `<div class="py-0.5 pl-4">${keyHtml}<span class="text-slate-muted italic">null</span></div>`;
+    if (typeof val === 'boolean') return `<div class="py-0.5 pl-4">${keyHtml}<span class="text-purple-700 dark:text-purple-400">${val}</span></div>`;
+    if (typeof val === 'number') return `<div class="py-0.5 pl-4">${keyHtml}<span class="text-sky-700 dark:text-sky-400">${val}</span></div>`;
+    if (typeof val === 'string') return `<div class="py-0.5 pl-4">${keyHtml}<span class="text-emerald-700 dark:text-emerald-400">"${esc(val)}"</span></div>`;
+
+    const isArr = Array.isArray(val);
+    const entries = isArr ? val.map((v, i) => [String(i), v] as const) : Object.entries(val as Record<string, unknown>);
+    const braceOpen = isArr ? '[' : '{';
+    const braceClose = isArr ? ']' : '}';
+
+    if (entries.length === 0) {
+      return `<div class="py-0.5 pl-4">${keyHtml}<span class="text-slate-muted">${braceOpen}${braceClose}</span></div>`;
+    }
+
+    return `
+      <details ${defaultOpen ? 'open' : ''} class="pl-4">
+        <summary class="cursor-pointer select-none py-0.5 hover:bg-card/80 rounded px-1 -ml-1">
+          ${keyHtml}<span class="text-slate-muted">${braceOpen} <span class="text-[10px]">${entries.length} ${isArr ? 'items' : 'keys'}</span></span>
+        </summary>
+        <div class="border-l border-border-line/80 ml-1">
+          ${entries
+            .map(([k, child]) =>
+              renderTreeHtml(
+                child,
+                isArr ? undefined : k,
+                isArr ? `${path}[${k}]` : `${path}.${k}`,
+                defaultOpen
+              )
+            )
+            .join('')}
+        </div>
+        <div class="text-slate-muted pl-1">${braceClose}</div>
+      </details>`;
+  }
+
+  const initJsonTools = () => {
+    document.querySelectorAll<HTMLElement>('[data-json-workspace]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'json-formatter';
+      const isStudio = slug === 'json-studio';
+      const isViewer = slug === 'json-viewer';
+      const isPath = slug === 'json-path';
+      const input = root.querySelector<HTMLTextAreaElement>('[data-jn-input]');
+      const output = root.querySelector<HTMLTextAreaElement>('[data-jn-output]');
+      const panel = root.querySelector<HTMLElement>('[data-jn-panel]');
+      const statusEl = root.querySelector<HTMLElement>('[data-jn-status]');
+      const bytesEl = root.querySelector<HTMLElement>('[data-jn-in-bytes]');
+      const outLabelEl = root.querySelector<HTMLElement>('[data-jn-out-label]');
+      const fileEl = root.querySelector<HTMLInputElement>('[data-jn-file]');
+      const sampleBtn = root.querySelector<HTMLButtonElement>('[data-jn-sample]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-jn-clear]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-jn-copy]');
+      const dlBtn = root.querySelector<HTMLButtonElement>('[data-jn-dl]');
+
+      const leftEl = root.querySelector<HTMLTextAreaElement>('[data-jn-left]');
+      const rightEl = root.querySelector<HTMLTextAreaElement>('[data-jn-right]');
+      const diffOutEl = root.querySelector<HTMLElement>('[data-jn-diff-out]');
+      const pathBar = root.querySelector<HTMLElement>('[data-jn-path-bar]');
+      const pathExprEl = root.querySelector<HTMLInputElement>('[data-jn-path-expr]');
+
+      let studioTab = 'format';
+      let yamlDir: 'yaml2json' | 'json2yaml' = 'yaml2json';
+      let lastOutText = '';
+      let lastExt = slug === 'json-to-csv' ? 'csv' : slug === 'json-to-typescript' ? 'ts' : 'json';
+
+      const opt = (name: string) => Boolean(root.querySelector<HTMLInputElement>(`[data-jn-opt="${name}"]`)?.checked);
+      const selVal = (attr: string) => root.querySelector<HTMLSelectElement | HTMLInputElement>(`[${attr}]`)?.value || '';
+
+      const setPanelMode = (showPanel: boolean) => {
+        output?.classList.toggle('hidden', showPanel);
+        panel?.classList.toggle('hidden', !showPanel);
+      };
+
+      const renderDiff = () => {
+        if (!leftEl || !rightEl || !diffOutEl) return;
+        const lRes = validateJsonWithLocation(leftEl.value);
+        const rRes = validateJsonWithLocation(rightEl.value);
+        if (!leftEl.value.trim() && !rightEl.value.trim()) {
+          diffOutEl.innerHTML = '<div class="text-slate-muted">Paste two JSON objects or click Sample to compare.</div>';
+          return;
+        }
+        if (!lRes.valid || !rRes.valid) {
+          diffOutEl.innerHTML = `<div class="text-red-600 font-semibold">${!lRes.valid ? `Left invalid: ${esc(lRes.error || '')}` : `Right invalid: ${esc(rRes.error || '')}`}</div>`;
+          return;
+        }
+        const entries = diffJson(lRes.data, rRes.data);
+        if (!entries.length) {
+          diffOutEl.innerHTML = '<div class="text-emerald-700 dark:text-emerald-400 font-semibold">Structurally identical (key order ignored).</div>';
+          if (statusEl) statusEl.textContent = '0 differences';
+          return;
+        }
+        if (statusEl) statusEl.textContent = `${entries.length} difference(s)`;
+        diffOutEl.innerHTML = entries
+          .map((d) => {
+            const badge =
+              d.type === 'added'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                : d.type === 'removed'
+                  ? 'bg-red-500/15 text-red-700 dark:text-red-400'
+                  : 'bg-amber-500/15 text-amber-800 dark:text-amber-300';
+            return `<div class="rounded-lg border border-border-line bg-card p-2.5 flex flex-wrap items-start justify-between gap-2 font-mono">
+              <div>
+                <span class="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold ${badge} mr-2">${d.type}</span>
+                <span class="text-ink font-semibold">${esc(d.path)}</span>
+              </div>
+              <div class="text-[11px] text-slate-muted">
+                ${d.type !== 'added' ? `<span class="text-red-600 line-through mr-2">${esc(JSON.stringify(d.left))}</span>` : ''}
+                ${d.type !== 'removed' ? `<span class="text-emerald-700 dark:text-emerald-400">${esc(JSON.stringify(d.right))}</span>` : ''}
+              </div>
+            </div>`;
+          })
+          .join('');
+      };
+
+      const render = () => {
+        if (slug === 'json-diff') {
+          renderDiff();
+          return;
+        }
+        if (!input || !output || !panel) return;
+        const raw = input.value;
+        if (bytesEl) bytesEl.textContent = `${new Blob([raw]).size} B`;
+
+        if (slug === 'json-escape') {
+          setPanelMode(false);
+          const escaped = JSON.stringify(raw);
+          lastOutText = opt('wrapQuotes') ? escaped : escaped.slice(1, -1);
+          output.value = lastOutText;
+          lastExt = 'txt';
+          return;
+        }
+
+        if (slug === 'json-unescape') {
+          setPanelMode(false);
+          try {
+            const normalized = raw.trim().startsWith('"') ? raw.trim() : `"${raw}"`;
+            lastOutText = String(JSON.parse(normalized));
+            output.value = lastOutText;
+            if (statusEl) statusEl.textContent = 'Valid string';
+          } catch (e) {
+            output.value = e instanceof Error ? e.message : 'Invalid escaped string';
+            if (statusEl) statusEl.textContent = 'Invalid escape';
+          }
+          lastExt = 'txt';
+          return;
+        }
+
+        if ((slug === 'yaml-json' || slug === 'yaml-formatter') && yamlDir === 'yaml2json') {
+          setPanelMode(false);
+          if (!raw.trim()) {
+            output.value = '';
+            lastOutText = '';
+            return;
+          }
+          try {
+            const obj = yamlToJson(raw);
+            lastOutText = JSON.stringify(obj, null, 2);
+            output.value = lastOutText;
+            lastExt = 'json';
+            if (statusEl) {
+              statusEl.textContent = 'Valid YAML';
+              statusEl.className = 'font-mono text-xs text-emerald-700 dark:text-emerald-400 font-semibold';
+            }
+          } catch (e) {
+            output.value = e instanceof Error ? e.message : 'YAML parse error';
+            if (statusEl) {
+              statusEl.textContent = 'YAML Error';
+              statusEl.className = 'font-mono text-xs text-red-600 font-semibold';
+            }
+          }
+          return;
+        }
+
+        // Parse JSON for all other tools
+        const res = validateJsonWithLocation(raw);
+        if (statusEl) {
+          if (!raw.trim()) {
+            statusEl.textContent = '';
+          } else if (res.valid) {
+            statusEl.textContent = 'Valid JSON';
+            statusEl.className = 'font-mono text-xs text-emerald-700 dark:text-emerald-400 font-semibold';
+          } else {
+            statusEl.textContent = `Invalid JSON${res.line ? ` (Line ${res.line}, Col ${res.column})` : ''}`;
+            statusEl.className = 'font-mono text-xs text-red-600 font-semibold';
+          }
+        }
+
+        const activeMode = isStudio ? studioTab : slug;
+
+        if (activeMode === 'json-validator') {
+          setPanelMode(true);
+          if (!raw.trim()) {
+            panel.innerHTML = '<div class="text-slate-muted">Paste JSON on the left to inspect syntax validity.</div>';
+            return;
+          }
+          if (res.valid) {
+            const typeLabel = Array.isArray(res.data) ? `Array (${res.data.length} items)` : typeof res.data;
+            panel.innerHTML = `<div class="text-emerald-700 dark:text-emerald-400 font-semibold mb-2">Valid JSON (${typeLabel})</div><pre class="whitespace-pre-wrap text-ink">${esc(JSON.stringify(res.data, null, 2).slice(0, 1200))}</pre>`;
+            lastOutText = JSON.stringify(res.data, null, 2);
+          } else {
+            panel.innerHTML = `
+              <div class="text-red-600 font-semibold mb-2">Syntax Error${res.line ? ` at Line ${res.line}, Column ${res.column}` : ''}</div>
+              <div class="text-ink mb-3">${esc(res.error || '')}</div>
+              ${res.snippet ? `<pre class="p-2.5 rounded-lg border border-red-500/30 bg-card text-red-700 dark:text-red-300 overflow-x-auto">${esc(res.snippet)}</pre>` : ''}`;
+          }
+          return;
+        }
+
+        if (!res.valid) {
+          setPanelMode(false);
+          output.value = raw.trim() ? `Error${res.line ? ` (Line ${res.line}, Col ${res.column})` : ''}: ${res.error}` : '';
+          lastOutText = '';
+          return;
+        }
+
+        const data = res.data;
+
+        if (activeMode === 'json-viewer' || activeMode === 'tree') {
+          setPanelMode(true);
+          panel.innerHTML = renderTreeHtml(data, undefined, '$', true);
+          lastOutText = JSON.stringify(data, null, 2);
+          if (outLabelEl) outLabelEl.textContent = 'Interactive Tree';
+          return;
+        }
+
+        setPanelMode(false);
+        if (outLabelEl) outLabelEl.textContent = 'Result';
+
+        if (activeMode === 'json-minifier') {
+          lastOutText = JSON.stringify(data);
+          const origBytes = new Blob([raw]).size || 1;
+          const minBytes = new Blob([lastOutText]).size;
+          const pct = Math.max(0, Math.round(((origBytes - minBytes) / origBytes) * 100));
+          if (statusEl) statusEl.textContent = `Saved ${origBytes - minBytes} B (${pct}%)`;
+          output.value = lastOutText;
+          lastExt = 'json';
+          return;
+        }
+
+        if (activeMode === 'json-sort-keys') {
+          const desc = selVal('data-jn-sort-dir') === 'desc';
+          lastOutText = JSON.stringify(sortJsonKeys(data, desc), null, 2);
+          output.value = lastOutText;
+          lastExt = 'json';
+          return;
+        }
+
+        if (activeMode === 'json-flatten') {
+          const sep = selVal('data-jn-sep') || '.';
+          lastOutText = JSON.stringify(flattenJson(data, sep), null, 2);
+          output.value = lastOutText;
+          lastExt = 'json';
+          return;
+        }
+
+        if (activeMode === 'json-unflatten') {
+          const sep = selVal('data-jn-sep') || '.';
+          if (data && typeof data === 'object' && !Array.isArray(data)) {
+            lastOutText = JSON.stringify(unflattenJson(data as Record<string, unknown>, sep), null, 2);
+          } else {
+            lastOutText = 'Unflatten expects a flat JSON object of key/value pairs.';
+          }
+          output.value = lastOutText;
+          lastExt = 'json';
+          return;
+        }
+
+        if (activeMode === 'json-schema' || activeMode === 'schema') {
+          const title = selVal('data-jn-root').trim() || 'RootSchema';
+          lastOutText = JSON.stringify(inferJsonSchema(data, title, opt('required')), null, 2);
+          output.value = lastOutText;
+          lastExt = 'schema.json';
+          return;
+        }
+
+        if (activeMode === 'json-to-typescript' || activeMode === 'ts') {
+          const rootName = selVal('data-jn-root').trim() || 'Root';
+          lastOutText = jsonToTypeScript(data, rootName, opt('exportTs'));
+          output.value = lastOutText;
+          lastExt = 'ts';
+          return;
+        }
+
+        if (activeMode === 'json-to-csv') {
+          const delim = selVal('data-jn-csv-delim') || ',';
+          const { headers, rows } = jsonToTabular(data);
+          lastOutText = headers.length ? serializeCsv(headers, rows, delim) : '';
+          output.value = lastOutText;
+          lastExt = delim === '\t' ? 'tsv' : 'csv';
+          return;
+        }
+
+        if (((activeMode === 'yaml-json' || activeMode === 'yaml-formatter') && yamlDir === 'json2yaml') || activeMode === 'yaml') {
+          lastOutText = jsonToYaml(data);
+          output.value = lastOutText;
+          lastExt = 'yaml';
+          return;
+        }
+
+        if (activeMode === 'json-path' || activeMode === 'path') {
+          try {
+            const expr = pathExprEl?.value || '$';
+            const matches = evaluateJsonPath(data, expr);
+            lastOutText = JSON.stringify(matches, null, 2);
+            output.value = lastOutText;
+            if (statusEl) statusEl.textContent = `${matches.length} match(es)`;
+          } catch (e) {
+            output.value = e instanceof Error ? e.message : 'Invalid JSONPath';
+          }
+          lastExt = 'json';
+          return;
+        }
+
+        // Default json-formatter / studio format tab
+        const indentVal = selVal('data-jn-indent') || '2';
+        const space = indentVal === 'tab' ? '\t' : indentVal === '0' ? 0 : Number(indentVal);
+        lastOutText = space === 0 ? JSON.stringify(data) : JSON.stringify(data, null, space);
+        output.value = lastOutText;
+        lastExt = 'json';
+      };
+
+      // Studio tabs
+      root.querySelectorAll<HTMLButtonElement>('[data-jn-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          studioTab = btn.dataset.jnTab || 'format';
+          root.querySelectorAll<HTMLButtonElement>('[data-jn-tab]').forEach((b) => {
+            const active = b.dataset.jnTab === studioTab;
+            b.className = active
+              ? 'px-3 py-1.5 rounded-lg bg-card font-semibold text-ink shadow-xs cursor-pointer'
+              : 'px-3 py-1.5 rounded-lg text-slate-muted hover:text-ink cursor-pointer';
+          });
+          pathBar?.classList.toggle('hidden', studioTab !== 'path');
+          render();
+        });
+      });
+
+      // YAML direction toggle
+      root.querySelectorAll<HTMLButtonElement>('[data-jn-yaml-dir]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          yamlDir = (btn.dataset.jnYamlDir as 'yaml2json' | 'json2yaml') || 'yaml2json';
+          root.querySelectorAll<HTMLButtonElement>('[data-jn-yaml-dir]').forEach((b) => {
+            const active = b.dataset.jnYamlDir === yamlDir;
+            b.className = active
+              ? 'px-2.5 py-1 rounded-md bg-card font-semibold text-ink shadow-xs cursor-pointer'
+              : 'px-2.5 py-1 rounded-md text-slate-muted hover:text-ink cursor-pointer';
+          });
+          if (input && output && output.value.trim() && !output.value.startsWith('Error')) {
+            input.value = output.value;
+          }
+          render();
+        });
+      });
+
+      root.querySelectorAll<HTMLButtonElement>('[data-jn-path-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!pathExprEl) return;
+          pathExprEl.value = btn.dataset.jnPathPreset || '$';
+          render();
+        });
+      });
+
+      root.querySelector('[data-jn-expand]')?.addEventListener('click', () => {
+        panel?.querySelectorAll('details').forEach((d) => d.setAttribute('open', ''));
+      });
+      root.querySelector('[data-jn-collapse]')?.addEventListener('click', () => {
+        panel?.querySelectorAll('details').forEach((d) => d.removeAttribute('open'));
+      });
+
+      input?.addEventListener('input', render);
+      leftEl?.addEventListener('input', render);
+      rightEl?.addEventListener('input', render);
+      root.querySelectorAll('input, select').forEach((ctrl) => {
+        if (ctrl === input || ctrl === leftEl || ctrl === rightEl || ctrl === fileEl) return;
+        ctrl.addEventListener('input', render);
+        ctrl.addEventListener('change', render);
+      });
+
+      fileEl?.addEventListener('change', async () => {
+        const f = fileEl.files?.[0];
+        if (!f || !input) return;
+        input.value = await f.text();
+        render();
+      });
+
+      sampleBtn?.addEventListener('click', () => {
+        if (slug === 'json-diff' && leftEl && rightEl) {
+          leftEl.value = SAMPLE_LEFT;
+          rightEl.value = SAMPLE_RIGHT;
+        } else if (input) {
+          if ((slug === 'yaml-json' || slug === 'yaml-formatter') && yamlDir === 'yaml2json') input.value = SAMPLE_YAML;
+          else if (slug === 'json-unflatten') input.value = SAMPLE_FLAT;
+          else if (slug === 'json-escape') input.value = 'Line 1 with "quotes"\nLine 2\tindented\\path';
+          else if (slug === 'json-unescape') input.value = '"Line 1 with \\"quotes\\"\\nLine 2\\tindented\\\\path"';
+          else input.value = SAMPLE_JSON;
+        }
+        render();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        if (input) input.value = '';
+        if (leftEl) leftEl.value = '';
+        if (rightEl) rightEl.value = '';
+        render();
+      });
+
+      copyBtn?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(lastOutText);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+      });
+
+      dlBtn?.addEventListener('click', () => {
+        const blob = new Blob([lastOutText], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${slug || 'output'}.${lastExt}`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      if (isStudio || isViewer || isPath) {
+        if (input) input.value = SAMPLE_JSON;
+      }
+      render();
+    });
+  };
+
+  initJsonTools();
+  document.addEventListener('astro:page-load', initJsonTools);
+</script>

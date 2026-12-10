@@ -1,0 +1,275 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-crypto-ids data-slug={slug}>
+  <div data-ci-body class="space-y-4"></div>
+</div>
+
+<script>
+  import {
+    generateUuidV4,
+    generateUuidV7,
+    generateNanoId,
+    digestBytes,
+    hmacBytes,
+    generateTotpCode,
+    signHsJwt,
+    generateAsymmetricKeyPair
+  } from '../../utils/devCrypto';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initCryptoIds = () => {
+    document.querySelectorAll<HTMLElement>('[data-crypto-ids]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'uuid-generator';
+      const body = root.querySelector<HTMLElement>('[data-ci-body]')!;
+
+      if (slug === 'uuid-generator' || slug === 'nanoid-generator') {
+        const isNano = slug === 'nanoid-generator';
+        body.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs text-ink">
+            <div class="flex flex-wrap items-center gap-3">
+              ${
+                isNano
+                  ? `<label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Length:</span><input type="number" data-id-len value="21" min="4" max="64" class="w-16 px-2 py-1 rounded-lg border border-border-line font-mono" /></label>
+                     <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Alphabet:</span><input type="text" data-id-alpha value="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-" class="w-56 px-2 py-1 rounded-lg border border-border-line font-mono text-[11px]" /></label>`
+                  : `<label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Version:</span><select data-id-ver class="px-2.5 py-1 rounded-lg border border-border-line bg-card"><option value="v4">UUID v4 (Random)</option><option value="v7">UUID v7 (Time-ordered)</option></select></label>`
+              }
+              <label class="inline-flex items-center gap-1.5"><span class="text-slate-muted font-semibold">Count:</span><input type="number" data-id-cnt value="5" min="1" max="50" class="w-16 px-2 py-1 rounded-lg border border-border-line font-mono" /></label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-id-gen class="sk-btn-primary py-1.5 px-3 text-xs">Generate</button>
+              <button type="button" data-id-copy class="sk-btn py-1.5 px-3 text-xs">Copy All</button>
+            </div>
+          </div>
+          <textarea data-id-out rows="7" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 font-mono text-sm focus:outline-hidden"></textarea>`;
+
+        const outEl = body.querySelector<HTMLTextAreaElement>('[data-id-out]')!;
+        const run = () => {
+          const count = Math.max(1, Math.min(50, Number(body.querySelector<HTMLInputElement>('[data-id-cnt]')?.value || 5)));
+          const list: string[] = [];
+          for (let i = 0; i < count; i++) {
+            if (isNano) {
+              const len = Math.max(4, Math.min(64, Number(body.querySelector<HTMLInputElement>('[data-id-len]')?.value || 21)));
+              const alpha = body.querySelector<HTMLInputElement>('[data-id-alpha]')?.value || 'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';
+              list.push(generateNanoId(len, alpha));
+            } else {
+              const ver = body.querySelector<HTMLSelectElement>('[data-id-ver]')?.value || 'v4';
+              list.push(ver === 'v7' ? generateUuidV7() : generateUuidV4());
+            }
+          }
+          outEl.value = list.join('\n');
+        };
+        body.querySelectorAll('input, select').forEach((el) => { el.addEventListener('input', run); el.addEventListener('change', run); });
+        body.querySelector('[data-id-gen]')?.addEventListener('click', run);
+        body.querySelector('[data-id-copy]')?.addEventListener('click', async (e) => {
+          await navigator.clipboard.writeText(outEl.value);
+          (e.currentTarget as HTMLElement).textContent = 'Copied!';
+        });
+        run();
+        return;
+      }
+
+      if (slug === 'hash-generator' || slug === 'file-hash') {
+        const isFileMode = slug === 'file-hash';
+        body.innerHTML = `
+          ${
+            isFileMode
+              ? `<div class="flex flex-wrap items-center gap-3 pb-3 border-b border-border-line text-xs">
+                   <label class="sk-btn-primary py-1.5 px-3.5 cursor-pointer">Select File to Hash<input type="file" data-hg-file class="hidden" /></label>
+                   <button type="button" data-hg-sample class="sk-btn py-1.5 px-3 text-xs">Load Sample File</button>
+                   <span class="font-mono text-brand font-semibold" data-hg-finfo>No file loaded</span>
+                 </div>
+                 <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">Verify Expected Checksum (optional)</span><input type="text" data-hg-verify class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono text-xs" placeholder="Paste expected SHA-256 hex to verify..." /></label>`
+              : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                   <label class="block sm:col-span-2"><span class="block text-slate-muted font-semibold mb-1">Input Text</span><textarea data-hg-text rows="4" class="w-full p-3 rounded-xl border border-border-line font-mono text-xs">StudentKit Web Crypto Checksum</textarea></label>
+                   <label class="block sm:col-span-2"><span class="block text-slate-muted font-semibold mb-1">HMAC Secret Key (optional)</span><input type="text" data-hg-hmac class="w-full px-3 py-1.5 rounded-lg border border-border-line font-mono text-xs" placeholder="Leave blank for plain digests..." /></label>
+                 </div>`
+          }
+          <div data-hg-out class="space-y-2 text-xs"></div>`;
+
+        const outEl = body.querySelector<HTMLElement>('[data-hg-out]')!;
+        let loadedBytes = new TextEncoder().encode('StudentKit file checksum test payload.');
+
+        const renderHashes = async () => {
+          const textEl = body.querySelector<HTMLTextAreaElement>('[data-hg-text]');
+          const hmacKey = body.querySelector<HTMLInputElement>('[data-hg-hmac]')?.value || '';
+          const verifyStr = (body.querySelector<HTMLInputElement>('[data-hg-verify]')?.value || '').trim().toLowerCase();
+          const bytes = textEl ? new TextEncoder().encode(textEl.value) : loadedBytes;
+
+          const algs: ('SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512')[] = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'];
+          const rows = await Promise.all(
+            algs.map(async (alg) => ({
+              alg: hmacKey ? `HMAC-${alg}` : alg,
+              hex: hmacKey ? await hmacBytes(bytes, hmacKey, alg) : await digestBytes(bytes, alg)
+            }))
+          );
+
+          const verifyBanner = verifyStr
+            ? rows.some((r) => r.hex === verifyStr)
+              ? `<div class="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3 text-emerald-700 dark:text-emerald-400 font-semibold">Checksum MATCH confirmed!</div>`
+              : `<div class="rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-red-600 font-semibold">Checksum mismatch — expected value did not match any digest below.</div>`
+            : '';
+
+          outEl.innerHTML =
+            verifyBanner +
+            rows
+              .map(
+                (r) => `<div class="rounded-xl border border-border-line bg-page/55 p-3 space-y-1">
+                  <div class="font-semibold text-slate-muted">${r.alg}</div>
+                  <div class="font-mono text-ink break-all select-all">${esc(r.hex)}</div>
+                </div>`
+              )
+              .join('');
+        };
+
+        body.querySelector('[data-hg-file]')?.addEventListener('change', async (e) => {
+          const f = (e.currentTarget as HTMLInputElement).files?.[0];
+          if (!f) return;
+          loadedBytes = new Uint8Array(await f.arrayBuffer());
+          const inf = body.querySelector('[data-hg-finfo]');
+          if (inf) inf.textContent = `${f.name} (${f.size} B)`;
+          renderHashes();
+        });
+        body.querySelector('[data-hg-sample]')?.addEventListener('click', () => {
+          const inf = body.querySelector('[data-hg-finfo]');
+          if (inf) inf.textContent = `sample-payload.txt (${loadedBytes.length} B)`;
+          renderHashes();
+        });
+        body.querySelectorAll('textarea, input[type="text"]').forEach((el) => el.addEventListener('input', renderHashes));
+        renderHashes();
+        return;
+      }
+
+      if (slug === 'totp-generator') {
+        body.innerHTML = `
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">Base32 Secret Key (or otpauth:// URI)</span><input type="text" data-tp-sec value="JBSWY3DPEHPK3PXP" class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-sm" /></label>
+          <div class="rounded-2xl border border-border-line bg-page/55 p-6 text-center space-y-2">
+            <div class="text-xs text-slate-muted font-semibold">Current 6-Digit Authenticator Code</div>
+            <div data-tp-code class="text-4xl font-black font-mono tracking-widest text-brand">------</div>
+            <div data-tp-rem class="text-xs font-mono text-slate-muted">Refreshes in 30s</div>
+          </div>`;
+        const secIn = body.querySelector<HTMLInputElement>('[data-tp-sec]')!;
+        const codeEl = body.querySelector<HTMLElement>('[data-tp-code]')!;
+        const remEl = body.querySelector<HTMLElement>('[data-tp-rem]')!;
+
+        const tick = async () => {
+          if (!document.body.contains(body)) {
+            clearInterval(timer);
+            return;
+          }
+          try {
+            let sec = secIn.value.trim();
+            if (sec.startsWith('otpauth://')) {
+              const u = new URL(sec);
+              sec = u.searchParams.get('secret') || sec;
+            }
+            const res = await generateTotpCode(sec);
+            codeEl.textContent = `${res.code.slice(0, 3)} ${res.code.slice(3)}`;
+            remEl.textContent = `Valid for ${res.remaining}s`;
+          } catch {
+            codeEl.textContent = 'INVALID';
+            remEl.textContent = 'Enter a valid Base32 secret (A-Z, 2-7).';
+          }
+        };
+        secIn.addEventListener('input', tick);
+        const timer = window.setInterval(tick, 1000);
+        tick();
+        return;
+      }
+
+      if (slug === 'jwt-generator') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-ink">
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Algorithm</span>
+              <select data-jg-alg class="w-full px-2.5 py-1.5 rounded-lg border border-border-line bg-card font-mono">
+                <option value="HS256">HS256 (HMAC SHA-256)</option>
+                <option value="HS384">HS384 (HMAC SHA-384)</option>
+                <option value="HS512">HS512 (HMAC SHA-512)</option>
+              </select>
+            </label>
+            <label class="block"><span class="block text-slate-muted font-semibold mb-1">Signing Secret</span><input type="text" data-jg-sec value="super-secret-dev-key" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono" /></label>
+          </div>
+          <label class="block text-xs"><span class="block text-slate-muted font-semibold mb-1">Payload JSON</span><textarea data-jg-pay rows="5" class="w-full p-3 rounded-xl border border-border-line font-mono text-xs">${esc(JSON.stringify({ sub: '1234567890', name: 'StudentKit User', role: 'admin', iat: Math.floor(Date.now() / 1000) }, null, 2))}</textarea></label>
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs"><span class="font-semibold text-slate-muted">Signed JWT Output</span><button type="button" data-jg-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy JWT</button></div>
+            <textarea data-jg-out rows="4" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 font-mono text-xs break-all"></textarea>
+          </div>`;
+        const algEl = body.querySelector<HTMLSelectElement>('[data-jg-alg]')!;
+        const secEl = body.querySelector<HTMLInputElement>('[data-jg-sec]')!;
+        const payEl = body.querySelector<HTMLTextAreaElement>('[data-jg-pay]')!;
+        const outEl = body.querySelector<HTMLTextAreaElement>('[data-jg-out]')!;
+        const signNow = async () => {
+          try {
+            outEl.value = await signHsJwt(payEl.value, secEl.value, algEl.value as 'HS256');
+          } catch (e) {
+            outEl.value = `Error: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        };
+        [algEl, secEl, payEl].forEach((el) => { el.addEventListener('input', signNow); el.addEventListener('change', signNow); });
+        body.querySelector('[data-jg-copy]')?.addEventListener('click', async (e) => {
+          await navigator.clipboard.writeText(outEl.value);
+          (e.currentTarget as HTMLElement).textContent = 'Copied!';
+        });
+        signNow();
+        return;
+      }
+
+      // key-pair-generator / ssh-key-generator / rsa-key-generator
+      const defaultKind = slug === 'rsa-key-generator' ? 'RSA-2048' : slug === 'ssh-key-generator' ? 'Ed25519' : 'ECDSA-P256';
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-line text-xs text-ink">
+          <label class="inline-flex items-center gap-2"><span class="text-slate-muted font-semibold">Key Algorithm:</span>
+            <select data-kp-alg class="px-2.5 py-1.5 rounded-lg border border-border-line bg-card font-mono">
+              <option value="Ed25519" ${defaultKind === 'Ed25519' ? 'selected' : ''}>Ed25519 (Modern Fast)</option>
+              <option value="ECDSA-P256" ${defaultKind === 'ECDSA-P256' ? 'selected' : ''}>ECDSA P-256</option>
+              <option value="RSA-2048" ${defaultKind === 'RSA-2048' ? 'selected' : ''}>RSA-2048</option>
+              <option value="RSA-4096" ${defaultKind === 'RSA-4096' ? 'selected' : ''}>RSA-4096</option>
+            </select>
+          </label>
+          <button type="button" data-kp-gen class="sk-btn-primary py-1.5 px-3.5 text-xs">Generate New Key Pair</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div><div class="font-semibold text-slate-muted mb-1">Public Key (SPKI PEM)</div><textarea data-kp-pub rows="9" readonly class="w-full p-2.5 rounded-xl border border-border-line bg-page/60 font-mono text-[11px]"></textarea></div>
+          <div><div class="font-semibold text-slate-muted mb-1">Private Key (PKCS#8 PEM)</div><textarea data-kp-priv rows="9" readonly class="w-full p-2.5 rounded-xl border border-border-line bg-page/60 font-mono text-[11px]"></textarea></div>
+          <div class="md:col-span-2"><div class="font-semibold text-slate-muted mb-1">Public JWK</div><textarea data-kp-jwk rows="5" readonly class="w-full p-2.5 rounded-xl border border-border-line bg-page/60 font-mono text-[11px]"></textarea></div>
+        </div>`;
+
+      const algSel = body.querySelector<HTMLSelectElement>('[data-kp-alg]')!;
+      const pubEl = body.querySelector<HTMLTextAreaElement>('[data-kp-pub]')!;
+      const privEl = body.querySelector<HTMLTextAreaElement>('[data-kp-priv]')!;
+      const jwkEl = body.querySelector<HTMLTextAreaElement>('[data-kp-jwk]')!;
+
+      const gen = async () => {
+        pubEl.value = 'Generating via Web Crypto...';
+        privEl.value = '';
+        try {
+          const kp = await generateAsymmetricKeyPair(algSel.value as 'RSA-2048');
+          pubEl.value = kp.publicPem;
+          privEl.value = kp.privatePem;
+          jwkEl.value = kp.publicJwk;
+        } catch (e) {
+          pubEl.value = `Algorithm unsupported in this browser context: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      };
+      algSel.addEventListener('change', gen);
+      body.querySelector('[data-kp-gen]')?.addEventListener('click', gen);
+      gen();
+    });
+  };
+
+  initCryptoIds();
+  document.addEventListener('astro:page-load', initCryptoIds);
+</script>

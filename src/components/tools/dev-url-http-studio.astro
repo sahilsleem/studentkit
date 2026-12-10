@@ -1,0 +1,339 @@
+---
+export interface Props {
+  tool: { slug: string; title: string };
+}
+const { tool } = Astro.props;
+const slug = tool.slug;
+const isUrlGroup = ['url-parser', 'url-cleaner', 'utm-cleaner', 'query-string-builder', 'query-string-parser', 'utm-builder'].includes(slug);
+---
+
+<div class="sk-card rounded-2xl p-4 sm:p-5 space-y-4" data-url-http-studio data-slug={slug}>
+  {isUrlGroup ? (
+    <div class="space-y-4">
+      {slug === 'utm-builder' && (
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-3 border-b border-border-line text-xs text-ink">
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">utm_source</span><input type="text" data-uh-utm="utm_source" value="newsletter" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" /></label>
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">utm_medium</span><input type="text" data-uh-utm="utm_medium" value="email" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" /></label>
+          <label class="block"><span class="block text-slate-muted font-semibold mb-1">utm_campaign</span><input type="text" data-uh-utm="utm_campaign" value="spring_launch" class="w-full px-2.5 py-1.5 rounded-lg border border-border-line font-mono text-xs" /></label>
+        </div>
+      )}
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5 text-xs">
+          <span class="font-semibold text-slate-muted">URL Input</span>
+          <button type="button" data-uh-sample class="text-brand font-semibold hover:underline cursor-pointer">Sample</button>
+        </div>
+        <input type="text" data-uh-url class="w-full px-3 py-2 rounded-xl border border-border-line font-mono text-xs focus:outline-hidden focus:border-brand" />
+      </div>
+
+      {slug === 'query-string-builder' && (
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between"><span class="font-semibold text-slate-muted">Query Parameters</span><button type="button" data-uh-add-param class="text-brand font-semibold hover:underline cursor-pointer">+ Add Param</button></div>
+          <div data-uh-params class="space-y-1.5"></div>
+        </div>
+      )}
+
+      <div data-uh-url-out class="space-y-2.5 text-xs"></div>
+    </div>
+  ) : (
+    <div class="space-y-4">
+      {slug === 'curl-converter' && (
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-slate-muted">Paste cURL Command</span>
+            <select data-uh-target class="px-2.5 py-1 rounded-lg border border-border-line bg-card text-xs font-medium">
+              <option value="fetch">JavaScript fetch()</option>
+              <option value="axios">Axios</option>
+              <option value="python">Python (requests)</option>
+              <option value="go">Go (net/http)</option>
+              <option value="php">PHP (cURL)</option>
+              <option value="httpie">HTTPie CLI</option>
+            </select>
+          </div>
+          <textarea data-uh-curl-in rows="4" class="w-full p-3 rounded-xl border border-border-line font-mono text-xs focus:outline-hidden focus:border-brand"></textarea>
+        </div>
+      )}
+
+      {slug !== 'curl-converter' && (
+        <div class="space-y-3 text-xs text-ink">
+          <div class="flex flex-wrap gap-2">
+            <select data-uh-method class="px-3 py-2 rounded-xl border border-border-line bg-card font-mono font-bold text-xs">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+            <input type="text" data-uh-req-url value="https://jsonplaceholder.typicode.com/todos/1" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-border-line font-mono text-xs focus:outline-hidden focus:border-brand" />
+            {slug === 'http-client' && (
+              <button type="button" data-uh-send class="sk-btn-primary py-2 px-4 text-xs">Send Request</button>
+            )}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Headers (Key: Value per line)</span>
+              <textarea data-uh-headers rows="4" class="w-full p-2.5 rounded-xl border border-border-line font-mono text-xs">Accept: application/json&#10;Content-Type: application/json</textarea>
+            </label>
+            <label class="block">
+              <span class="block text-slate-muted font-semibold mb-1">Body (JSON / Raw)</span>
+              <textarea data-uh-body rows="4" class="w-full p-2.5 rounded-xl border border-border-line font-mono text-xs" placeholder='{"name": "StudentKit"}'></textarea>
+            </label>
+          </div>
+        </div>
+      )}
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-muted" data-uh-code-label>{slug === 'http-client' ? 'Response' : 'Generated Code'}</span>
+          <button type="button" data-uh-copy class="text-brand font-semibold hover:underline cursor-pointer">Copy</button>
+        </div>
+        <textarea data-uh-out rows="10" readonly class="w-full p-3 rounded-xl border border-border-line bg-page/60 font-mono text-xs focus:outline-hidden"></textarea>
+      </div>
+    </div>
+  )}
+</div>
+
+<script>
+  import { stripTrackingParams, parseCurlCommand, generateHttpSnippet } from '../../utils/devNetwork';
+
+  function esc(str: string): string {
+    return str.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+  }
+
+  const initUrlHttp = () => {
+    document.querySelectorAll<HTMLElement>('[data-url-http-studio]').forEach((root) => {
+      if (root.dataset.init) return;
+      root.dataset.init = '1';
+
+      const slug = root.dataset.slug || 'url-parser';
+      const isUrlGroup = ['url-parser', 'url-cleaner', 'utm-cleaner', 'query-string-builder', 'query-string-parser', 'utm-builder'].includes(slug);
+
+      if (isUrlGroup) {
+        const urlIn = root.querySelector<HTMLInputElement>('[data-uh-url]')!;
+        const outEl = root.querySelector<HTMLElement>('[data-uh-url-out]')!;
+        const paramsWrap = root.querySelector<HTMLElement>('[data-uh-params]');
+
+        let qParams: { k: string; v: string }[] = [
+          { k: 'q', v: 'linear algebra' },
+          { k: 'sort', v: 'recent' }
+        ];
+
+        const setSampleUrl = () => {
+          if (slug === 'utm-builder') urlIn.value = 'https://studentkit.in/tools/csv-studio';
+          else if (slug === 'url-cleaner' || slug === 'utm-cleaner') {
+            urlIn.value = 'https://studentkit.in/tools/word-counter?utm_source=twitter&utm_medium=social&utm_campaign=launch&fbclid=IwAR12345&tab=stats';
+          } else {
+            urlIn.value = 'https://studentkit.in:443/tools/regex-tester?flags=gi&q=email+pattern#matches';
+          }
+          renderUrl();
+        };
+
+        const renderParamsEditor = () => {
+          if (!paramsWrap) return;
+          paramsWrap.innerHTML = '';
+          qParams.forEach((p, idx) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2';
+            const kIn = document.createElement('input');
+            kIn.value = p.k; kIn.placeholder = 'key';
+            kIn.className = 'w-40 px-2.5 py-1 rounded-lg border border-border-line font-mono text-xs';
+            kIn.addEventListener('input', () => { qParams[idx].k = kIn.value; renderUrl(); });
+            const vIn = document.createElement('input');
+            vIn.value = p.v; vIn.placeholder = 'value';
+            vIn.className = 'flex-1 px-2.5 py-1 rounded-lg border border-border-line font-mono text-xs';
+            vIn.addEventListener('input', () => { qParams[idx].v = vIn.value; renderUrl(); });
+            const del = document.createElement('button');
+            del.type = 'button'; del.textContent = '×';
+            del.className = 'px-2 font-bold text-slate-muted hover:text-red-600 cursor-pointer';
+            del.addEventListener('click', () => { qParams.splice(idx, 1); renderParamsEditor(); renderUrl(); });
+            row.append(kIn, vIn, del);
+            paramsWrap.appendChild(row);
+          });
+        };
+
+        const renderUrl = () => {
+          try {
+            const u = new URL(urlIn.value.trim());
+            if (slug === 'url-cleaner' || slug === 'utm-cleaner') {
+              const { cleanUrl, removed } = stripTrackingParams(urlIn.value, slug === 'utm-cleaner');
+              outEl.innerHTML = `
+                <div class="rounded-xl border border-border-line bg-page/55 p-3 space-y-2">
+                  <div class="flex justify-between items-center"><span class="font-semibold text-slate-muted">Clean URL (${removed.length} tracking param(s) stripped)</span><button type="button" data-copy-clean class="text-brand font-semibold hover:underline cursor-pointer">Copy</button></div>
+                  <div class="font-mono text-sm text-ink break-all select-all">${esc(cleanUrl)}</div>
+                  ${removed.length ? `<div class="text-[11px] text-slate-muted">Removed: ${removed.map(esc).join(', ')}</div>` : ''}
+                </div>`;
+              outEl.querySelector('[data-copy-clean]')?.addEventListener('click', async (e) => {
+                await navigator.clipboard.writeText(cleanUrl);
+                (e.currentTarget as HTMLElement).textContent = 'Copied!';
+              });
+              return;
+            }
+
+            if (slug === 'utm-builder') {
+              root.querySelectorAll<HTMLInputElement>('[data-uh-utm]').forEach((inp) => {
+                const v = inp.value.trim();
+                const k = inp.dataset.uhUtm || '';
+                if (v) u.searchParams.set(k, v);
+              });
+              const built = u.toString();
+              outEl.innerHTML = `
+                <div class="rounded-xl border border-border-line bg-page/55 p-3 space-y-2">
+                  <div class="flex justify-between items-center"><span class="font-semibold text-slate-muted">Campaign URL</span><button type="button" data-copy-utm class="text-brand font-semibold hover:underline cursor-pointer">Copy</button></div>
+                  <div class="font-mono text-sm text-brand break-all select-all">${esc(built)}</div>
+                </div>`;
+              outEl.querySelector('[data-copy-utm]')?.addEventListener('click', async (e) => {
+                await navigator.clipboard.writeText(built);
+                (e.currentTarget as HTMLElement).textContent = 'Copied!';
+              });
+              return;
+            }
+
+            if (slug === 'query-string-builder') {
+              u.search = '';
+              qParams.forEach((p) => { if (p.k.trim()) u.searchParams.set(p.k.trim(), p.v); });
+              const built = u.toString();
+              outEl.innerHTML = `
+                <div class="rounded-xl border border-border-line bg-page/55 p-3 space-y-1.5">
+                  <div class="flex justify-between"><span class="font-semibold text-slate-muted">Encoded Query String &amp; Full URL</span><button type="button" data-copy-q class="text-brand font-semibold hover:underline cursor-pointer">Copy URL</button></div>
+                  <div class="font-mono text-ink break-all">${esc(u.search || '(empty)')}</div>
+                  <div class="font-mono text-brand break-all">${esc(built)}</div>
+                </div>`;
+              outEl.querySelector('[data-copy-q]')?.addEventListener('click', async (e) => {
+                await navigator.clipboard.writeText(built);
+                (e.currentTarget as HTMLElement).textContent = 'Copied!';
+              });
+              return;
+            }
+
+            // url-parser / query-string-parser
+            const paramsList = Array.from(u.searchParams.entries());
+            outEl.innerHTML = `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                ${[
+                  ['Protocol', u.protocol],
+                  ['Hostname', u.hostname],
+                  ['Port', u.port || '(default)'],
+                  ['Pathname', u.pathname],
+                  ['Search / Query', u.search || '(none)'],
+                  ['Hash / Fragment', u.hash || '(none)']
+                ]
+                  .map(([k, v]) => `<div class="rounded-xl border border-border-line bg-page/55 p-2.5"><div class="text-slate-muted">${k}</div><div class="font-mono font-semibold text-ink truncate">${esc(v)}</div></div>`)
+                  .join('')}
+              </div>
+              <div class="rounded-xl border border-border-line overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-page border-b border-border-line text-slate-muted"><tr><th class="px-3 py-1.5">Query Key</th><th class="px-3 py-1.5">Decoded Value</th></tr></thead>
+                  <tbody class="divide-y divide-border-line/70">
+                    ${paramsList.length ? paramsList.map(([k, v]) => `<tr><td class="px-3 py-1.5 font-mono font-semibold text-brand">${esc(k)}</td><td class="px-3 py-1.5 font-mono text-ink break-all">${esc(v)}</td></tr>`).join('') : '<tr><td colspan="2" class="px-3 py-2 text-slate-muted">No query parameters present.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>`;
+          } catch {
+            outEl.innerHTML = '<div class="text-red-600 font-semibold">Please enter a complete valid URL (including https://).</div>';
+          }
+        };
+
+        urlIn.addEventListener('input', renderUrl);
+        root.querySelectorAll('[data-uh-utm]').forEach((el) => el.addEventListener('input', renderUrl));
+        root.querySelector('[data-uh-sample]')?.addEventListener('click', setSampleUrl);
+        root.querySelector('[data-uh-add-param]')?.addEventListener('click', () => {
+          qParams.push({ k: 'param', v: 'value' });
+          renderParamsEditor();
+          renderUrl();
+        });
+        renderParamsEditor();
+        setSampleUrl();
+        return;
+      }
+
+      // HTTP / Code snippet tools
+      const outEl = root.querySelector<HTMLTextAreaElement>('[data-uh-out]')!;
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-uh-copy]')!;
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(outEl.value);
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = prev; }, 1000);
+      });
+
+      if (slug === 'curl-converter') {
+        const curlIn = root.querySelector<HTMLTextAreaElement>('[data-uh-curl-in]')!;
+        const targetSel = root.querySelector<HTMLSelectElement>('[data-uh-target]')!;
+        curlIn.value = `curl -X POST "https://api.example.com/v1/users" \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer token123" \\\n  -d '{"name":"Maya","role":"student"}'`;
+        const update = () => {
+          const parsed = parseCurlCommand(curlIn.value);
+          outEl.value = generateHttpSnippet(parsed, (targetSel.value as 'fetch') || 'fetch');
+        };
+        curlIn.addEventListener('input', update);
+        targetSel.addEventListener('change', update);
+        update();
+        return;
+      }
+
+      const methodEl = root.querySelector<HTMLSelectElement>('[data-uh-method]')!;
+      const reqUrlEl = root.querySelector<HTMLInputElement>('[data-uh-req-url]')!;
+      const hdrEl = root.querySelector<HTMLTextAreaElement>('[data-uh-headers]')!;
+      const bodyEl = root.querySelector<HTMLTextAreaElement>('[data-uh-body]')!;
+      const sendBtn = root.querySelector<HTMLButtonElement>('[data-uh-send]');
+      const labelEl = root.querySelector<HTMLElement>('[data-uh-code-label]')!;
+
+      const buildParsed = () => {
+        const headers: Record<string, string> = {};
+        hdrEl.value.split(/\r?\n/).forEach((line) => {
+          const i = line.indexOf(':');
+          if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+        });
+        return { method: methodEl.value, url: reqUrlEl.value.trim(), headers, body: bodyEl.value.trim() };
+      };
+
+      const updateSnippet = () => {
+        if (slug === 'http-client') return;
+        const targetMap: Record<string, 'curl' | 'fetch' | 'axios' | 'httpie'> = {
+          'curl-generator': 'curl',
+          'fetch-generator': 'fetch',
+          'axios-generator': 'axios',
+          'httpie-generator': 'httpie'
+        };
+        outEl.value = generateHttpSnippet(buildParsed(), targetMap[slug] || 'curl');
+      };
+
+      if (slug === 'http-client' && sendBtn) {
+        outEl.value = 'Click "Send Request" to execute a live browser fetch() request (subject to target CORS headers).';
+        sendBtn.addEventListener('click', async () => {
+          const req = buildParsed();
+          const t0 = performance.now();
+          labelEl.textContent = 'Sending...';
+          try {
+            const resp = await fetch(req.url, {
+              method: req.method,
+              headers: req.headers,
+              body: ['GET', 'HEAD'].includes(req.method) || !req.body ? undefined : req.body
+            });
+            const ms = Math.round(performance.now() - t0);
+            const txt = await resp.text();
+            labelEl.textContent = `HTTP ${resp.status} ${resp.statusText} · ${ms} ms`;
+            try {
+              outEl.value = JSON.stringify(JSON.parse(txt), null, 2);
+            } catch {
+              outEl.value = txt;
+            }
+          } catch (e) {
+            labelEl.textContent = 'Request Failed (CORS / Network)';
+            outEl.value = `Fetch failed: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        });
+      } else {
+        [methodEl, reqUrlEl, hdrEl, bodyEl].forEach((el) => {
+          el.addEventListener('input', updateSnippet);
+          el.addEventListener('change', updateSnippet);
+        });
+        updateSnippet();
+      }
+    });
+  };
+
+  initUrlHttp();
+  document.addEventListener('astro:page-load', initUrlHttp);
+</script>
