@@ -113,7 +113,9 @@ const isBrowseActive = pathname === '/tools' || pathname.startsWith('/category/'
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <span class="text-sm font-bold tracking-tight text-ink">Browse Categories</span>
-        <a href="/tools" class="text-xs font-semibold text-brand hover:underline">All {tools.length} &rarr;</a>
+        <a href="/tools" class="sk-learn-more text-xs font-semibold text-brand">
+          <span>All {tools.length}</span> <span class="sk-learn-more-arrow">&rarr;</span>
+        </a>
       </div>
       <button
         type="button"

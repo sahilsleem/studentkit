@@ -114,11 +114,11 @@ const breadcrumbSchema = {
         set:html={catIcon}
       />
       <div>
-        <h1 class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">{categoryData.name}</h1>
+        <h1 data-motion="text-reveal" class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">{categoryData.name}</h1>
         <p class="text-xs sm:text-sm text-slate-muted mt-1">{categoryData.description}</p>
       </div>
     </div>
-    <span class="text-xs tabular-nums text-slate-muted shrink-0">{categoryTools.length} tools</span>
+    <span data-motion="number" data-count-up="1" class="sk-num-pop text-xs tabular-nums text-slate-muted shrink-0">{categoryTools.length} tools</span>
   </div>
 
   <!-- Tools Grid or Empty State -->

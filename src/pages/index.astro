@@ -53,11 +53,9 @@ const categoryCards = categories.map((cat) => {
     <div class="sk-card rounded-2xl p-6 sm:p-8 border-border-line relative overflow-hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div class="flex-1 min-w-0 relative z-10">
-          <h1 class="text-3xl sm:text-[2.65rem] lg:text-[2.85rem] font-extrabold text-ink tracking-tight leading-[1.12] max-w-2xl">
-            <span class="sk-hero-verb is-active" data-hero-verb>Calculate</span>,{' '}
-            <span class="sk-hero-verb" data-hero-verb>convert</span>,{' '}
-            <span class="sk-hero-verb" data-hero-verb>edit</span>, and{' '}
-            <span class="sk-hero-verb" data-hero-verb>format</span>{' '}<span class="whitespace-nowrap">in-browser.</span>
+          <h1 data-motion="text-reveal" class="text-3xl sm:text-[2.65rem] lg:text-[2.85rem] font-extrabold text-ink tracking-tight leading-[1.12] max-w-2xl">
+            <span class="sk-reveal-line-mask pb-[2px] -mb-[2px]"><span data-reveal-line class="sk-reveal-line-inner"><span class="sk-hero-verb is-active" data-hero-verb>Calculate</span>,{' '}<span class="sk-hero-verb" data-hero-verb>convert</span>,</span></span>{' '}
+            <span class="sk-reveal-line-mask pb-[2px] -mb-[2px]"><span data-reveal-line class="sk-reveal-line-inner"><span class="sk-hero-verb" data-hero-verb>edit</span>, and{' '}<span class="sk-hero-verb" data-hero-verb>format</span>{' '}<span class="whitespace-nowrap">in-browser.</span></span></span>
           </h1>
 
           <p class="text-sm sm:text-[15px] text-slate-muted max-w-xl leading-relaxed mt-3">
@@ -65,7 +63,7 @@ const categoryCards = categories.map((cat) => {
           </p>
         </div>
 
-        <div class="hidden md:flex items-center justify-center shrink-0 select-none" aria-hidden="true">
+        <div data-motion="tilt" data-tilt-max="7" class="hidden md:flex items-center justify-center shrink-0 select-none rounded-xl p-1" aria-hidden="true">
           <svg class="w-[210px] h-[138px]" viewBox="0 0 210 138" fill="none">
             <!-- Coordinate crosshairs -->
             <line x1="12" y1="70" x2="198" y2="70" stroke="var(--sk-edge-strong)" stroke-width="1" />
@@ -160,7 +158,7 @@ const categoryCards = categories.map((cat) => {
 
         <a
           href="/tools"
-          class="sk-btn sk-btn-primary px-5 py-3 text-sm shrink-0"
+          class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-3 text-sm shrink-0"
         >
           Browse All Tools
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -169,7 +167,7 @@ const categoryCards = categories.map((cat) => {
         </a>
       </div>
 
-      <div id="sk-home-search-results" class="hidden mt-4 pt-3.5 border-t border-border-line">
+      <div id="sk-home-search-results" data-motion="dropdown" class="hidden mt-4 pt-3.5 border-t border-border-line">
         <div class="flex items-center justify-between px-1 mb-2">
           <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-muted">Suggested Tools</span>
           <span id="sk-home-search-count" class="text-[11px] text-slate-muted"></span>
@@ -186,8 +184,8 @@ const categoryCards = categories.map((cat) => {
         <h2 class="text-lg sm:text-xl font-bold text-ink tracking-tight">Browse by Category</h2>
         <p class="text-xs sm:text-sm text-slate-muted mt-0.5">{categories.length} categories &middot; {tools.length} tools</p>
       </div>
-      <a href="/tools" class="text-xs sm:text-sm font-semibold text-brand hover:underline shrink-0">
-        All {tools.length} tools &rarr;
+      <a href="/tools" class="sk-learn-more text-xs sm:text-sm font-semibold text-brand shrink-0">
+        <span>All {tools.length} tools</span> <span class="sk-learn-more-arrow">&rarr;</span>
       </a>
     </div>
 
@@ -203,7 +201,7 @@ const categoryCards = categories.map((cat) => {
                 aria-label={cat.name}
                 set:html={cat.icon}
               />
-              <span class="text-[11px] sm:text-xs font-mono tabular-nums text-slate-muted">
+              <span data-motion="number" class="sk-num-pop text-[11px] sm:text-xs font-mono tabular-nums text-slate-muted">
                 {cat.count > 0 ? `${cat.count}` : 'Soon'}
               </span>
             </div>
@@ -232,9 +230,9 @@ const categoryCards = categories.map((cat) => {
                 ))}
                 <a
                   href={`/category/${cat.slug}`}
-                  class="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-brand hover:underline"
+                  class="sk-learn-more inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-brand"
                 >
-                  View all {cat.count} &rarr;
+                  <span>View all {cat.count}</span> <span class="sk-learn-more-arrow">&rarr;</span>
                 </a>
               </>
             ) : (
@@ -263,19 +261,19 @@ const categoryCards = categories.map((cat) => {
         </p>
         <ul class="space-y-2 text-xs sm:text-[13px] text-ink/90">
           <li class="flex items-start gap-2">
-            <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <svg data-motion="success-check" class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
             </svg>
             <span>Runs locally in your browser so documents, images, and inputs stay on your device.</span>
           </li>
           <li class="flex items-start gap-2">
-            <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <svg data-motion="success-check" class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
             </svg>
             <span>No accounts, paywalls, or usage caps across any of the {categories.length} categories.</span>
           </li>
           <li class="flex items-start gap-2">
-            <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <svg data-motion="success-check" class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
             </svg>
             <span>Clean single-purpose interfaces built for quick coursework, labs, and daily tasks.</span>
@@ -283,7 +281,7 @@ const categoryCards = categories.map((cat) => {
         </ul>
       </div>
 
-      <div class="lg:w-[330px] shrink-0 rounded-xl border border-border-line bg-page/75 p-5 space-y-3.5">
+      <div data-motion="tilt" data-tilt-max="4.5" class="lg:w-[330px] shrink-0 rounded-xl border border-border-line bg-page/75 p-5 space-y-3.5">
         <div>
           <h3 class="text-base font-bold text-ink tracking-tight">
             Help Keep <BrandWordmark /> Active
@@ -297,7 +295,7 @@ const categoryCards = categories.map((cat) => {
           href="https://paypal.me/corsairsahil"
           target="_blank"
           rel="noopener noreferrer"
-          class="sk-btn w-full py-3 px-5 rounded-xl bg-brand hover:bg-brand-accent text-card text-sm font-semibold shadow-sm hover:shadow-md"
+          class="sk-btn sk-organic-shimmer w-full py-3 px-5 rounded-xl bg-brand hover:bg-brand-accent text-card text-sm font-semibold shadow-sm hover:shadow-md"
         >
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944 3.72a.77.77 0 0 1 .76-.653h6.412c2.874 0 4.88 1.253 4.442 4.027-.475 3.01-2.548 4.417-5.588 4.417H8.836l-1.08 6.846a.77.77 0 0 1-.76.652l.08.328Zm11.79-11.27c-.452 2.864-2.593 4.35-5.744 4.35h-1.69l-.836 5.299a.64.64 0 0 1-.632.54H7.657l-.17 1.08h3.776a.67.67 0 0 0 .662-.567l.773-4.9h1.615c2.773 0 4.65-1.363 5.06-3.987.213-1.36-.04-2.423-.507-3.175.034.432.02.893 0 1.36Z" />
@@ -323,15 +321,15 @@ const categoryCards = categories.map((cat) => {
       <div class="flex flex-col sm:items-end gap-1.5 shrink-0">
         <a
           href="mailto:sahilsleem01@gmail.com?subject=Sponsoring%20StudentKit"
-          class="sk-btn sk-btn-primary px-5 py-2.5 text-xs sm:text-sm shrink-0"
+          class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-2.5 text-xs sm:text-sm shrink-0"
         >
           Sponsor This Site
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
           </svg>
         </a>
-        <a href="/contact" class="text-[11px] font-medium text-slate-muted hover:text-brand transition-colors">
-          Or reach out via Contact &rarr;
+        <a href="/contact" class="sk-learn-more text-[11px] font-medium text-slate-muted hover:text-brand">
+          <span>Or reach out via Contact</span> <span class="sk-learn-more-arrow">&rarr;</span>
         </a>
       </div>
     </div>
@@ -342,6 +340,13 @@ const categoryCards = categories.map((cat) => {
 
 <script>
   import { LocalProblemSearch, escapeHtml, type SearchableTool } from '../lib/problemSearch';
+  import {
+    dissolveClearInput,
+    openPopoverMorph,
+    closePopoverMorph,
+    shakeError,
+    popNumber
+  } from '../lib/motion';
 
   const setupHomeSpotlight = () => {
     const input = document.getElementById('sk-home-search') as HTMLInputElement | null;
@@ -367,16 +372,21 @@ const categoryCards = categories.map((cat) => {
       clearBtn?.classList.toggle('hidden', q.length === 0);
 
       if (!q) {
-        panel.classList.add('hidden');
-        listEl.innerHTML = '';
+        closePopoverMorph(panel, () => {
+          listEl.innerHTML = '';
+        });
         topHref = '';
         return;
       }
 
+      const wasHidden = panel.classList.contains('hidden');
       const hits = engine.search(q, 8);
-      panel.classList.remove('hidden');
+      if (wasHidden) {
+        openPopoverMorph(panel, 'top center');
+      }
       if (countEl) {
         countEl.textContent = `${hits.length} match${hits.length === 1 ? '' : 'es'}`;
+        if (wasHidden) popNumber(countEl);
       }
 
       if (hits.length === 0) {
@@ -403,7 +413,7 @@ const categoryCards = categories.map((cat) => {
           >
             <div class="flex items-center justify-between gap-2">
               <span class="text-[13.5px] truncate">${escapeHtml(h.tool.t)}</span>
-              <span class="text-xs text-slate-muted/70 group-hover:text-brand shrink-0">&rarr;</span>
+              <span class="text-xs text-slate-muted/70 group-hover:text-brand group-hover:translate-x-1 transition-transform duration-200 shrink-0">&rarr;</span>
             </div>
             ${h.tool.d ? `<p class="text-[11.5px] text-slate-muted font-normal line-clamp-1 mt-0.5">${escapeHtml(h.tool.d)}</p>` : ''}
           </a>
@@ -416,12 +426,16 @@ const categoryCards = categories.map((cat) => {
       input.dataset.homeSearchBound = '1';
       input.addEventListener('input', () => run(input.value));
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && topHref) {
-          e.preventDefault();
-          window.location.href = topHref;
+        if (e.key === 'Enter') {
+          if (topHref) {
+            e.preventDefault();
+            window.location.href = topHref;
+          } else if (input.value.trim()) {
+            e.preventDefault();
+            shakeError(input.parentElement);
+          }
         } else if (e.key === 'Escape' && input.value.trim()) {
-          input.value = '';
-          run('');
+          dissolveClearInput(input, clearBtn, () => run(''));
         }
       });
     }
@@ -429,9 +443,7 @@ const categoryCards = categories.map((cat) => {
     if (clearBtn && !clearBtn.dataset.homeClearBound) {
       clearBtn.dataset.homeClearBound = '1';
       clearBtn.addEventListener('click', () => {
-        input.value = '';
-        run('');
-        input.focus();
+        dissolveClearInput(input, clearBtn, () => run(''));
       });
     }
   };

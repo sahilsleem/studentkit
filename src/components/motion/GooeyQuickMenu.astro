@@ -1,0 +1,203 @@
+---
+// Gooey Plus Reveal: Floating quick-workspace trigger for desktop viewports
+// Uses an SVG feGaussianBlur + feColorMatrix metaball filter on a paired silhouette layer
+// so the liquid merge feels organic while foreground icons remain razor sharp.
+---
+
+<div id="sk-gooey-menu" class="hidden lg:flex fixed bottom-6 right-6 z-30 flex-col items-end gap-2.5 select-none" aria-label="Quick Workspace Actions">
+  <!-- Inline SVG Gooey Filter Definition -->
+  <svg class="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+    <defs>
+      <filter id="sk-gooey-filter">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+        <feColorMatrix
+          in="blur"
+          mode="matrix"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9"
+          result="gooey"
+        />
+        <feComposite in="SourceGraphic" in2="gooey" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="relative w-11 h-[200px] pointer-events-none">
+    <!-- Metaball gooey silhouette backdrop layer (expanded inset prevents blur clipping on edges) -->
+    <div class="sk-gooey-stage absolute -inset-4 pointer-events-none" aria-hidden="true">
+      <span class="sk-goo-blob absolute bottom-4 right-4 w-11 h-11 rounded-full bg-brand"></span>
+      <span data-goo-blob="0" class="sk-goo-blob absolute bottom-[18px] right-[18px] w-10 h-10 rounded-full bg-brand opacity-0"></span>
+      <span data-goo-blob="1" class="sk-goo-blob absolute bottom-[18px] right-[18px] w-10 h-10 rounded-full bg-brand opacity-0"></span>
+      <span data-goo-blob="2" class="sk-goo-blob absolute bottom-[18px] right-[18px] w-10 h-10 rounded-full bg-brand opacity-0"></span>
+    </div>
+
+    <!-- Foreground crisp interactive buttons -->
+    <button
+      type="button"
+      data-goo-action="top"
+      data-goo-idx="2"
+      tabindex="-1"
+      aria-hidden="true"
+      title="Back to top"
+      class="sk-goo-item pointer-events-none opacity-0 absolute bottom-0.5 right-0.5 w-10 h-10 rounded-full text-card flex items-center justify-center cursor-pointer focus:outline-hidden"
+    >
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      data-goo-action="search"
+      data-goo-idx="1"
+      tabindex="-1"
+      aria-hidden="true"
+      title="Search tools"
+      class="sk-goo-item pointer-events-none opacity-0 absolute bottom-0.5 right-0.5 w-10 h-10 rounded-full text-card flex items-center justify-center cursor-pointer focus:outline-hidden"
+    >
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      data-goo-action="notes"
+      data-goo-idx="0"
+      tabindex="-1"
+      aria-hidden="true"
+      title="Quick Notes"
+      class="sk-goo-item pointer-events-none opacity-0 absolute bottom-0.5 right-0.5 w-10 h-10 rounded-full text-card flex items-center justify-center cursor-pointer focus:outline-hidden"
+    >
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 18.55 2.8a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+      </svg>
+    </button>
+
+    <!-- Main + trigger -->
+    <button
+      type="button"
+      id="sk-gooey-toggle"
+      aria-expanded="false"
+      aria-label="Open quick actions"
+      title="Quick actions"
+      class="pointer-events-auto absolute bottom-0 right-0 w-11 h-11 rounded-full bg-brand hover:bg-brand-accent text-card shadow-md flex items-center justify-center cursor-pointer transition-colors"
+    >
+      <svg id="sk-gooey-plus" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+  import gsap from 'gsap';
+  import { prefersReducedMotion, SPRING_EASE } from '../../lib/motion';
+
+  const setupGooeyMenu = () => {
+    const root = document.getElementById('sk-gooey-menu');
+    const toggle = document.getElementById('sk-gooey-toggle');
+    const plusIcon = document.getElementById('sk-gooey-plus');
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-goo-idx]'));
+    const blobs = Array.from(document.querySelectorAll<HTMLElement>('[data-goo-blob]'));
+
+    if (!root || !toggle || !plusIcon) return;
+
+    let isOpen = false;
+    const offsets = [-52, -100, -148];
+
+    const setOpen = (open: boolean) => {
+      isOpen = open;
+      toggle.setAttribute('aria-expanded', String(open));
+
+      if (prefersReducedMotion()) {
+        gsap.set(plusIcon, { rotation: open ? 45 : 0 });
+        items.forEach((btn, i) => {
+          btn.style.transform = open ? `translateY(${offsets[i]}px) scale(1)` : 'translateY(0px) scale(0.5)';
+          btn.style.opacity = open ? '1' : '0';
+          btn.classList.toggle('pointer-events-auto', open);
+          btn.classList.toggle('pointer-events-none', !open);
+          btn.tabIndex = open ? 0 : -1;
+          btn.setAttribute('aria-hidden', String(!open));
+        });
+        blobs.forEach((blob, i) => {
+          blob.style.transform = open ? `translateY(${offsets[i]}px) scale(1)` : 'translateY(0px) scale(0.75)';
+          blob.style.opacity = open ? '1' : '0';
+        });
+        return;
+      }
+
+      gsap.to(plusIcon, {
+        rotation: open ? 45 : 0,
+        duration: 0.34,
+        ease: SPRING_EASE
+      });
+
+      blobs.forEach((blob, i) => {
+        gsap.to(blob, {
+          y: open ? offsets[i] : 0,
+          scale: open ? 1 : 0.72,
+          opacity: open ? 1 : 0,
+          duration: open ? 0.48 : 0.26,
+          delay: open ? i * 0.04 : (2 - i) * 0.025,
+          ease: open ? 'elastic.out(1, 0.58)' : 'power2.in'
+        });
+      });
+
+      items.forEach((btn, i) => {
+        btn.classList.toggle('pointer-events-auto', open);
+        btn.classList.toggle('pointer-events-none', !open);
+        btn.tabIndex = open ? 0 : -1;
+        btn.setAttribute('aria-hidden', String(!open));
+
+        gsap.to(btn, {
+          y: open ? offsets[i] : 0,
+          scale: open ? 1 : 0.5,
+          opacity: open ? 1 : 0,
+          duration: open ? 0.44 : 0.22,
+          delay: open ? i * 0.045 : (2 - i) * 0.02,
+          ease: open ? SPRING_EASE : 'power2.in'
+        });
+      });
+    };
+
+    if (!toggle.dataset.bound) {
+      toggle.dataset.bound = '1';
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setOpen(!isOpen);
+      });
+    }
+
+    items.forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.gooAction;
+        setOpen(false);
+        if (action === 'notes') {
+          document.getElementById('sk-notes-toggle')?.click();
+        } else if (action === 'search') {
+          document.querySelector<HTMLElement>('[data-open-cmd]')?.click();
+        } else if (action === 'top') {
+          window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        }
+      });
+    });
+
+    const win = window as unknown as { __skGooGlobalBound?: boolean };
+    if (!win.__skGooGlobalBound) {
+      win.__skGooGlobalBound = true;
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('sk-gooey-menu');
+        const t = document.getElementById('sk-gooey-toggle');
+        if (!menu || !t || t.getAttribute('aria-expanded') !== 'true') return;
+        if (!menu.contains(e.target as Node)) {
+          t.click();
+        }
+      });
+    }
+  };
+
+  setupGooeyMenu();
+  document.addEventListener('astro:page-load', setupGooeyMenu);
+</script>

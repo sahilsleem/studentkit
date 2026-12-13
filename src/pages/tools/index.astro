@@ -11,9 +11,9 @@ import { tools, categories } from '../../data/registry';
   <!-- Header -->
   <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6 pb-4 border-b border-border-line">
     <div>
-      <h1 class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">All Utilities Directory</h1>
+      <h1 data-motion="text-reveal" class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">All Utilities Directory</h1>
       <p class="text-xs sm:text-sm text-slate-muted mt-1">
-        Browse or search <span class="font-mono font-semibold text-ink">{tools.length}</span> ad-free browser utilities across {categories.length} categories.
+        Browse or search <span data-motion="number" data-count-up="1" class="sk-num-pop font-mono font-semibold text-ink">{tools.length}</span> ad-free browser utilities across {categories.length} categories.
       </p>
     </div>
     <div class="flex items-center gap-2">
@@ -111,6 +111,7 @@ import { tools, categories } from '../../data/registry';
 
 <script>
   import { LocalProblemSearch, type SearchableTool } from '../../lib/problemSearch';
+  import { dissolveClearInput, popNumber } from '../../lib/motion';
 
   const setupDirectory = () => {
     const searchInput = document.getElementById('tools-search') as HTMLInputElement | null;
@@ -219,8 +220,14 @@ import { tools, categories } from '../../data/registry';
     };
 
     const resetAll = () => {
-      searchInput.value = '';
-      setActiveChip('all');
+      if (searchInput.value.trim()) {
+        dissolveClearInput(searchInput, null, () => {
+          setActiveChip('all');
+          if (countEl) popNumber(countEl);
+        });
+      } else {
+        setActiveChip('all');
+      }
     };
 
     chips.forEach((chip) => {

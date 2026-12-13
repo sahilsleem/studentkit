@@ -1,0 +1,16 @@
+---
+// Reusable Skeleton placeholder block (inherits warm parchment/charcoal CSS variables)
+export interface Props {
+  lines?: number;
+  class?: string;
+}
+
+const { lines = 3, class: className = '' } = Astro.props;
+---
+
+<div class={`sk-skeleton-card space-y-2.5 ${className}`} aria-hidden="true">
+  <div class="sk-skeleton h-3.5 w-24 rounded-md"></div>
+  {Array.from({ length: lines }).map((_, idx) => (
+    <div class={`sk-skeleton h-3 rounded-md ${idx === lines - 1 ? 'w-3/5' : 'w-full'}`}></div>
+  ))}
+</div>

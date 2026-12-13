@@ -1,0 +1,26 @@
+---
+// Reusable Avatar Group Hover primitive (styled with StudentKit palette tokens)
+export interface AvatarItem {
+  name: string;
+  role?: string;
+  initials: string;
+}
+
+export interface Props {
+  items: AvatarItem[];
+  class?: string;
+}
+
+const { items, class: className = '' } = Astro.props;
+---
+
+<div class={`sk-avatar-group ${className}`}>
+  {items.map((item) => (
+    <div class="sk-avatar-item w-9 h-9 flex items-center justify-center text-xs font-bold cursor-default" tabindex="0">
+      <span>{item.initials}</span>
+      <span class="sk-avatar-tooltip">
+        {item.name}{item.role ? ` - ${item.role}` : ''}
+      </span>
+    </div>
+  ))}
+</div>

@@ -80,18 +80,21 @@ const {
         aria-label="Toggle light and dark theme"
         title="Switch light / dark theme"
       >
-        <svg id="sk-icon-sun" class="w-[18px] h-[18px] hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
-        </svg>
-        <svg id="sk-icon-moon" class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
-        </svg>
+        <span class="sk-icon-swap w-[18px] h-[18px]">
+          <svg id="sk-icon-sun" class="w-[18px] h-[18px] absolute inset-0 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
+          </svg>
+          <svg id="sk-icon-moon" class="w-[18px] h-[18px] absolute inset-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+          </svg>
+        </span>
       </button>
     </div>
 
     <!-- Quick Study Notes Popover Drawer -->
     <section
       id="sk-notes-drawer"
+      data-motion="dropdown"
       aria-label="Quick study notes"
       class="hidden absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] w-[calc(100%-2rem)] sm:w-[390px] sk-card rounded-2xl border border-border-line shadow-xl overflow-hidden z-40"
     >
@@ -127,16 +130,16 @@ const {
           <button
             type="button"
             id="sk-notes-copy"
-            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+            class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
           >
-            Copy
+            <span data-swap-label>Copy</span>
           </button>
           <button
             type="button"
             id="sk-notes-download"
-            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+            class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
           >
-            Save .txt
+            <span data-swap-label>Save .txt</span>
           </button>
           <button
             type="button"
@@ -152,18 +155,33 @@ const {
 </header>
 
 <script>
-  const syncThemeIcons = () => {
+  import {
+    swapIcons,
+    openPopoverMorph,
+    closePopoverMorph,
+    swapButtonText,
+    dissolveClearInput,
+    shakeError,
+    confettiBurst,
+    showToast
+  } from '../lib/motion';
+
+  const syncThemeIcons = (animate = false) => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const sun = document.getElementById('sk-icon-sun');
     const moon = document.getElementById('sk-icon-moon');
     if (sun && moon) {
-      sun.classList.toggle('hidden', !isDark);
-      moon.classList.toggle('hidden', isDark);
+      if (animate) {
+        swapIcons(moon, sun, isDark);
+      } else {
+        sun.classList.toggle('hidden', !isDark);
+        moon.classList.toggle('hidden', isDark);
+      }
     }
   };
 
   const bindThemeToggle = () => {
-    syncThemeIcons();
+    syncThemeIcons(false);
     const btn = document.getElementById('sk-theme-toggle');
     if (!btn || btn.dataset.bound) return;
     btn.dataset.bound = '1';
@@ -176,7 +194,7 @@ const {
         document.documentElement.removeAttribute('data-theme');
         localStorage.setItem('sk-theme', 'light');
       }
-      syncThemeIcons();
+      syncThemeIcons(true);
     });
   };
 
@@ -236,7 +254,6 @@ const {
     };
 
     const setOpen = (open: boolean) => {
-      drawer.classList.toggle('hidden', !open);
       toggle.setAttribute('aria-expanded', String(open));
       toggle.classList.toggle('bg-search', open);
       toggle.classList.toggle('text-ink', open);
@@ -244,7 +261,10 @@ const {
         const latest = readNotes();
         if (input.value !== latest) input.value = latest;
         syncMeta(input.value);
-        window.setTimeout(() => input.focus(), 20);
+        openPopoverMorph(drawer, 'top right');
+        window.setTimeout(() => input.focus(), 40);
+      } else {
+        closePopoverMorph(drawer);
       }
     };
 
@@ -275,12 +295,19 @@ const {
     if (copyBtn && !copyBtn.dataset.bound) {
       copyBtn.dataset.bound = '1';
       copyBtn.addEventListener('click', async () => {
-        if (!input.value.trim()) return;
+        if (!input.value.trim()) {
+          shakeError(input);
+          showToast('Write some notes first', 'error', 1800);
+          return;
+        }
         try {
           await navigator.clipboard.writeText(input.value);
+          swapButtonText(copyBtn, 'Copied!', 1600);
           flashStatus('Copied');
+          showToast('Notes copied to clipboard', 'success', 2000);
         } catch {
           input.select();
+          swapButtonText(copyBtn, 'Selected', 1400);
           flashStatus('Selected');
         }
       });
@@ -289,7 +316,11 @@ const {
     if (dlBtn && !dlBtn.dataset.bound) {
       dlBtn.dataset.bound = '1';
       dlBtn.addEventListener('click', () => {
-        if (!input.value.trim()) return;
+        if (!input.value.trim()) {
+          shakeError(input);
+          showToast('Nothing to download yet', 'error', 1800);
+          return;
+        }
         const blob = new Blob([input.value], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -297,7 +328,10 @@ const {
         a.download = 'studentkit-notes.txt';
         a.click();
         URL.revokeObjectURL(url);
+        swapButtonText(dlBtn, 'Saved!', 1600);
+        confettiBurst(dlBtn, 20);
         flashStatus('Downloaded');
+        showToast('Saved studentkit-notes.txt', 'success', 2200);
       });
     }
 
@@ -305,11 +339,12 @@ const {
       clearBtn.dataset.bound = '1';
       clearBtn.addEventListener('click', () => {
         if (!input.value) return;
-        input.value = '';
-        writeNotes('');
-        syncMeta('');
-        flashStatus('Cleared');
-        input.focus();
+        dissolveClearInput(input, null, () => {
+          writeNotes('');
+          syncMeta('');
+          flashStatus('Cleared');
+          showToast('Quick notes cleared', 'default', 1800);
+        });
       });
     }
 
@@ -322,7 +357,7 @@ const {
         if (!curDrawer || !curToggle || curDrawer.classList.contains('hidden')) return;
         const target = e.target as Node | null;
         if (target && !curDrawer.contains(target) && !curToggle.contains(target)) {
-          curDrawer.classList.add('hidden');
+          closePopoverMorph(curDrawer);
           curToggle.setAttribute('aria-expanded', 'false');
           curToggle.classList.remove('bg-search', 'text-ink');
         }
@@ -332,7 +367,7 @@ const {
         const curDrawer = document.getElementById('sk-notes-drawer');
         const curToggle = document.getElementById('sk-notes-toggle');
         if (!curDrawer || !curToggle || curDrawer.classList.contains('hidden')) return;
-        curDrawer.classList.add('hidden');
+        closePopoverMorph(curDrawer);
         curToggle.setAttribute('aria-expanded', 'false');
         curToggle.classList.remove('bg-search', 'text-ink');
         curToggle.focus();

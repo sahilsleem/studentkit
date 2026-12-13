@@ -18,8 +18,8 @@ export interface Props {
     </div>
 
     <div class="flex items-center justify-center gap-3">
-      <button id="pomo-toggle" type="button" class="px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-bold rounded-xl shadow-sm transition-all">
-        START
+      <button id="pomo-toggle" type="button" class="sk-swap-btn px-5 sm:px-6 py-3.5 sm:py-4 text-base sk-btn-primary cursor-pointer font-bold rounded-xl shadow-sm transition-all">
+        <span data-swap-label>START</span>
       </button>
       <button id="pomo-reset" type="button" class="px-5 py-3 bg-search hover:bg-border-line text-ink font-semibold text-sm rounded-xl transition-all">
         Reset
@@ -27,8 +27,8 @@ export interface Props {
     </div>
 
     <div class="mt-8 pt-6 border-t border-border-line flex items-center justify-around text-xs text-slate-muted">
-      <div>Sessions Completed: <strong id="pomo-completed" class="text-brand font-bold">0</strong></div>
-      <div>Total Focus Time: <strong id="pomo-total-time" class="text-ink font-bold">0 mins</strong></div>
+      <div>Sessions Completed: <strong id="pomo-completed" class="sk-num-pop text-brand font-bold">0</strong></div>
+      <div>Total Focus Time: <strong id="pomo-total-time" class="sk-num-pop text-ink font-bold">0 mins</strong></div>
     </div>
   </div>
 </div>
@@ -64,7 +64,9 @@ export interface Props {
       mode = newMode;
       isRunning = false;
       if (timer) { clearInterval(timer); timer = null; }
-      if (toggleBtn) toggleBtn.textContent = 'START';
+      labelEl?.classList.remove('sk-shimmer-text');
+      if (window.skMotion) window.skMotion.swapButtonText(toggleBtn, 'START');
+      else if (toggleBtn) toggleBtn.textContent = 'START';
 
       modeBtns.forEach(btn => {
         if (btn.getAttribute('data-mode') === mode) {
@@ -98,15 +100,26 @@ export interface Props {
       } else {
         if (timer) { clearInterval(timer); timer = null; }
         isRunning = false;
-        if (toggleBtn) toggleBtn.textContent = 'START';
+        labelEl?.classList.remove('sk-shimmer-text');
+        if (window.skMotion) window.skMotion.swapButtonText(toggleBtn, 'START');
+        else if (toggleBtn) toggleBtn.textContent = 'START';
 
         if (mode === 'pomodoro') {
           completedCount++;
           totalMins += 25;
-          if (completedEl) completedEl.textContent = completedCount.toString();
-          if (totalTimeEl) totalTimeEl.textContent = totalMins + ' mins';
+          if (completedEl) {
+            completedEl.textContent = completedCount.toString();
+            window.skMotion?.popNumber(completedEl);
+          }
+          if (totalTimeEl) {
+            totalTimeEl.textContent = totalMins + ' mins';
+            window.skMotion?.popNumber(totalTimeEl);
+          }
+          window.skMotion?.confettiBurst(displayEl, 34);
+          window.skToast?.('Focus session completed!', 'success', 3200);
           setMode(completedCount % 4 === 0 ? 'long' : 'short');
         } else {
+          window.skToast?.('Break finished: ready to focus', 'default', 2400);
           setMode('pomodoro');
         }
       }
@@ -116,10 +129,14 @@ export interface Props {
       if (isRunning) {
         if (timer) { clearInterval(timer); timer = null; }
         isRunning = false;
-        toggleBtn.textContent = 'START';
+        labelEl?.classList.remove('sk-shimmer-text');
+        if (window.skMotion) window.skMotion.swapButtonText(toggleBtn, 'START');
+        else toggleBtn.textContent = 'START';
       } else {
         isRunning = true;
-        toggleBtn.textContent = 'PAUSE';
+        labelEl?.classList.add('sk-shimmer-text');
+        if (window.skMotion) window.skMotion.swapButtonText(toggleBtn, 'PAUSE');
+        else toggleBtn.textContent = 'PAUSE';
         timer = setInterval(tick, 1000);
       }
     });

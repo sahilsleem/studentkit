@@ -39,14 +39,14 @@ export interface Props {
         </button>
       </div>
       <div class="text-sm text-slate-muted">
-        Total Credits: <strong id="gpa-total-credits" class="text-ink">0</strong>
+        Total Credits: <strong id="gpa-total-credits" class="sk-num-pop text-ink">0</strong>
       </div>
     </div>
 
     <div class="mt-4 p-4 sm:p-5 bg-page rounded-xl border border-border-line/80 flex flex-col sm:flex-row items-center justify-between gap-4">
       <div>
         <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Calculated GPA (4.0 Scale)</div>
-        <div id="gpa-result-val" class="text-4xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
+        <div id="gpa-result-val" class="sk-num-pop text-4xl font-extrabold text-brand mt-1 font-mono break-words">--</div>
       </div>
       <div class="text-right">
         <div class="text-xs font-semibold text-slate-muted uppercase tracking-wider">Academic Standing</div>
@@ -118,7 +118,7 @@ export interface Props {
       });
     }
 
-    function calculateGPA() {
+    function calculateGPA(fromExplicitClick = false) {
       if (!tbody) return;
       const rows = tbody.querySelectorAll('tr');
       let totalPoints = 0;
@@ -137,19 +137,40 @@ export interface Props {
         }
       });
 
-      if (totalCreds) totalCreds.textContent = creditsSum.toString();
+      if (totalCreds) {
+        const nextCreds = creditsSum.toString();
+        if (totalCreds.textContent !== nextCreds) {
+          totalCreds.textContent = nextCreds;
+          window.skMotion?.popNumber(totalCreds);
+        }
+      }
 
       if (creditsSum > 0 && resultVal && resultClass) {
         const gpa = totalPoints / creditsSum;
-        resultVal.textContent = gpa.toFixed(2);
+        const formatted = gpa.toFixed(2);
+        if (resultVal.textContent !== formatted) {
+          resultVal.textContent = formatted;
+          window.skMotion?.popNumber(resultVal);
+        } else if (fromExplicitClick) {
+          window.skMotion?.popNumber(resultVal);
+        }
         if (gpa >= 3.8) resultClass.textContent = 'Summa Cum Laude / High Distinction';
         else if (gpa >= 3.5) resultClass.textContent = 'Magna Cum Laude / Distinction';
         else if (gpa >= 3.0) resultClass.textContent = "Dean's List / Good Standing";
         else if (gpa >= 2.0) resultClass.textContent = 'Satisfactory';
         else resultClass.textContent = 'Academic Warning / Probation';
+
+        if (fromExplicitClick && gpa >= 3.5) {
+          window.skMotion?.confettiBurst(calcBtn, 26);
+          window.skMotion?.showToast('Distinction GPA calculated', 'success', 2200);
+        }
       } else if (resultVal && resultClass) {
         resultVal.textContent = '--';
         resultClass.textContent = 'Enter course details above';
+        if (fromExplicitClick) {
+          window.skMotion?.shakeError(tbody);
+          window.skToast?.('Enter valid course credits first', 'error', 2000);
+        }
       }
     }
 
@@ -158,14 +179,14 @@ export interface Props {
       createRow('Calculus I', 4, 'A');
       createRow('General Physics', 3, 'B+');
       createRow('Academic Writing', 3, 'A-');
-      calculateGPA();
+      calculateGPA(false);
     }
 
     addBtn.addEventListener('click', () => {
       createRow('', 3, 'A');
-      calculateGPA();
+      calculateGPA(false);
     });
-    calcBtn.addEventListener('click', calculateGPA);
+    calcBtn.addEventListener('click', () => calculateGPA(true));
     resetBtn.addEventListener('click', initRows);
 
     initRows();

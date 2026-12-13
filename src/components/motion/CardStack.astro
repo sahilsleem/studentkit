@@ -1,0 +1,28 @@
+---
+// Reusable Card Stack Hover primitive (layered deck that fans open on hover/focus)
+export interface StackCard {
+  title: string;
+  subtitle?: string;
+  href?: string;
+}
+
+export interface Props {
+  cards: StackCard[];
+  class?: string;
+}
+
+const { cards, class: className = '' } = Astro.props;
+---
+
+<div class={`sk-card-stack relative ${className}`}>
+  {cards.slice(0, 3).map((card, idx) => (
+    <div
+      data-stack-idx={idx}
+      class={`sk-card sk-card-stack-item rounded-xl p-3.5 ${idx === 0 ? 'relative z-10' : 'absolute inset-0 pointer-events-none'}`}
+      style={`z-index: ${3 - idx};`}
+    >
+      <div class="text-xs font-bold text-ink truncate">{card.title}</div>
+      {card.subtitle && <div class="text-[11px] text-slate-muted mt-0.5 truncate">{card.subtitle}</div>}
+    </div>
+  ))}
+</div>

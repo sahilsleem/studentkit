@@ -1,0 +1,544 @@
+/* ==========================================================================
+   StudentKit High-Craft Motion & Micro-Interaction Primitives
+   Inherits theme CSS variables (--sk-accent, --sk-surface, --sk-ink, etc.)
+   GPU-accelerated (transform, opacity, clip-path) & prefers-reduced-motion safe.
+   ========================================================================== */
+
+/* 1. 3D Tilt with Dynamic Radial Glare */
+[data-motion="tilt"] {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  --tilt-gx: 50%;
+  --tilt-gy: 50%;
+  --tilt-glare-opacity: 0;
+}
+
+[data-motion="tilt"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--tilt-glare-opacity, 0);
+  background: radial-gradient(
+    420px circle at var(--tilt-gx, 50%) var(--tilt-gy, 50%),
+    color-mix(in srgb, var(--sk-accent) 12%, rgba(255, 255, 255, 0.18)) 0%,
+    transparent 65%
+  );
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] [data-motion="tilt"]::after {
+  background: radial-gradient(
+    420px circle at var(--tilt-gx, 50%) var(--tilt-gy, 50%),
+    color-mix(in srgb, var(--sk-accent) 16%, rgba(255, 255, 255, 0.08)) 0%,
+    transparent 65%
+  );
+}
+
+/* 2. Number Pop-In */
+.sk-num-pop {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* 3. Text State Swaps */
+.sk-swap-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-swap-inner {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* 6. Icon Swap */
+.sk-icon-swap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sk-icon-swap > svg {
+  will-change: transform, opacity, filter;
+}
+
+/* 7. Success Check */
+.sk-check-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+}
+
+.sk-check-path {
+  will-change: stroke-dashoffset;
+}
+
+/* 8. Avatar Group Hover (reusable primitive styled in StudentKit tokens) */
+.sk-avatar-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sk-avatar-item {
+  position: relative;
+  margin-left: -0.75rem;
+  border-radius: 9999px;
+  border: 2px solid var(--sk-surface);
+  background-color: var(--sk-surface-2);
+  color: var(--sk-ink);
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    z-index 0ms,
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-avatar-item:first-child {
+  margin-left: 0;
+}
+
+.sk-avatar-group:hover .sk-avatar-item {
+  transform: translateX(-4px);
+}
+
+.sk-avatar-group .sk-avatar-item:hover {
+  z-index: 20;
+  transform: translateY(-3px) scale(1.12);
+  box-shadow: var(--sk-shadow-hover);
+}
+
+.sk-avatar-group .sk-avatar-item:hover ~ .sk-avatar-item {
+  transform: translateX(8px);
+}
+
+.sk-avatar-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px) scale(0.95);
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.5rem;
+  background-color: var(--sk-ink);
+  color: var(--sk-inv);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-avatar-item:hover .sk-avatar-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+/* 9. Card Stack Hover (reusable layered deck primitive) */
+.sk-card-stack {
+  position: relative;
+}
+
+.sk-card-stack-item {
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.sk-card-stack-item[data-stack-idx="1"] {
+  transform: translateY(6px) scale(0.97) rotate(-1.2deg);
+}
+
+.sk-card-stack-item[data-stack-idx="2"] {
+  transform: translateY(12px) scale(0.94) rotate(1.4deg);
+}
+
+.sk-card-stack:hover .sk-card-stack-item[data-stack-idx="1"],
+.sk-card-stack:focus-within .sk-card-stack-item[data-stack-idx="1"] {
+  transform: translateY(14px) translateX(-10px) scale(0.99) rotate(-2.5deg);
+}
+
+.sk-card-stack:hover .sk-card-stack-item[data-stack-idx="2"],
+.sk-card-stack:focus-within .sk-card-stack-item[data-stack-idx="2"] {
+  transform: translateY(28px) translateX(10px) scale(0.98) rotate(2.5deg);
+}
+
+/* 10. Error State Shake */
+.sk-is-error {
+  border-color: var(--sk-vermilion) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sk-vermilion) 20%, transparent) !important;
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* 11. Input Clear with Dissolve */
+.sk-clear-dissolving {
+  transition: opacity 150ms ease, filter 150ms ease, transform 150ms ease !important;
+  opacity: 0 !important;
+  filter: blur(4px) !important;
+  transform: scale(0.985) !important;
+}
+
+/* 12. Skeleton Loader and Reveal */
+@keyframes sk-skeleton-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.sk-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background-color: var(--sk-surface-2);
+  background-image: linear-gradient(
+    115deg,
+    var(--sk-surface-2) 25%,
+    color-mix(in srgb, var(--sk-surface) 72%, var(--sk-surface-2)) 45%,
+    var(--sk-surface-2) 65%
+  );
+  background-size: 220% 100%;
+  animation: sk-skeleton-sweep 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sk-skeleton-card {
+  border: 1px solid var(--sk-edge);
+  background-color: var(--sk-surface);
+  border-radius: 0.875rem;
+  padding: 1rem;
+}
+
+/* 13. Text Reveal */
+.sk-reveal-line-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.sk-reveal-line-inner {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* 14. Shimmer Text */
+@keyframes sk-shimmer-text-sweep {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+.sk-shimmer-text {
+  background: linear-gradient(
+    110deg,
+    var(--sk-muted) 25%,
+    var(--sk-accent) 48%,
+    var(--sk-ink) 52%,
+    var(--sk-muted) 75%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: sk-shimmer-text-sweep 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* 15. Organic Shimmer (Ambient irregular sheen on primary CTAs & Spotlight CTA container) */
+@keyframes sk-organic-sheen-glide {
+  0%, 58% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.42;
+  }
+  78% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0.25;
+  }
+  82%, 100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.sk-organic-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sk-organic-shimmer::before {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  animation: sk-organic-sheen-glide 7.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+[data-theme="dark"] .sk-organic-shimmer::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 240, 0.16) 50%,
+    transparent 100%
+  );
+}
+
+/* 16. Dropdown Menu Morph */
+[data-motion="dropdown"] {
+  will-change: transform, opacity, filter;
+}
+
+/* 17. Toast Open/Close Stack */
+.sk-toast-stack {
+  position: fixed;
+  right: 1rem;
+  bottom: 5rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 2rem));
+}
+
+@media (min-width: 1024px) {
+  .sk-toast-stack {
+    bottom: 1.5rem;
+    right: 5rem;
+  }
+}
+
+.sk-toast {
+  pointer-events: auto;
+  width: auto;
+  min-width: 220px;
+  max-width: 100%;
+  border-radius: 0.875rem;
+  border: 1px solid var(--sk-edge-strong);
+  background-color: var(--sk-surface);
+  color: var(--sk-ink);
+  box-shadow: var(--sk-shadow-hover);
+  padding: 0.65rem 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  transform-origin: bottom right;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-toast[data-depth="1"] {
+  transform: translateY(4px) scale(0.96);
+  opacity: 0.88;
+}
+
+.sk-toast[data-depth="2"] {
+  transform: translateY(8px) scale(0.92);
+  opacity: 0.7;
+}
+
+/* 18. Like Button Particle Ring */
+.sk-like-burst-dot {
+  position: fixed;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 70;
+}
+
+.sk-like-burst-ring {
+  position: fixed;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--sk-accent);
+  pointer-events: none;
+  z-index: 70;
+}
+
+/* 19. Learn More Hover (arrow glide + left-to-right underline draw) */
+.sk-learn-more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none !important;
+  transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-learn-more::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1.5px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-learn-more:hover::after,
+.sk-learn-more:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.sk-learn-more-arrow {
+  display: inline-block;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-learn-more:hover .sk-learn-more-arrow,
+.sk-learn-more:focus-visible .sk-learn-more-arrow {
+  transform: translateX(4px);
+}
+
+/* 20. Checkbox Check */
+.sk-cb-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.sk-cb-wrap > input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border-radius: 0.3125rem;
+  border: 1.5px solid var(--sk-edge-strong);
+  background-color: var(--sk-field);
+  cursor: pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-cb-wrap > input[type="checkbox"]:checked {
+  background-color: var(--sk-accent);
+  border-color: var(--sk-accent);
+}
+
+.sk-cb-wrap > input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--sk-accent-soft);
+}
+
+.sk-cb-wrap:active > input[type="checkbox"] {
+  transform: scale(0.88);
+}
+
+.sk-cb-svg {
+  position: absolute;
+  inset: 0;
+  width: 1rem;
+  height: 1rem;
+  padding: 2px;
+  pointer-events: none;
+  color: #fcfaf6;
+}
+
+[data-theme="dark"] .sk-cb-svg {
+  color: #1f1d1a;
+}
+
+.sk-cb-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-cb-wrap > input[type="checkbox"]:checked + .sk-cb-svg .sk-cb-path {
+  stroke-dashoffset: 0;
+}
+
+/* Confetti Overlay Canvas */
+.sk-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 80;
+}
+
+/* Gooey Quick Menu Layer */
+.sk-gooey-stage {
+  filter: url(#sk-gooey-filter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-motion="tilt"] {
+    transform: none !important;
+  }
+  [data-motion="tilt"]::after {
+    display: none !important;
+  }
+  .sk-organic-shimmer::before,
+  .sk-shimmer-text,
+  .sk-skeleton {
+    animation: none !important;
+  }
+  .sk-shimmer-text {
+    color: var(--sk-accent) !important;
+    background: none !important;
+  }
+  .sk-gooey-stage {
+    filter: none !important;
+  }
+}
