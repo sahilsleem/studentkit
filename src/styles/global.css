@@ -520,8 +520,29 @@
     padding-left: 0;
     padding-right: 0;
   }
+  body.sidebar-collapsed #sk-sidebar .sidebar-search-wrap {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+  body.sidebar-collapsed #sk-sidebar .sidebar-search-link {
+    border-color: transparent;
+    background-color: transparent;
+    border-radius: 0.5rem;
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+  body.sidebar-collapsed #sk-sidebar .sidebar-search-link:hover {
+    background-color: rgba(169, 105, 46, 0.1);
+  }
+  body.sidebar-collapsed #sk-sidebar .sidebar-scroll {
+    scrollbar-width: none;
+  }
+  body.sidebar-collapsed #sk-sidebar .sidebar-scroll::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
   body.sidebar-collapsed #sk-main-shell {
-    padding-left: 68px;
+    padding-left: 80px;
   }
 }
 

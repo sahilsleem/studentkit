@@ -50,43 +50,100 @@ const categoryCards = categories.map((cat) => {
   <!-- Unified Version 4 Hero + Universal Smart File Matcher Drop Pad -->
   <section class="pb-7 sm:pb-8 border-b border-border-line">
     <div id="sk-home-drop-pad" class="sk-card rounded-2xl p-4 sm:p-7 border-border-line transition-all">
-      <!-- Centered Copper-Glow Headline -->
-      <div class="text-center max-w-2xl mx-auto pt-1 sm:pt-2 pb-4 sm:pb-5">
-        <h1 class="text-[1.58rem] sm:text-[2.4rem] lg:text-[2.75rem] font-extrabold text-ink tracking-tight leading-[1.18]">
-          <span class="block">One clean toolkit for</span>
-          <span class="block mt-0.5"><span class="sk-v4-glow-word">STEM</span>, Media &amp; <span class="sk-v4-glow-word sk-v4-delay">Files</span>.</span>
-        </h1>
+      <!-- Hero Copy: Frozen Centered on Mobile/Tablet, Wide Kinetic 2-Column on Laptop -->
+      <div class="text-center max-w-2xl mx-auto pt-1 sm:pt-2 pb-4 sm:pb-5 lg:max-w-none lg:mx-0 lg:text-left lg:flex lg:items-center lg:justify-between lg:gap-8 lg:pt-0 lg:pb-5">
+        <div class="lg:flex-1 lg:min-w-0">
+          <h1 class="text-[1.58rem] sm:text-[2.4rem] lg:text-[2.1rem] xl:text-[2.4rem] font-extrabold text-ink tracking-tight leading-[1.18] lg:leading-[1.15]">
+            <span class="lg:hidden">
+              <span class="block">One clean toolkit for</span>
+              <span class="block mt-0.5"><span class="sk-v4-glow-word">STEM</span>, Media &amp; <span class="sk-v4-glow-word sk-v4-delay">Files</span>.</span>
+            </span>
+            <span class="hidden lg:inline">
+              <span class="block">Everything you need to get things done.</span>
+              <span class="block mt-0.5"><span class="sk-v4-glow-word">Right in your browser.</span></span>
+            </span>
+          </h1>
 
-        <p class="text-[13px] sm:text-[15px] text-slate-muted max-w-xl mx-auto leading-relaxed mt-2.5">
-          Solve equations, convert files, and format code in one private browser tab.
-        </p>
+          <p class="text-[13px] sm:text-[15px] text-slate-muted max-w-xl mx-auto leading-relaxed mt-2.5 lg:hidden">
+            Solve equations, convert files, and format code in one private browser tab.
+          </p>
+
+          <p class="hidden lg:block text-[15px] text-slate-muted max-w-2xl leading-relaxed mt-3">
+            A complete collection of free online tools for images, PDFs, data, calculations, code, and more. Work directly in your browser, with no file uploads, no accounts, and no installations.
+          </p>
+
+          <div class="hidden lg:flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-4 text-xs font-medium text-slate-muted">
+            <span class="text-ink font-semibold tabular-nums">{tools.length} Tools</span>
+            <span aria-hidden="true">&middot;</span>
+            <span class="text-ink font-semibold tabular-nums">{categories.length} Categories</span>
+            <span aria-hidden="true">&middot;</span>
+            <span class="text-ink font-semibold">Free Forever</span>
+            <span aria-hidden="true">&middot;</span>
+            <span class="text-ink font-semibold">100% Browser Based</span>
+          </div>
+        </div>
+
+        <div data-motion="tilt" data-tilt-max="7" class="hidden lg:flex items-center justify-center shrink-0 select-none rounded-xl p-1" aria-hidden="true">
+          <svg class="w-[228px] h-[146px]" viewBox="0 0 210 138" fill="none">
+            <line x1="12" y1="70" x2="198" y2="70" stroke="var(--sk-edge-strong)" stroke-width="1" />
+            <line x1="124" y1="10" x2="124" y2="128" stroke="var(--sk-edge-strong)" stroke-width="1" />
+            <g opacity="0.65">
+              <rect x="16" y="61" width="66" height="16" rx="2" stroke="var(--sk-muted)" stroke-width="1" fill="var(--sk-surface)" />
+              <line x1="24" y1="61" x2="24" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="32" y1="61" x2="32" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="40" y1="61" x2="40" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="48" y1="61" x2="48" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="56" y1="61" x2="56" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="64" y1="61" x2="64" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
+              <line x1="72" y1="61" x2="72" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
+            </g>
+            <path d="M 18 98 C 52 128, 86 24, 124 70 C 156 108, 178 36, 198 62" stroke="var(--sk-edge-strong)" stroke-width="1.2" stroke-linecap="round" />
+            <path class="sk-wave-flow" d="M 18 92 C 52 120, 88 18, 124 64 C 156 104, 178 30, 198 56" stroke="var(--sk-accent)" stroke-width="1.5" stroke-linecap="round" />
+            <g class="sk-wire-float">
+              <polygon points="124,28 158,47 158,89 124,108 90,89 90,47" stroke="var(--sk-accent)" stroke-width="1.5" stroke-linejoin="round" fill="var(--sk-accent-soft)" />
+              <polyline points="90,47 124,66 158,47" stroke="var(--sk-accent)" stroke-width="1.3" stroke-linejoin="round" />
+              <line x1="124" y1="66" x2="124" y2="108" stroke="var(--sk-accent)" stroke-width="1.3" />
+              <line x1="90" y1="89" x2="124" y2="66" stroke="var(--sk-edge-strong)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="158" y1="89" x2="124" y2="66" stroke="var(--sk-edge-strong)" stroke-width="1" stroke-dasharray="3 3" />
+              <circle class="sk-pulse-node" cx="124" cy="28" r="2.6" fill="var(--sk-accent)" />
+              <circle class="sk-pulse-node" cx="124" cy="66" r="2.6" fill="var(--sk-accent)" />
+              <circle class="sk-pulse-node" cx="158" cy="47" r="2.2" fill="var(--sk-accent)" />
+            </g>
+          </svg>
+        </div>
       </div>
 
-      <!-- Integrated Universal File Matcher Drop Zone -->
-      <div class="pt-5 sm:pt-6 border-t border-border-line/75">
-        <div class="flex flex-col md:flex-row md:items-center gap-3.5 md:gap-3">
+      <!-- Integrated Universal File Matcher Drop Zone (Slim Horizontal Bar on Laptop) -->
+      <div class="pt-5 sm:pt-6 lg:pt-4 border-t border-border-line/75">
+        <div class="flex flex-col gap-3 lg:gap-2.5">
           <label
             id="sk-drop-label"
             for="sk-home-drop-input"
-            class="flex-1 rounded-xl border-2 border-dashed border-brand/35 bg-page/55 hover:border-brand hover:bg-brand/5 px-4 py-4 sm:py-4.5 flex flex-col md:flex-row items-center md:justify-start justify-center gap-2.5 md:gap-3.5 text-center md:text-left cursor-pointer transition-colors"
+            class="w-full rounded-xl border-2 border-dashed lg:border border-brand/35 bg-page/55 hover:border-brand hover:bg-brand/5 px-4 py-4 sm:py-5 lg:py-3 lg:px-4 flex flex-col lg:flex-row items-center lg:justify-between justify-center gap-2 lg:gap-4 text-center lg:text-left cursor-pointer transition-colors"
           >
-            <span class="w-9 h-9 rounded-xl bg-brand/10 border border-brand/25 text-brand flex items-center justify-center shrink-0" aria-hidden="true">
-              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-              </svg>
-            </span>
-            <div class="min-w-0">
-              <div class="text-[13px] sm:text-sm font-bold text-ink leading-snug">
-                Drop any file to get its exact tools
-              </div>
-              <div class="text-[11px] sm:text-xs text-slate-muted mt-0.5">
-                Instant detection · runs 100% locally in your browser
+            <div class="flex flex-col lg:flex-row items-center gap-2 lg:gap-3 min-w-0">
+              <span class="w-9 h-9 lg:w-8 lg:h-8 rounded-xl lg:rounded-lg bg-brand/10 border border-brand/25 text-brand flex items-center justify-center shrink-0" aria-hidden="true">
+                <svg class="w-5 h-5 lg:w-4 lg:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <div class="text-[13px] sm:text-sm lg:text-[13.5px] font-bold text-ink leading-snug">
+                  Drop any file to get its exact tools
+                </div>
+                <div class="text-[11px] sm:text-xs text-slate-muted mt-0.5 lg:mt-0">
+                  <span class="lg:hidden">Instant detection · runs 100% locally in your browser</span>
+                  <span class="hidden lg:inline">Automatically detects your file type and loads it straight into the matching tool.</span>
+                </div>
               </div>
             </div>
+            <span class="hidden lg:inline-flex items-center px-3 py-1 rounded-lg border border-border-line bg-card text-xs font-semibold text-ink shrink-0">
+              Choose file
+            </span>
             <input type="file" id="sk-home-drop-input" multiple class="hidden" />
           </label>
 
-        <div class="grid grid-cols-3 md:flex md:flex-col gap-1.5 sm:gap-2 shrink-0 md:w-44">
+          <div class="grid grid-cols-3 gap-1.5 sm:gap-2.5">
           <a
             href="/batch"
             class="sk-btn-compact px-2.5 py-1.5 rounded-xl border border-border-line bg-page/70 hover:border-brand hover:text-brand text-[11px] sm:text-xs font-semibold text-ink inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
@@ -133,14 +190,13 @@ const categoryCards = categories.map((cat) => {
 
     <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
       {categoryCards.map((cat) => (
-        <div class="sk-card rounded-xl sm:rounded-2xl p-3 sm:p-5 flex flex-col justify-between">
+        <div class="sk-card sk-card-interactive group relative rounded-xl sm:rounded-2xl p-3 sm:p-5 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
-              <a
-                href={`/category/${cat.slug}`}
+              <div
                 class="cat-badge w-8 h-8 rounded-lg flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4 shrink-0"
                 style={`--cat-bg: ${cat.visual.pastel}; --cat-fg: ${cat.visual.pastelText}; --cat-dark-bg: ${cat.visual.darkPastel}; --cat-dark-fg: ${cat.visual.darkPastelText};`}
-                aria-label={cat.name}
+                aria-hidden="true"
                 set:html={cat.icon}
               />
               <span data-motion="number" class="sk-num-pop text-[11px] sm:text-xs font-mono tabular-nums text-slate-muted">
@@ -148,17 +204,17 @@ const categoryCards = categories.map((cat) => {
               </span>
             </div>
 
-            <a href={`/category/${cat.slug}`} class="group block mb-1">
-              <h3 class="text-[13.5px] sm:text-base font-bold text-ink group-hover:text-brand transition-colors leading-snug">
+            <h3 class="text-[13.5px] sm:text-base font-bold text-ink group-hover:text-brand transition-colors leading-snug mb-1">
+              <a href={`/category/${cat.slug}`} class="after:content-[''] after:absolute after:inset-0 after:z-0 after:rounded-xl sm:after:rounded-2xl focus:outline-hidden">
                 {cat.name}
-              </h3>
-            </a>
+              </a>
+            </h3>
             <p class="text-[11px] sm:text-xs text-slate-muted leading-relaxed sm:mb-4 line-clamp-2">
               {cat.description}
             </p>
           </div>
 
-          <div class="hidden sm:block pt-3 border-t border-border-line space-y-1.5">
+          <div class="hidden sm:block relative z-10 pt-3 border-t border-border-line space-y-1.5">
             {cat.topTools.length > 0 ? (
               <>
                 {cat.topTools.map((t) => (
@@ -358,6 +414,36 @@ const categoryCards = categories.map((cat) => {
     }
   };
 
+  const setupHeroVerbCycle = () => {
+    const win = window as Window & { __skHeroVerbTimer?: number; __skHeroVerbTimeout?: number };
+    if (win.__skHeroVerbTimer) {
+      window.clearInterval(win.__skHeroVerbTimer);
+      win.__skHeroVerbTimer = undefined;
+    }
+    if (win.__skHeroVerbTimeout) {
+      window.clearTimeout(win.__skHeroVerbTimeout);
+      win.__skHeroVerbTimeout = undefined;
+    }
+    const verbs = Array.from(document.querySelectorAll<HTMLElement>('[data-hero-verb]'));
+    if (!verbs.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let idx = verbs.findIndex((el) => el.classList.contains('is-active'));
+    if (idx < 0) idx = 0;
+
+    win.__skHeroVerbTimer = window.setInterval(() => {
+      verbs.forEach((el) => el.classList.remove('is-active'));
+      idx = (idx + 1) % verbs.length;
+      const target = verbs[idx];
+      win.__skHeroVerbTimeout = window.setTimeout(() => {
+        target?.classList.add('is-active');
+      }, 240);
+    }, 3000);
+  };
+
   setupHomeDropPad();
-  document.addEventListener('astro:page-load', setupHomeDropPad);
+  setupHeroVerbCycle();
+  document.addEventListener('astro:page-load', () => {
+    setupHomeDropPad();
+    setupHeroVerbCycle();
+  });
 </script>
