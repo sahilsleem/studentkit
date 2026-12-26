@@ -45,7 +45,7 @@ const slug = tool.slug;
         let tiles: { name: string; blob: Blob; url: string }[] = [];
 
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-sp-file class="hidden" /></label>
             <label class="text-xs font-medium text-ink">Rows:<input type="number" min="1" max="8" value="2" data-sp-r class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
             <label class="text-xs font-medium text-ink">Cols:<input type="number" min="1" max="8" value="3" data-sp-c class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
@@ -270,7 +270,7 @@ const slug = tool.slug;
       }
 
       container.innerHTML = `
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="sk-tool-toolbar">
           <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image(s)<input type="file" accept="image/*" ${isBatch ? 'multiple' : ''} data-gm-files class="hidden" /></label>
           <span data-gm-info class="text-xs font-mono text-ink-muted"></span>
           <button type="button" data-gm-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">${isBatch ? 'Download Output / ZIP' : 'Download PNG'}</button>

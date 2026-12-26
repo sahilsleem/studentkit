@@ -18,9 +18,9 @@ const slug = tool.slug;
   }
 
   function card(label: string, value: string, accent = false): string {
-    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
-      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
-      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-words">${esc(value)}</div>
+    return `<div class="rounded-lg border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} px-2.5 py-1.5 text-center">
+      <div class="text-[9.5px] font-medium text-ink-muted uppercase tracking-wider leading-tight">${esc(label)}</div>
+      <div class="mt-0.5 text-xs sm:text-sm font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-words leading-tight">${esc(value)}</div>
     </div>`;
   }
 

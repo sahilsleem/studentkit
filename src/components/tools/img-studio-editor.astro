@@ -148,7 +148,7 @@ const slug = tool.slug;
       if (slug === 'image-to-ascii') {
         let srcCanvas = createDemoPhotoCanvas(640, 420, 'scenic');
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-as-file class="hidden" /></label>
             <label class="text-xs font-medium text-ink">Width (chars):
               <input type="number" min="30" max="140" value="72" data-as-w class="w-20 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" />
@@ -259,7 +259,7 @@ const slug = tool.slug;
           <span data-vw-info class="font-mono text-ink-muted ml-auto">100%</span>
         </div>`;
       } else if (slug === 'image-redact' || slug === 'image-pixelate') {
-        controlsHtml = `<div class="flex flex-wrap items-center gap-2.5 text-xs">
+        controlsHtml = `<div class="sk-tool-toolbar text-xs">
           <span class="text-ink-muted">Drag on the image to add ${slug === 'image-redact' ? 'redaction' : 'pixelation'} boxes.</span>
           <select data-rd-style class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink">
             <option value="pixelate" ${slug === 'image-pixelate' ? 'selected' : ''}>Mosaic Pixelate</option>
@@ -297,15 +297,15 @@ const slug = tool.slug;
       }
 
       container.innerHTML = `
-        <div class="flex flex-wrap items-center gap-2.5">
-          <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" ${slug === 'image-viewer' ? 'multiple' : ''} data-st-file class="hidden" /></label>
-          <button type="button" data-st-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
+        <div class="sk-tool-toolbar">
+          <label class="sk-btn-primary px-3 py-1.5 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" ${slug === 'image-viewer' ? 'multiple' : ''} data-st-file class="hidden" /></label>
+          <button type="button" data-st-sample class="sk-btn px-3 py-1.5 text-xs rounded-lg">Reset Sample</button>
           <select data-st-fmt class="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink ml-auto">
             <option value="image/png">PNG</option>
             <option value="image/jpeg">JPEG</option>
             <option value="image/webp">WebP</option>
           </select>
-          <button type="button" data-st-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Download Image</button>
+          <button type="button" data-st-dl class="sk-btn-primary px-3 py-1.5 text-xs rounded-lg font-semibold">Download Image</button>
         </div>
         ${controlsHtml}
         <div class="rounded-xl border border-line bg-surface-raised/60 p-3 overflow-auto flex justify-center">

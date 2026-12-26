@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import ToolCard from '../../components/ToolCard.astro';
-import { tools, categories, getActiveCategories, getCategorySlug } from '../../data/registry';
+import { tools, getActiveCategories, getCategorySlug } from '../../data/registry';
 import { getCategoryVisual } from '../../data/categoryStyles';
 
 export function getStaticPaths() {
@@ -19,16 +19,6 @@ const categoryTools = tools.filter((t) => t.category === categoryData.name);
 const categorySlug = getCategorySlug(categoryData.name);
 const visual = getCategoryVisual(categorySlug);
 const catIcon = categoryData.icon || categoryTools[0]?.icon || '';
-
-const mobilePills = categories.map((cat) => {
-  const s = getCategorySlug(cat.name);
-  return {
-    name: cat.name,
-    slug: s,
-    visual: getCategoryVisual(s),
-    active: s === categorySlug
-  };
-});
 
 const collectionSchema = {
   "@context": "https://schema.org",
@@ -72,23 +62,6 @@ const breadcrumbSchema = {
     <script type="application/ld+json" set:html={JSON.stringify(collectionSchema)}></script>
     <script type="application/ld+json" set:html={JSON.stringify(breadcrumbSchema)}></script>
   </Fragment>
-
-  <!-- Mobile Horizontal Category Pill Bar (JellyKit pattern) -->
-  <div class="lg:hidden -mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-2" aria-label="Categories">
-    {mobilePills.map((pill) => (
-      <a
-        href={`/category/${pill.slug}`}
-        class={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-          pill.active
-            ? 'cat-badge border-transparent'
-            : 'bg-card border-border-line text-slate-muted hover:text-ink'
-        }`}
-        style={pill.active ? `--cat-bg: ${pill.visual.pastel}; --cat-fg: ${pill.visual.pastelText}; --cat-dark-bg: ${pill.visual.darkPastel}; --cat-dark-fg: ${pill.visual.darkPastelText};` : undefined}
-      >
-        {pill.name}
-      </a>
-    ))}
-  </div>
 
   <!-- Breadcrumbs (Desktop) -->
   <nav class="hidden lg:flex items-center text-xs text-slate-muted mb-4" aria-label="Breadcrumb">
@@ -144,7 +117,7 @@ const breadcrumbSchema = {
         This category is set up and ready for the upcoming batch of browser-native {categoryData.name.toLowerCase()} utilities.
       </p>
       <a href="/tools" class="sk-btn sk-btn-primary px-4 py-2 text-xs">
-        Browse Available Tools &rarr;
+        Browse Available Tools
       </a>
     </div>
   )}

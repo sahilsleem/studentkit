@@ -41,14 +41,14 @@ const searchIndex = tools.map((tool) => ({
       <button
         type="button"
         id="sk-cmd-clear"
-        class="hidden px-2.5 py-1 rounded-lg text-xs font-medium text-slate-muted hover:text-brand hover:bg-search/70 transition-colors cursor-pointer shrink-0"
+        class="hidden sk-btn-compact px-2.5 py-1 rounded-lg text-xs font-medium text-slate-muted hover:text-brand hover:bg-search/70 transition-colors cursor-pointer shrink-0"
       >
         Clear
       </button>
       <button
         type="button"
         id="sk-cmd-close"
-        class="h-8 w-8 min-h-0 rounded-lg inline-flex items-center justify-center text-slate-muted hover:text-ink hover:bg-search/80 transition-colors cursor-pointer shrink-0"
+        class="sk-btn-compact h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-muted hover:text-ink hover:bg-search/80 transition-colors cursor-pointer shrink-0"
         aria-label="Close search"
       >
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
@@ -193,7 +193,6 @@ const searchIndex = tools.map((tool) => ({
           >
             <div class="flex items-center justify-between gap-3">
               <span class="text-sm truncate">${escapeHtml(r.title)}</span>
-              <span class="text-xs text-slate-muted/70 group-hover:text-brand shrink-0">&rarr;</span>
             </div>
             ${r.reason ? `<p class="text-xs text-slate-muted font-normal line-clamp-1 mt-1">${escapeHtml(r.reason)}</p>` : ''}
           </a>

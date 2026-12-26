@@ -74,7 +74,7 @@ const slug = tool.slug;
       // 1. COLOR EXTRACTOR & IMAGE PALETTE
       if (slug === 'color-extractor' || slug === 'image-palette') {
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-ce-file class="hidden" /></label>
             <label class="text-xs font-medium text-ink">Colors:
               <select data-ce-cnt class="ml-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs">
@@ -148,7 +148,7 @@ const slug = tool.slug;
           { id: 'achromatopsia', label: 'Achromatopsia (Monochrome)' }
         ];
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image / Chart<input type="file" accept="image/*" data-cb-file class="hidden" /></label>
             <button type="button" data-cb-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample Chart</button>
           </div>
@@ -221,7 +221,7 @@ const slug = tool.slug;
       let activeEffect = SLUG_TO_EFFECT[slug] || (slug === 'image-filters' ? 'warm' : 'duotone');
 
       container.innerHTML = `
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="sk-tool-toolbar">
           <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Image<input type="file" accept="image/*" data-ef-file class="hidden" /></label>
           <button type="button" data-ef-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
           <button type="button" data-ef-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PNG</button>

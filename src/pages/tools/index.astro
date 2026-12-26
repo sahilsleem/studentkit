@@ -2,6 +2,15 @@
 import Layout from '../../layouts/Layout.astro';
 import ToolCard from '../../components/ToolCard.astro';
 import { tools, categories } from '../../data/registry';
+
+const shortCategoryLabels: Record<string, string> = {
+  'Academic & Grades': 'Grades',
+  'Geometry, Trigonometry & Matrices': 'Geometry',
+  'Calculus & Advanced Math': 'Calculus',
+  'Statistics & Probability': 'Statistics',
+  'Biology & Health Metrics': 'Biology',
+  'Mathematics': 'Math'
+};
 ---
 
 <Layout
@@ -9,62 +18,40 @@ import { tools, categories } from '../../data/registry';
   description="Search 670 ad-free browser utilities by problem or topic. Instant tools for STEM, academic grades, PDFs, images, data, media, and code."
 >
   <!-- Header -->
-  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6 pb-4 border-b border-border-line">
-    <div>
-      <h1 data-motion="text-reveal" class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">All Utilities Directory</h1>
-      <p class="text-xs sm:text-sm text-slate-muted mt-1">
-        Browse or search <span data-motion="number" data-count-up="1" class="sk-num-pop font-mono font-semibold text-ink">{tools.length}</span> ad-free browser utilities across {categories.length} categories.
-      </p>
-    </div>
-    <div class="flex items-center gap-2">
-      <label for="sort-select" class="text-xs text-slate-muted">Sort:</label>
-      <select
-        id="sort-select"
-        class="px-2.5 py-1.5 text-xs rounded-lg border border-border-line bg-card text-ink cursor-pointer"
-      >
-        <option value="default">Recommended</option>
-        <option value="az">A – Z</option>
-      </select>
-    </div>
+  <div class="mb-4 pb-3 border-b border-border-line">
+    <h1 data-motion="text-reveal" class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">All Utilities Directory</h1>
+    <p class="text-xs sm:text-sm text-slate-muted mt-1">
+      Browse or search <span data-motion="number" data-count-up="1" class="sk-num-pop font-mono font-semibold text-ink">{tools.length}</span> ad-free browser utilities across {categories.length} categories.
+    </p>
   </div>
 
-  <!-- Search Input -->
-  <div class="relative mb-4">
-    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-muted">
-      <svg class="w-4 h-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-      </svg>
-    </div>
+  <!-- Search Input (Single thin box, concise placeholder) -->
+  <div class="sk-card rounded-xl px-3 py-1.5 border-border-line focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15 flex items-center gap-2.5 mb-3.5 transition-all">
+    <svg class="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+    </svg>
     <input
       type="text"
       id="tools-search"
       aria-label="Filter tools"
-      class="w-full pl-10 pr-4 py-2.5 border border-border-line rounded-xl bg-card placeholder-slate-muted focus:outline-hidden focus:ring-2 focus:ring-brand/30 focus:border-brand text-sm"
-      placeholder="Describe what you need or filter by name (e.g. 'interest on my house')..."
+      class="sk-input-compact flex-1 bg-transparent border-0 text-[13px] sm:text-sm text-ink placeholder-slate-muted focus:outline-hidden min-w-0 py-1"
+      placeholder="Search tools..."
     />
   </div>
 
-  <!-- Category Filter Chips -->
-  <div class="-mx-4 px-4 lg:mx-0 lg:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-4" id="category-chips" role="tablist" aria-label="Filter by category">
-    <button
-      type="button"
-      data-cat="all"
-      class="cat-chip px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer border border-brand bg-brand-light text-brand-accent transition-colors"
-    >
-      All ({tools.length})
-    </button>
-    {categories.map((c) => {
-      const count = tools.filter((t) => t.category === c.name).length;
-      return (
-        <button
-          type="button"
-          data-cat={c.name.toLowerCase()}
-          class="cat-chip px-3 py-1.5 rounded-full text-xs font-medium shrink-0 cursor-pointer border border-border-line bg-card text-slate-muted hover:text-ink hover:bg-search transition-colors"
-        >
-          {c.name} ({count})
-        </button>
-      );
-    })}
+  <!-- Uniform 4-Column Category Filter Grid (equal width, no counts, toggles individually) -->
+  <div class="grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-5 gap-1.5 pb-2 mb-3" id="category-chips" role="tablist" aria-label="Filter by category">
+    {categories.map((c) => (
+      <button
+        type="button"
+        data-cat={c.name.toLowerCase()}
+        title={c.name}
+        aria-label={c.name}
+        class="cat-chip sk-btn-compact w-full h-8 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center text-center truncate cursor-pointer border border-border-line bg-card text-slate-muted hover:text-ink hover:bg-search transition-colors"
+      >
+        <span class="truncate">{shortCategoryLabels[c.name] || c.name}</span>
+      </button>
+    ))}
   </div>
 
   <!-- Results Count + Reset -->
@@ -115,7 +102,6 @@ import { tools, categories } from '../../data/registry';
 
   const setupDirectory = () => {
     const searchInput = document.getElementById('tools-search') as HTMLInputElement | null;
-    const sortSelect = document.getElementById('sort-select') as HTMLSelectElement | null;
     const chips = document.querySelectorAll<HTMLButtonElement>('.cat-chip');
     const grid = document.getElementById('tools-grid');
     const countEl = document.getElementById('results-count');
@@ -150,18 +136,12 @@ import { tools, categories } from '../../data/registry';
     const engine = new LocalProblemSearch(searchable);
     let selectedCat = 'all';
 
-    const applySort = (list: HTMLElement[]) => {
-      if (!sortSelect || sortSelect.value === 'default') return list;
-      return [...list].sort((a, b) => (a.dataset.title || '').localeCompare(b.dataset.title || ''));
-    };
-
     const applyFilters = () => {
       const q = searchInput.value.trim();
       let visible = 0;
 
       if (!q) {
-        const ordered = applySort(originalOrder);
-        for (const card of ordered) {
+        for (const card of originalOrder) {
           const cat = card.dataset.category || '';
           const matchesCat = selectedCat === 'all' || cat === selectedCat;
           card.classList.toggle('hidden', !matchesCat);
@@ -192,8 +172,7 @@ import { tools, categories } from '../../data/registry';
           }
         }
 
-        const finalOrder = sortSelect?.value === 'az' ? applySort(matchedCards) : matchedCards;
-        for (const card of finalOrder) {
+        for (const card of matchedCards) {
           grid.appendChild(card);
         }
       }
@@ -233,17 +212,15 @@ import { tools, categories } from '../../data/registry';
     chips.forEach((chip) => {
       if (chip.dataset.bound) return;
       chip.dataset.bound = '1';
-      chip.addEventListener('click', () => setActiveChip(chip.dataset.cat || 'all'));
+      chip.addEventListener('click', () => {
+        const cat = chip.dataset.cat || 'all';
+        setActiveChip(selectedCat === cat ? 'all' : cat);
+      });
     });
 
     if (!searchInput.dataset.bound) {
       searchInput.dataset.bound = '1';
       searchInput.addEventListener('input', applyFilters);
-    }
-
-    if (sortSelect && !sortSelect.dataset.bound) {
-      sortSelect.dataset.bound = '1';
-      sortSelect.addEventListener('change', applyFilters);
     }
 
     resetBtn?.addEventListener('click', resetAll);

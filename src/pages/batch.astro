@@ -1,0 +1,460 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+  title="Multi-File Batch Studio"
+  description="Batch resize, convert, compress images, or merge, split, strip metadata, and watermark multiple PDFs locally in one ZIP export."
+>
+  <div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-border-line">
+      <div>
+        <h1 data-motion="text-reveal" class="text-2xl sm:text-3xl font-bold text-ink tracking-tight">Multi-File Batch Studio</h1>
+        <p class="text-xs sm:text-sm text-slate-muted mt-1">
+          Drop multiple images or PDFs at once, apply consistent transforms locally, and download a single ZIP or merged file.
+        </p>
+      </div>
+      <div class="inline-flex p-1 rounded-xl bg-search border border-border-line shrink-0" role="tablist">
+        <button type="button" data-batch-tab="images" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-card text-brand shadow-2xs cursor-pointer transition-colors">
+          Images Batch
+        </button>
+        <button type="button" data-batch-tab="pdf" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-muted hover:text-ink cursor-pointer transition-colors">
+          PDF Batch
+        </button>
+      </div>
+    </div>
+
+    <!-- IMAGES BATCH PANEL -->
+    <section id="sk-batch-images" class="sk-card rounded-2xl p-4 sm:p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn sk-btn-primary px-4 py-2 text-xs rounded-xl cursor-pointer">
+            Select Multiple Images
+            <input type="file" id="sk-bi-files" accept="image/*" multiple class="hidden" />
+          </label>
+          <button type="button" id="sk-bi-demo" class="sk-btn px-3.5 py-2 text-xs rounded-xl">Load 3 Samples</button>
+          <button type="button" id="sk-bi-clear" class="sk-btn px-3 py-2 text-xs rounded-xl text-slate-muted">Clear Queue</button>
+        </div>
+        <span id="sk-bi-count" class="text-xs font-mono text-slate-muted">0 files queued</span>
+      </div>
+
+      <div id="sk-bi-dropzone" class="rounded-xl border-2 border-dashed border-border-line bg-page/55 p-6 text-center text-xs text-slate-muted transition-colors">
+        Drag &amp; drop PNG, JPG, or WebP images anywhere in this zone
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <label class="block">
+          <span class="block font-semibold text-slate-muted mb-1">Output Format</span>
+          <select id="sk-bi-fmt" class="w-full px-3 py-2 rounded-xl border border-border-line bg-card text-xs">
+            <option value="image/webp">WebP (Smallest size)</option>
+            <option value="image/jpeg">JPEG (Universal photo)</option>
+            <option value="image/png">PNG (Lossless)</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="block font-semibold text-slate-muted mb-1">Max Width</span>
+          <select id="sk-bi-width" class="w-full px-3 py-2 rounded-xl border border-border-line bg-card text-xs">
+            <option value="0">Keep original dimensions</option>
+            <option value="1920">1920 px (Full HD)</option>
+            <option value="1280" selected>1280 px (Web optimized)</option>
+            <option value="800">800 px (Compact)</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="block font-semibold text-slate-muted mb-1">Quality (<span id="sk-bi-qval" class="font-mono text-ink">82</span>%)</span>
+          <input type="range" id="sk-bi-quality" min="40" max="100" value="82" class="w-full accent-[var(--sk-accent)] mt-2" />
+        </label>
+      </div>
+
+      <div id="sk-bi-list" class="space-y-2 max-h-72 overflow-y-auto"></div>
+
+      <div class="pt-3 border-t border-border-line flex flex-wrap items-center justify-between gap-3">
+        <span id="sk-bi-status" class="text-xs font-medium text-slate-muted">Metadata is stripped automatically during Canvas re-encode.</span>
+        <button type="button" id="sk-bi-run" class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-2.5 text-xs sm:text-sm rounded-xl">
+          Process &amp; Download ZIP
+        </button>
+      </div>
+    </section>
+
+    <!-- PDF BATCH PANEL -->
+    <section id="sk-batch-pdf" class="hidden sk-card rounded-2xl p-4 sm:p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="sk-btn sk-btn-primary px-4 py-2 text-xs rounded-xl cursor-pointer">
+            Select Multiple PDFs
+            <input type="file" id="sk-bp-files" accept="application/pdf" multiple class="hidden" />
+          </label>
+          <button type="button" id="sk-bp-demo" class="sk-btn px-3.5 py-2 text-xs rounded-xl">Load 2 Sample PDFs</button>
+          <button type="button" id="sk-bp-clear" class="sk-btn px-3 py-2 text-xs rounded-xl text-slate-muted">Clear Queue</button>
+        </div>
+        <span id="sk-bp-count" class="text-xs font-mono text-slate-muted">0 PDFs queued</span>
+      </div>
+
+      <div id="sk-bp-dropzone" class="rounded-xl border-2 border-dashed border-border-line bg-page/55 p-6 text-center text-xs text-slate-muted transition-colors">
+        Drag &amp; drop multiple PDF documents here
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <label class="block">
+          <span class="block font-semibold text-slate-muted mb-1">Batch Operation</span>
+          <select id="sk-bp-op" class="w-full px-3 py-2 rounded-xl border border-border-line bg-card text-xs">
+            <option value="merge">Merge All PDFs into One PDF</option>
+            <option value="clean">Strip Metadata &amp; Re-save All (.zip)</option>
+            <option value="split">Split Every Page into Separate PDFs (.zip)</option>
+            <option value="watermark">Watermark All Pages (.zip)</option>
+          </select>
+        </label>
+        <label id="sk-bp-wm-wrap" class="hidden block">
+          <span class="block font-semibold text-slate-muted mb-1">Watermark Text</span>
+          <input type="text" id="sk-bp-wm" value="STUDENTKIT COPY" class="w-full px-3 py-2 rounded-xl border border-border-line text-xs" />
+        </label>
+      </div>
+
+      <div id="sk-bp-list" class="space-y-2 max-h-72 overflow-y-auto"></div>
+
+      <div class="pt-3 border-t border-border-line flex flex-wrap items-center justify-between gap-3">
+        <span id="sk-bp-status" class="text-xs font-medium text-slate-muted">All PDF assembly runs locally via pdf-lib.</span>
+        <button type="button" id="sk-bp-run" class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-2.5 text-xs sm:text-sm rounded-xl">
+          Run PDF Batch
+        </button>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
+  import { createDemoPhotoFile, loadImageFromBlob, canvasToBlob } from '../utils/imageEngine';
+  import { createZipBlob, type ZipInputEntry } from '../utils/zipTools';
+  import { createSamplePdfBytes } from '../utils/pdfEngine';
+  import { takeStashedFiles } from '../lib/workbenchBus';
+  import { confettiBurst, shakeError, showToast } from '../lib/motion';
+
+  const setupBatchStudio = async () => {
+    const tabBtns = document.querySelectorAll<HTMLButtonElement>('[data-batch-tab]');
+    const imgSection = document.getElementById('sk-batch-images');
+    const pdfSection = document.getElementById('sk-batch-pdf');
+    if (!imgSection || !pdfSection) return;
+
+    const switchMode = (mode: string) => {
+      tabBtns.forEach((b) => {
+        const active = b.dataset.batchTab === mode;
+        b.classList.toggle('bg-card', active);
+        b.classList.toggle('text-brand', active);
+        b.classList.toggle('font-semibold', active);
+        b.classList.toggle('shadow-2xs', active);
+        b.classList.toggle('text-slate-muted', !active);
+      });
+      imgSection.classList.toggle('hidden', mode !== 'images');
+      pdfSection.classList.toggle('hidden', mode !== 'pdf');
+    };
+
+    const urlMode = new URLSearchParams(window.location.search).get('mode');
+    if (urlMode === 'pdf' || urlMode === 'images') {
+      switchMode(urlMode);
+    }
+
+    tabBtns.forEach((b) => {
+      if (b.dataset.bound) return;
+      b.dataset.bound = '1';
+      b.addEventListener('click', () => switchMode(b.dataset.batchTab || 'images'));
+    });
+
+    // State queues
+    let imgQueue: File[] = [];
+    let pdfQueue: File[] = [];
+
+    const imgInput = document.getElementById('sk-bi-files') as HTMLInputElement;
+    const imgDrop = document.getElementById('sk-bi-dropzone')!;
+    const imgList = document.getElementById('sk-bi-list')!;
+    const imgCount = document.getElementById('sk-bi-count')!;
+    const imgFmt = document.getElementById('sk-bi-fmt') as HTMLSelectElement;
+    const imgWidth = document.getElementById('sk-bi-width') as HTMLSelectElement;
+    const imgQual = document.getElementById('sk-bi-quality') as HTMLInputElement;
+    const imgQVal = document.getElementById('sk-bi-qval')!;
+    const imgStatus = document.getElementById('sk-bi-status')!;
+    const imgDemo = document.getElementById('sk-bi-demo')!;
+    const imgClear = document.getElementById('sk-bi-clear')!;
+    const imgRun = document.getElementById('sk-bi-run')!;
+
+    const pdfInput = document.getElementById('sk-bp-files') as HTMLInputElement;
+    const pdfDrop = document.getElementById('sk-bp-dropzone')!;
+    const pdfList = document.getElementById('sk-bp-list')!;
+    const pdfCount = document.getElementById('sk-bp-count')!;
+    const pdfOp = document.getElementById('sk-bp-op') as HTMLSelectElement;
+    const pdfWmWrap = document.getElementById('sk-bp-wm-wrap')!;
+    const pdfWm = document.getElementById('sk-bp-wm') as HTMLInputElement;
+    const pdfStatus = document.getElementById('sk-bp-status')!;
+    const pdfDemo = document.getElementById('sk-bp-demo')!;
+    const pdfClear = document.getElementById('sk-bp-clear')!;
+    const pdfRun = document.getElementById('sk-bp-run')!;
+
+    const fmtKb = (n: number) => (n > 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+    const drawImgQueue = (stats?: Map<number, string>) => {
+      imgCount.textContent = `${imgQueue.length} file${imgQueue.length === 1 ? '' : 's'} queued`;
+      imgList.innerHTML = imgQueue
+        .map(
+          (f, i) => `
+          <div class="px-3 py-2 rounded-xl border border-border-line bg-page/60 flex items-center justify-between gap-2 text-xs">
+            <span class="font-medium text-ink truncate">${f.name}</span>
+            <div class="flex items-center gap-3 shrink-0 font-mono">
+              <span class="text-slate-muted">${fmtKb(f.size)}</span>
+              ${stats?.get(i) ? `<span class="text-brand font-bold">${stats.get(i)}</span>` : ''}
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    };
+
+    const drawPdfQueue = () => {
+      pdfCount.textContent = `${pdfQueue.length} PDF${pdfQueue.length === 1 ? '' : 's'} queued`;
+      pdfList.innerHTML = pdfQueue
+        .map(
+          (f, i) => `
+          <div class="px-3 py-2 rounded-xl border border-border-line bg-page/60 flex items-center justify-between gap-2 text-xs">
+            <span class="font-medium text-ink truncate">${i + 1}. ${f.name}</span>
+            <span class="text-slate-muted font-mono shrink-0">${fmtKb(f.size)}</span>
+          </div>
+        `
+        )
+        .join('');
+    };
+
+    // Consume stashed files if dropped onto homepage
+    const incoming = await takeStashedFiles();
+    if (incoming.length > 0) {
+      const pdfs = incoming.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      const imgs = incoming.filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name));
+      if (pdfs.length) {
+        pdfQueue = pdfs;
+        switchMode('pdf');
+        drawPdfQueue();
+      } else if (imgs.length) {
+        imgQueue = imgs;
+        switchMode('images');
+        drawImgQueue();
+      }
+    }
+
+    imgQual?.addEventListener('input', () => { imgQVal.textContent = imgQual.value; });
+    imgInput?.addEventListener('change', () => {
+      if (imgInput.files?.length) {
+        imgQueue = [...imgQueue, ...Array.from(imgInput.files)];
+        drawImgQueue();
+      }
+    });
+    imgDrop?.addEventListener('dragover', (e) => { e.preventDefault(); imgDrop.classList.add('border-brand', 'bg-brand-light/40'); });
+    imgDrop?.addEventListener('dragleave', () => { imgDrop.classList.remove('border-brand', 'bg-brand-light/40'); });
+    imgDrop?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      imgDrop.classList.remove('border-brand', 'bg-brand-light/40');
+      if (e.dataTransfer?.files?.length) {
+        imgQueue = [...imgQueue, ...Array.from(e.dataTransfer.files)];
+        drawImgQueue();
+      }
+    });
+
+    imgDemo?.addEventListener('click', async () => {
+      const samples = await Promise.all([
+        createDemoPhotoFile('campus-sunrise.png', 'image/png', 'scenic'),
+        createDemoPhotoFile('lab-diagram.png', 'image/png', 'whitebg'),
+        createDemoPhotoFile('signature-scan.png', 'image/png', 'signature')
+      ]);
+      imgQueue = samples;
+      drawImgQueue();
+      showToast('Loaded 3 sample images', 'success', 1800);
+    });
+
+    imgClear?.addEventListener('click', () => {
+      imgQueue = [];
+      if (imgInput) imgInput.value = '';
+      drawImgQueue();
+    });
+
+    imgRun?.addEventListener('click', async () => {
+      if (!imgQueue.length) {
+        shakeError(imgDrop);
+        showToast('Add at least one image first', 'error', 1800);
+        return;
+      }
+      const mime = imgFmt.value;
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/jpeg' ? 'jpg' : 'webp';
+      const maxW = Number(imgWidth.value || 0);
+      const q = Number(imgQual.value || 82) / 100;
+
+      imgStatus.textContent = 'Processing images locally...';
+      imgStatus.classList.add('sk-shimmer-text');
+
+      const entries: ZipInputEntry[] = [];
+      const stats = new Map<number, string>();
+
+      for (let i = 0; i < imgQueue.length; i++) {
+        const file = imgQueue[i];
+        const img = await loadImageFromBlob(file);
+        let targetW = img.naturalWidth;
+        let targetH = img.naturalHeight;
+        if (maxW > 0 && targetW > maxW) {
+          targetH = Math.round((targetH * maxW) / targetW);
+          targetW = maxW;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d')!;
+        if (mime === 'image/jpeg') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const blob = await canvasToBlob(canvas, mime, q);
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        entries.push({ path: `${baseName}.${ext}`, data: new Uint8Array(await blob.arrayBuffer()) });
+        const diff = Math.round((1 - blob.size / file.size) * 100);
+        stats.set(i, `-> ${fmtKb(blob.size)} (${diff >= 0 ? '-' + diff : '+' + Math.abs(diff)}%)`);
+      }
+
+      const zip = await createZipBlob(entries);
+      const url = URL.createObjectURL(zip);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'studentkit-batch-images.zip';
+      a.click();
+      URL.revokeObjectURL(url);
+
+      imgStatus.classList.remove('sk-shimmer-text');
+      imgStatus.textContent = `Packaged ${entries.length} optimized image${entries.length === 1 ? '' : 's'} into ZIP.`;
+      drawImgQueue(stats);
+      confettiBurst(imgRun, 28);
+      showToast('Batch image ZIP downloaded!', 'success', 2400);
+    });
+
+    // PDF Batch handlers
+    pdfOp?.addEventListener('change', () => {
+      pdfWmWrap.classList.toggle('hidden', pdfOp.value !== 'watermark');
+    });
+    pdfInput?.addEventListener('change', () => {
+      if (pdfInput.files?.length) {
+        pdfQueue = [...pdfQueue, ...Array.from(pdfInput.files)];
+        drawPdfQueue();
+      }
+    });
+    pdfDrop?.addEventListener('dragover', (e) => { e.preventDefault(); pdfDrop.classList.add('border-brand', 'bg-brand-light/40'); });
+    pdfDrop?.addEventListener('dragleave', () => { pdfDrop.classList.remove('border-brand', 'bg-brand-light/40'); });
+    pdfDrop?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      pdfDrop.classList.remove('border-brand', 'bg-brand-light/40');
+      if (e.dataTransfer?.files?.length) {
+        pdfQueue = [...pdfQueue, ...Array.from(e.dataTransfer.files)];
+        drawPdfQueue();
+      }
+    });
+
+    pdfDemo?.addEventListener('click', async () => {
+      const [b1, b2] = await Promise.all([createSamplePdfBytes(2), createSamplePdfBytes(2)]);
+      pdfQueue = [
+        new File([new Uint8Array(b1)], 'lecture-part-1.pdf', { type: 'application/pdf' }),
+        new File([new Uint8Array(b2)], 'lecture-part-2.pdf', { type: 'application/pdf' })
+      ];
+      drawPdfQueue();
+      showToast('Loaded 2 sample PDFs', 'success', 1800);
+    });
+
+    pdfClear?.addEventListener('click', () => {
+      pdfQueue = [];
+      if (pdfInput) pdfInput.value = '';
+      drawPdfQueue();
+    });
+
+    pdfRun?.addEventListener('click', async () => {
+      if (!pdfQueue.length) {
+        shakeError(pdfDrop);
+        showToast('Add at least one PDF first', 'error', 1800);
+        return;
+      }
+
+      const op = pdfOp.value;
+      pdfStatus.textContent = 'Processing PDFs locally...';
+      pdfStatus.classList.add('sk-shimmer-text');
+
+      try {
+        if (op === 'merge') {
+          const outDoc = await PDFDocument.create();
+          for (const f of pdfQueue) {
+            const src = await PDFDocument.load(await f.arrayBuffer());
+            const pages = await outDoc.copyPages(src, src.getPageIndices());
+            pages.forEach((p) => outDoc.addPage(p));
+          }
+          const bytes = await outDoc.save();
+          const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'studentkit-merged.pdf';
+          a.click();
+          URL.revokeObjectURL(url);
+          pdfStatus.textContent = `Merged ${pdfQueue.length} PDFs (${fmtKb(blob.size)}).`;
+        } else {
+          const entries: ZipInputEntry[] = [];
+          for (const f of pdfQueue) {
+            const base = f.name.replace(/\.pdf$/i, '');
+            const src = await PDFDocument.load(await f.arrayBuffer());
+            if (op === 'clean') {
+              const out = await PDFDocument.create();
+              const pages = await out.copyPages(src, src.getPageIndices());
+              pages.forEach((p) => out.addPage(p));
+              out.setTitle('');
+              out.setAuthor('');
+              out.setCreator('');
+              out.setProducer('');
+              entries.push({ path: `${base}-clean.pdf`, data: await out.save() });
+            } else if (op === 'split') {
+              const total = src.getPageCount();
+              for (let p = 0; p < total; p++) {
+                const single = await PDFDocument.create();
+                const [copied] = await single.copyPages(src, [p]);
+                single.addPage(copied);
+                entries.push({ path: `${base}_page_${p + 1}.pdf`, data: await single.save() });
+              }
+            } else if (op === 'watermark') {
+              const font = await src.embedFont(StandardFonts.HelveticaBold);
+              const mark = pdfWm.value.trim() || 'STUDENTKIT';
+              src.getPages().forEach((page) => {
+                const { width, height } = page.getSize();
+                page.drawText(mark, {
+                  x: width * 0.18,
+                  y: height * 0.45,
+                  size: 32,
+                  font,
+                  color: rgb(0.66, 0.41, 0.18),
+                  opacity: 0.25,
+                  rotate: degrees(32)
+                });
+              });
+              entries.push({ path: `${base}-watermarked.pdf`, data: await src.save() });
+            }
+          }
+          const zip = await createZipBlob(entries);
+          const url = URL.createObjectURL(zip);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'studentkit-batch-pdfs.zip';
+          a.click();
+          URL.revokeObjectURL(url);
+          pdfStatus.textContent = `Packaged ${entries.length} PDF output${entries.length === 1 ? '' : 's'} into ZIP.`;
+        }
+        confettiBurst(pdfRun, 28);
+        showToast('PDF batch completed!', 'success', 2400);
+      } catch (err) {
+        pdfStatus.textContent = 'Could not process one of the PDFs (check if password-protected).';
+        shakeError(pdfRun);
+      } finally {
+        pdfStatus.classList.remove('sk-shimmer-text');
+      }
+    });
+  };
+
+  setupBatchStudio();
+  document.addEventListener('astro:page-load', setupBatchStudio);
+</script>

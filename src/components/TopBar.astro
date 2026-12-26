@@ -16,14 +16,14 @@ const {
 } = Astro.props;
 ---
 
-<header class="sticky top-0 z-30 h-14 border-b border-border-line bg-card/85 backdrop-blur-md">
-  <div class="relative h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+<header class="sticky top-0 z-30 pt-2 px-4 sm:px-6 lg:px-8 pointer-events-none">
+  <div class="pointer-events-auto sk-liquid-glass-bar relative h-11 sm:h-12 max-w-5xl mx-auto px-3 sm:px-4 rounded-2xl flex items-center justify-between gap-2.5">
     <!-- Left -->
     <div class="flex items-center gap-2.5 min-w-0">
       {isToolPage ? (
         <a
           href={backHref}
-          class="lg:hidden h-9 min-h-0 px-2.5 rounded-lg border border-border-line bg-card hover:bg-search inline-flex items-center gap-1.5 text-xs font-semibold text-ink transition-colors truncate"
+          class="lg:hidden h-9 min-h-0 px-0.5 bg-transparent border-0 inline-flex items-center gap-1.5 text-xs font-semibold text-ink hover:text-brand transition-colors truncate"
         >
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
@@ -43,7 +43,7 @@ const {
       )}
     </div>
 
-    <!-- Right (Notes Drawer trigger + symmetrical 36x36 Search & Theme controls) -->
+    <!-- Right (Utility Drawer + symmetrical 36x36 Search & Theme controls) -->
     <div class="flex items-center gap-1.5 shrink-0">
       <button
         type="button"
@@ -61,17 +61,16 @@ const {
         <span id="sk-notes-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand shrink-0" aria-hidden="true"></span>
       </button>
 
-      <button
-        type="button"
-        data-open-cmd
-        class="h-9 w-9 min-h-0 rounded-lg border border-transparent hover:border-border-line/80 hover:bg-search/80 inline-flex items-center justify-center text-ink/75 hover:text-ink transition-colors cursor-pointer shrink-0"
+      <a
+        href="/search"
+        class="h-9 w-9 min-h-0 rounded-lg border border-transparent hover:border-border-line/80 hover:bg-search/80 inline-flex items-center justify-center text-ink/75 hover:text-ink transition-colors shrink-0"
         aria-label="Search tools"
         title="Search tools"
       >
         <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
           <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
         </svg>
-      </button>
+      </a>
 
       <button
         type="button"
@@ -91,63 +90,113 @@ const {
       </button>
     </div>
 
-    <!-- Quick Study Notes Popover Drawer -->
+    <!-- Quick Utility Popover Drawer (Notes | Mini Calc | Study Timer) -->
     <section
       id="sk-notes-drawer"
       data-motion="dropdown"
-      aria-label="Quick study notes"
-      class="hidden absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] w-[calc(100%-2rem)] sm:w-[390px] sk-card rounded-2xl border border-border-line shadow-xl overflow-hidden z-40"
+      aria-label="Quick study utilities"
+      class="hidden absolute right-0 top-[calc(100%+8px)] w-full sm:w-[400px] sk-card rounded-2xl border border-border-line shadow-xl overflow-hidden z-40"
     >
-      <div class="px-4 py-2.5 border-b border-border-line bg-page/55 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-[13px] font-bold text-ink">Quick Notes</span>
-          <span id="sk-notes-status" class="text-[11px] font-medium text-brand truncate"></span>
+      <div class="px-3.5 py-2 border-b border-border-line bg-page/55 flex items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-search/80 border border-border-line/60" role="tablist">
+          <button type="button" data-drawer-tab="notes" class="px-2.5 py-1 rounded-md text-[11.5px] font-semibold bg-card text-ink shadow-2xs cursor-pointer transition-colors">Notes</button>
+          <button type="button" data-drawer-tab="calc" class="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-slate-muted hover:text-ink cursor-pointer transition-colors">Calc</button>
+          <button type="button" data-drawer-tab="timer" class="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-slate-muted hover:text-ink cursor-pointer transition-colors">
+            Timer <span id="sk-mini-timer-badge" class="hidden font-mono text-[10px] text-brand ml-0.5"></span>
+          </button>
         </div>
-        <button
-          type="button"
-          id="sk-notes-close"
-          class="h-7 w-7 min-h-0 rounded-md hover:bg-search inline-flex items-center justify-center text-slate-muted hover:text-ink transition-colors cursor-pointer shrink-0"
-          aria-label="Close quick notes"
-        >
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="sk-notes-status" class="text-[11px] font-medium text-brand truncate"></span>
+          <button
+            type="button"
+            id="sk-notes-close"
+            class="h-7 w-7 min-h-0 rounded-md hover:bg-search inline-flex items-center justify-center text-slate-muted hover:text-ink transition-colors cursor-pointer shrink-0"
+            aria-label="Close quick utilities"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </div>
 
-      <div class="p-3.5">
-        <textarea
-          id="sk-notes-input"
-          rows="7"
-          placeholder="Jot down formulas, intermediate results, or links while switching tools..."
-          class="w-full p-3 rounded-xl border border-border-line text-[13px] leading-relaxed resize-y min-h-[150px] max-h-[340px] focus:outline-hidden focus:border-brand transition-colors"
-        ></textarea>
+      <!-- Tab 1: Notes -->
+      <div data-drawer-panel="notes">
+        <div class="p-3.5">
+          <textarea
+            id="sk-notes-input"
+            rows="7"
+            placeholder="Jot down formulas, intermediate results, or links while switching tools..."
+            class="w-full p-3 rounded-xl border border-border-line text-[13px] leading-relaxed resize-y min-h-[150px] max-h-[340px] focus:outline-hidden focus:border-brand transition-colors"
+          ></textarea>
+        </div>
+
+        <div class="px-3.5 py-2.5 border-t border-border-line bg-page/45 flex items-center justify-between gap-2">
+          <span id="sk-notes-count" class="text-[11px] font-medium text-slate-muted tabular-nums">0 words · 0 chars</span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              id="sk-notes-copy"
+              class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+            >
+              <span data-swap-label>Copy</span>
+            </button>
+            <button
+              type="button"
+              id="sk-notes-download"
+              class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+            >
+              <span data-swap-label>Save .txt</span>
+            </button>
+            <button
+              type="button"
+              id="sk-notes-clear"
+              class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-red-500/60 hover:text-red-500 text-[11px] font-medium text-slate-muted transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div class="px-3.5 py-2.5 border-t border-border-line bg-page/45 flex items-center justify-between gap-2">
-        <span id="sk-notes-count" class="text-[11px] font-medium text-slate-muted tabular-nums">0 words · 0 chars</span>
-        <div class="flex items-center gap-1.5">
+      <!-- Tab 2: Mini Calc & Unit Scratchpad -->
+      <div data-drawer-panel="calc" class="hidden p-3.5 space-y-3">
+        <div class="flex items-center gap-2">
+          <input
+            type="text"
+            id="sk-mini-calc-input"
+            placeholder="e.g. sqrt(144)*3, 25 km to mi, 18% of 450"
+            class="flex-1 px-3 py-2 rounded-xl border border-border-line text-xs font-mono focus:outline-hidden focus:border-brand"
+            autocomplete="off"
+          />
           <button
             type="button"
-            id="sk-notes-copy"
-            class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
+            id="sk-mini-calc-save"
+            class="sk-btn sk-btn-primary px-3 py-2 text-xs rounded-xl shrink-0"
           >
-            <span data-swap-label>Copy</span>
+            Save
           </button>
-          <button
-            type="button"
-            id="sk-notes-download"
-            class="sk-swap-btn px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-brand hover:text-brand text-[11px] font-medium text-ink transition-colors cursor-pointer"
-          >
-            <span data-swap-label>Save .txt</span>
+        </div>
+        <div class="px-3 py-2 rounded-xl bg-page/70 border border-border-line flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-muted" id="sk-mini-calc-kind">Result</span>
+          <button type="button" id="sk-mini-calc-res" class="font-mono text-sm font-bold text-brand hover:underline cursor-pointer truncate">--</button>
+        </div>
+        <div id="sk-mini-calc-tape" class="max-h-36 overflow-y-auto space-y-1 text-xs"></div>
+      </div>
+
+      <!-- Tab 3: Persistent Cross-Page Study Timer -->
+      <div data-drawer-panel="timer" class="hidden p-4 space-y-3.5 text-center">
+        <div class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-search">
+          <button type="button" data-mt-preset="25" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-card text-brand cursor-pointer">25m Focus</button>
+          <button type="button" data-mt-preset="5" class="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-muted hover:text-ink cursor-pointer">5m Break</button>
+          <button type="button" data-mt-preset="15" class="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-muted hover:text-ink cursor-pointer">15m Long</button>
+        </div>
+        <div id="sk-mini-timer-readout" class="text-4xl font-extrabold font-mono text-ink tracking-tight tabular-nums">25:00</div>
+        <div class="flex items-center justify-center gap-2">
+          <button type="button" id="sk-mini-timer-toggle" class="sk-btn sk-btn-primary sk-swap-btn px-4 py-1.5 text-xs rounded-xl">
+            <span data-swap-label>Start</span>
           </button>
-          <button
-            type="button"
-            id="sk-notes-clear"
-            class="px-2.5 py-1 min-h-0 rounded-lg border border-border-line bg-card hover:border-red-500/60 hover:text-red-500 text-[11px] font-medium text-slate-muted transition-colors cursor-pointer"
-          >
-            Clear
-          </button>
+          <button type="button" id="sk-mini-timer-reset" class="sk-btn px-3.5 py-1.5 text-xs rounded-xl">Reset</button>
         </div>
       </div>
     </section>
@@ -165,6 +214,7 @@ const {
     confettiBurst,
     showToast
   } from '../lib/motion';
+  import { evaluateQuickQuery } from '../lib/quickAnswers';
 
   const syncThemeIcons = (animate = false) => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -375,10 +425,246 @@ const {
     }
   };
 
+  const CALC_TAPE_KEY = 'sk-mini-calc-tape';
+  const TIMER_KEY = 'sk-mini-timer-state';
+  let miniTimerInterval: number | undefined;
+
+  const setupUtilityTabs = () => {
+    const tabBtns = document.querySelectorAll<HTMLButtonElement>('[data-drawer-tab]');
+    const panels = document.querySelectorAll<HTMLElement>('[data-drawer-panel]');
+    if (!tabBtns.length || !panels.length) return;
+
+    const activateTab = (tabName: string) => {
+      tabBtns.forEach((b) => {
+        const active = b.dataset.drawerTab === tabName;
+        b.classList.toggle('bg-card', active);
+        b.classList.toggle('text-ink', active);
+        b.classList.toggle('font-semibold', active);
+        b.classList.toggle('shadow-2xs', active);
+        b.classList.toggle('text-slate-muted', !active);
+        b.classList.toggle('font-medium', !active);
+      });
+      panels.forEach((p) => {
+        p.classList.toggle('hidden', p.dataset.drawerPanel !== tabName);
+      });
+      if (tabName === 'calc') {
+        window.setTimeout(() => document.getElementById('sk-mini-calc-input')?.focus(), 20);
+      }
+    };
+
+    tabBtns.forEach((btn) => {
+      if (btn.dataset.tabBound) return;
+      btn.dataset.tabBound = '1';
+      btn.addEventListener('click', () => activateTab(btn.dataset.drawerTab || 'notes'));
+    });
+
+    // Mini Calc logic
+    const calcInput = document.getElementById('sk-mini-calc-input') as HTMLInputElement | null;
+    const calcRes = document.getElementById('sk-mini-calc-res');
+    const calcKind = document.getElementById('sk-mini-calc-kind');
+    const calcSave = document.getElementById('sk-mini-calc-save');
+    const calcTape = document.getElementById('sk-mini-calc-tape');
+
+    const readTape = (): { expr: string; ans: string }[] => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(CALC_TAPE_KEY) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const drawTape = () => {
+      if (!calcTape) return;
+      const items = readTape();
+      if (!items.length) {
+        calcTape.innerHTML = `<div class="text-[11px] text-slate-muted py-1">Recent expressions appear here. Click any result to copy.</div>`;
+        return;
+      }
+      calcTape.innerHTML = items
+        .map(
+          (item) => `
+          <button type="button" data-tape-copy="${item.ans.replace(/"/g, '&quot;')}" class="w-full px-2.5 py-1.5 rounded-lg bg-page/55 hover:bg-search flex items-center justify-between gap-2 text-left transition-colors cursor-pointer">
+            <span class="truncate font-mono text-slate-muted">${item.expr}</span>
+            <span class="font-mono font-bold text-ink shrink-0">= ${item.ans}</span>
+          </button>
+        `
+        )
+        .join('');
+    };
+
+    if (calcInput && calcRes && calcKind) {
+      const updatePreview = () => {
+        const q = calcInput.value.trim();
+        const qa = q ? evaluateQuickQuery(q) : null;
+        if (qa) {
+          calcKind.textContent = qa.label;
+          calcRes.textContent = qa.answer;
+        } else {
+          calcKind.textContent = 'Result';
+          calcRes.textContent = '--';
+        }
+      };
+
+      const pushToTape = () => {
+        const q = calcInput.value.trim();
+        const qa = q ? evaluateQuickQuery(q) : null;
+        if (!qa) {
+          shakeError(calcInput);
+          return;
+        }
+        const tape = readTape();
+        tape.unshift({ expr: qa.expression, ans: qa.answer });
+        localStorage.setItem(CALC_TAPE_KEY, JSON.stringify(tape.slice(0, 8)));
+        drawTape();
+      };
+
+      if (!calcInput.dataset.bound) {
+        calcInput.dataset.bound = '1';
+        calcInput.addEventListener('input', updatePreview);
+        calcInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            pushToTape();
+          }
+        });
+      }
+      if (calcSave && !calcSave.dataset.bound) {
+        calcSave.dataset.bound = '1';
+        calcSave.addEventListener('click', pushToTape);
+      }
+      if (!calcRes.dataset.bound) {
+        calcRes.dataset.bound = '1';
+        calcRes.addEventListener('click', async () => {
+          const val = calcRes.textContent?.trim();
+          if (!val || val === '--') return;
+          try {
+            await navigator.clipboard.writeText(val);
+            showToast(`Copied ${val}`, 'success', 1800);
+          } catch {}
+        });
+      }
+      if (calcTape && !calcTape.dataset.bound) {
+        calcTape.dataset.bound = '1';
+        calcTape.addEventListener('click', async (e) => {
+          const btn = (e.target as HTMLElement)?.closest<HTMLElement>('[data-tape-copy]');
+          const val = btn?.dataset.tapeCopy;
+          if (!val) return;
+          try {
+            await navigator.clipboard.writeText(val);
+            showToast(`Copied ${val}`, 'success', 1800);
+          } catch {}
+        });
+      }
+      drawTape();
+    }
+
+    // Persistent Cross-Page Mini Study Timer
+    const timerReadout = document.getElementById('sk-mini-timer-readout');
+    const timerToggle = document.getElementById('sk-mini-timer-toggle');
+    const timerReset = document.getElementById('sk-mini-timer-reset');
+    const timerBadge = document.getElementById('sk-mini-timer-badge');
+    const presetBtns = document.querySelectorAll<HTMLButtonElement>('[data-mt-preset]');
+
+    const readTimer = () => {
+      try {
+        return JSON.parse(localStorage.getItem(TIMER_KEY) || '{"mins":25,"rem":1500,"running":false,"endAt":0}');
+      } catch {
+        return { mins: 25, rem: 1500, running: false, endAt: 0 };
+      }
+    };
+    const writeTimer = (st: any) => {
+      try {
+        localStorage.setItem(TIMER_KEY, JSON.stringify(st));
+      } catch {}
+    };
+
+    const syncTimerUI = () => {
+      const st = readTimer();
+      let secs = st.rem ?? 1500;
+      if (st.running && st.endAt) {
+        secs = Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000));
+        if (secs <= 0) {
+          st.running = false;
+          st.rem = (st.mins || 25) * 60;
+          st.endAt = 0;
+          writeTimer(st);
+          showToast('Study timer finished!', 'success', 3200);
+          confettiBurst(timerToggle || undefined, 26);
+        }
+      }
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      const fmt = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      if (timerReadout) timerReadout.textContent = fmt;
+      if (timerBadge) {
+        timerBadge.textContent = fmt;
+        timerBadge.classList.toggle('hidden', !st.running);
+      }
+      if (timerToggle) {
+        const lbl = timerToggle.querySelector('[data-swap-label]');
+        const targetText = st.running ? 'Pause' : 'Start';
+        if (lbl && lbl.textContent?.trim() !== targetText) {
+          lbl.textContent = targetText;
+        }
+      }
+    };
+
+    if (miniTimerInterval) window.clearInterval(miniTimerInterval);
+    syncTimerUI();
+    miniTimerInterval = window.setInterval(syncTimerUI, 500);
+
+    presetBtns.forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        const mins = Number(btn.dataset.mtPreset || 25);
+        writeTimer({ mins, rem: mins * 60, running: false, endAt: 0 });
+        presetBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('bg-card', active);
+          b.classList.toggle('text-brand', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('text-slate-muted', !active);
+        });
+        syncTimerUI();
+      });
+    });
+
+    if (timerToggle && !timerToggle.dataset.bound) {
+      timerToggle.dataset.bound = '1';
+      timerToggle.addEventListener('click', () => {
+        const st = readTimer();
+        if (st.running && st.endAt) {
+          const rem = Math.max(1, Math.ceil((st.endAt - Date.now()) / 1000));
+          writeTimer({ ...st, running: false, rem, endAt: 0 });
+          swapButtonText(timerToggle, 'Start');
+        } else {
+          const rem = st.rem > 0 ? st.rem : (st.mins || 25) * 60;
+          writeTimer({ ...st, running: true, rem, endAt: Date.now() + rem * 1000 });
+          swapButtonText(timerToggle, 'Pause');
+        }
+        syncTimerUI();
+      });
+    }
+
+    if (timerReset && !timerReset.dataset.bound) {
+      timerReset.dataset.bound = '1';
+      timerReset.addEventListener('click', () => {
+        const st = readTimer();
+        const mins = st.mins || 25;
+        writeTimer({ mins, rem: mins * 60, running: false, endAt: 0 });
+        syncTimerUI();
+      });
+    }
+  };
+
   bindThemeToggle();
   setupNotesDrawer();
+  setupUtilityTabs();
   document.addEventListener('astro:page-load', () => {
     bindThemeToggle();
     setupNotesDrawer();
+    setupUtilityTabs();
   });
 </script>

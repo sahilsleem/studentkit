@@ -183,7 +183,7 @@ const slug = tool.slug;
         const label = slug === 'docx-to-pdf' ? 'DOCX' : slug === 'pptx-to-pdf' ? 'PPTX' : 'XLSX / CSV';
 
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload ${label} File<input type="file" accept="${accept}" data-of-file class="hidden" /></label>
             <span data-of-stat class="text-xs font-mono text-ink-muted"></span>
             <a data-of-dl download="${esc(slug)}.pdf" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PDF</a>
@@ -274,7 +274,7 @@ const slug = tool.slug;
 
       const hasRichPreview = slug !== 'text-to-pdf';
       container.innerHTML = `
-        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+        <div class="sk-tool-toolbar text-xs">
           <label class="sk-btn px-3.5 py-2 rounded-lg cursor-pointer">Load File<input type="file" accept=".txt,.md,.html,.tex" data-ed-file class="hidden" /></label>
           <span data-ed-stat class="font-mono text-ink-muted"></span>
           <a data-ed-dl download="${esc(slug)}.pdf" class="sk-btn-primary px-4 py-2 rounded-lg ml-auto font-semibold">Download PDF</a>

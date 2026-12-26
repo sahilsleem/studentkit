@@ -1,0 +1,195 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { tools } from '../data/registry';
+
+const searchIndex = tools.map((tool) => ({
+  id: tool.id,
+  s: tool.slug,
+  t: tool.title,
+  d: tool.description,
+  c: tool.category,
+  sc: tool.subcategory || '',
+  a: tool.aliases || [],
+  k: tool.keywords || []
+}));
+
+const defaultPicks = [
+  'gpa-calculator',
+  'loan-calculator',
+  'pdf-compress',
+  'image-compress',
+  'word-counter',
+  'json-formatter',
+  'quadratic-formula-calculator',
+  'scientific-calculator-pro',
+  'qr-generator',
+  'percentage-calculator'
+]
+  .map((slug) => tools.find((t) => t.slug === slug))
+  .filter((t): t is NonNullable<typeof t> => Boolean(t));
+---
+
+<Layout
+  title="Search Tools"
+  description={`Search all ${tools.length} browser utilities by problem, topic, or tool name.`}
+>
+  <div class="max-w-3xl mx-auto space-y-4">
+    <div class="px-0.5">
+      <h1 class="text-lg sm:text-2xl font-bold text-ink tracking-tight">Search All Utilities</h1>
+      <p class="text-xs sm:text-[13px] text-slate-muted mt-1 leading-relaxed">
+        Find any tool by name, topic, or by describing the problem you need to solve in plain words.
+      </p>
+    </div>
+
+    <!-- Single Thin-Box Search Bar -->
+    <div id="sk-page-search-card" class="sk-card rounded-xl px-3 py-1.5 border-border-line focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15 transition-all">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <svg class="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+        </svg>
+        <input
+          type="text"
+          id="sk-page-search"
+          aria-label="Search tools or describe a problem"
+          placeholder="Search tools or describe your problem"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+          class="sk-input-compact flex-1 bg-transparent border-0 text-[13px] sm:text-sm text-ink placeholder-slate-muted focus:outline-hidden min-w-0 py-1"
+        />
+        <button
+          type="button"
+          id="sk-page-search-clear"
+          class="hidden sk-btn-compact px-2 py-0.5 rounded-md text-xs font-medium text-slate-muted hover:text-brand transition-colors cursor-pointer shrink-0"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+
+    <!-- Results Count -->
+    <div class="flex items-center justify-between px-1 text-xs text-slate-muted">
+      <span id="sk-page-search-label" class="font-medium">Suggested Tools</span>
+      <span id="sk-page-search-count" class="tabular-nums">{tools.length} tools</span>
+    </div>
+
+    <!-- Results Container -->
+    <div id="sk-page-search-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {defaultPicks.map((tool) => (
+        <a
+          href={`/tools/${tool.slug}`}
+          class="sk-card sk-card-interactive group flex items-center justify-between gap-3 px-4 py-3 rounded-xl"
+        >
+          <span class="text-sm font-semibold text-ink group-hover:text-brand transition-colors truncate">{tool.title}</span>
+        </a>
+      ))}
+    </div>
+  </div>
+</Layout>
+
+<script id="sk-page-search-data" type="application/json" set:html={JSON.stringify(searchIndex).replace(/</g, '\\u003c')} />
+
+<script>
+  import { LocalProblemSearch, escapeHtml, type SearchableTool } from '../lib/problemSearch';
+  import { dissolveClearInput, shakeError, popNumber } from '../lib/motion';
+
+  const setupSearchPage = () => {
+    const raw = document.getElementById('sk-page-search-data');
+    const input = document.getElementById('sk-page-search') as HTMLInputElement | null;
+    const clearBtn = document.getElementById('sk-page-search-clear');
+    const labelEl = document.getElementById('sk-page-search-label');
+    const countEl = document.getElementById('sk-page-search-count');
+    const listEl = document.getElementById('sk-page-search-list');
+
+    if (!raw || !input || !listEl) return;
+
+    const initialDefaultHtml = listEl.innerHTML;
+    let items: SearchableTool[] = [];
+    try {
+      items = JSON.parse(raw.textContent || '[]');
+    } catch {
+      items = [];
+    }
+
+    const engine = new LocalProblemSearch(items);
+
+    const urlQ = new URLSearchParams(window.location.search).get('q');
+    if (urlQ && !input.value) {
+      input.value = urlQ;
+    }
+
+    setTimeout(() => input.focus(), 40);
+
+    const renderQuery = () => {
+      const q = input.value.trim();
+      clearBtn?.classList.toggle('hidden', q.length === 0);
+
+      if (!q) {
+        if (labelEl) labelEl.textContent = 'Suggested Tools';
+        if (countEl) countEl.textContent = `${items.length} tools`;
+        listEl.innerHTML = initialDefaultHtml;
+        return;
+      }
+
+      const matches = engine.search(q, 24);
+      if (labelEl) labelEl.textContent = matches.length ? 'Best Matches' : 'Search Results';
+      if (countEl) {
+        countEl.textContent = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
+        popNumber(countEl);
+      }
+
+      if (matches.length === 0) {
+        listEl.innerHTML = `
+          <div class="col-span-full sk-card rounded-xl py-8 px-4 text-center text-xs text-slate-muted">
+            No matching tool found for "${escapeHtml(q)}". Try simpler words like "gpa", "pdf", "interest", or "json".
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = matches
+        .map(
+          ({ tool }) => `
+            <a
+              href="/tools/${escapeHtml(tool.s)}"
+              class="sk-card sk-card-interactive group flex items-center justify-between gap-3 px-4 py-3 rounded-xl"
+            >
+              <span class="text-sm font-semibold text-ink group-hover:text-brand transition-colors truncate">${escapeHtml(tool.t)}</span>
+            </a>
+          `
+        )
+        .join('');
+    };
+
+    if (input.value) renderQuery();
+
+    if (!input.dataset.bound) {
+      input.dataset.bound = '1';
+      input.addEventListener('input', renderQuery);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const first = listEl.querySelector('a') as HTMLAnchorElement | null;
+          if (first) {
+            e.preventDefault();
+            first.click();
+          } else {
+            shakeError(input.parentElement || input);
+          }
+        }
+      });
+    }
+
+    if (clearBtn && !clearBtn.dataset.bound) {
+      clearBtn.dataset.bound = '1';
+      clearBtn.addEventListener('click', () => {
+        dissolveClearInput(input, () => {
+          renderQuery();
+          input.focus();
+        });
+      });
+    }
+  };
+
+  setupSearchPage();
+  document.addEventListener('astro:page-load', setupSearchPage);
+</script>

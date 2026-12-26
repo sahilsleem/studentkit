@@ -1,185 +1,301 @@
 ---
-import { tools, categories, getCategorySlug } from '../data/registry';
-import { getCategoryVisual } from '../data/categoryStyles';
-
 const pathname = new URL(Astro.request.url).pathname;
 
-const categoryItems = categories.map((cat) => {
-  const slug = getCategorySlug(cat.name);
-  const catTools = tools.filter((t) => t.category === cat.name);
-  const visual = getCategoryVisual(slug);
-  return {
-    name: cat.name,
-    description: cat.description,
-    slug,
-    href: `/category/${slug}`,
-    count: catTools.length,
-    icon: cat.icon || catTools[0]?.icon || '',
-    visual
-  };
-});
-
 const isHome = pathname === '/';
+const isSearch = pathname === '/search';
 const isRecent = pathname === '/recent';
 const isFavorites = pathname === '/favorites';
 const isBrowseActive = pathname === '/tools' || pathname.startsWith('/category/');
 ---
 
-<!-- Mobile 5-Tab Bottom Navigation Bar (JellyKit pattern, ExamStash colors) -->
-<nav
-  class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 border-t border-border-line bg-card/95 backdrop-blur-md safe-area-pb flex items-stretch"
-  aria-label="Mobile Navigation"
+<!-- Persistent Mobile 5-Tab Curved-Dip Liquid Glass Bottom Dock (Symmetrical with TopBar) -->
+<div
+  transition:persist="mobile-dock"
+  class="lg:hidden fixed inset-x-0 px-4 sm:px-6 sk-mobile-dock-wrap z-40 pointer-events-none"
 >
-  <a
-    href="/"
-    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-      isHome ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
-    }`}
-    aria-current={isHome ? 'page' : undefined}
+  <nav
+    id="sk-mobile-nav"
+    class="pointer-events-auto relative w-full max-w-5xl mx-auto h-11 sm:h-12 px-2 sm:px-3 flex items-stretch"
+    aria-label="Mobile Navigation"
   >
-    {isHome && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
-    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isHome ? '2.2' : '1.8'}>
-      <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" />
-    </svg>
-    <span>Home</span>
-  </a>
-
-  <button
-    type="button"
-    id="sk-mobile-browse-btn"
-    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium cursor-pointer transition-colors ${
-      isBrowseActive ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
-    }`}
-    aria-haspopup="dialog"
-  >
-    {isBrowseActive && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
-    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isBrowseActive ? '2.2' : '1.8'}>
-      <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
-    </svg>
-    <span>Browse</span>
-  </button>
-
-  <!-- Center Search CTA -->
-  <div class="flex-1 flex items-center justify-center">
-    <button
-      type="button"
-      data-open-cmd
-      class="w-10 h-10 rounded-xl bg-brand hover:bg-brand-accent text-card flex items-center justify-center shadow-sm cursor-pointer transition-colors"
-      aria-label="Search tools"
+    <!-- Ambient shadow SVG sibling (kept separate from nav parent so backdrop-filter continues blurring) -->
+    <svg
+      id="sk-dock-shadow-svg"
+      class="sk-dock-shell-shadow absolute inset-0 w-full h-full pointer-events-none"
+      viewBox="0 0 358 44"
+      preserveAspectRatio="none"
+      aria-hidden="true"
     >
-      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
-        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+      <path
+        id="sk-dock-shadow-path"
+        d="M 16,0.5 L 143,0.5 C 158.84,0.5 161.72,15 179,15 C 196.28,15 199.16,0.5 215,0.5 L 342,0.5 A 15.5,15.5 0 0 1 357.5,16 L 357.5,28 A 15.5,15.5 0 0 1 342,43.5 L 16,43.5 A 15.5,15.5 0 0 1 0.5,28 L 0.5,16 A 15.5,15.5 0 0 1 16,0.5 Z"
+        fill="rgba(0,0,0,0.01)"
+      />
+    </svg>
+
+    <!-- Frosted translucent curved glass backdrop (CSS polygon() clip-path keeps hardware backdrop-filter blur active) -->
+    <div
+      id="sk-dock-glass-bg"
+      class="sk-liquid-glass-dock absolute inset-0 pointer-events-none rounded-2xl"
+      aria-hidden="true"
+    ></div>
+
+    <!-- Crisp 1px curved specular border matching the dip and 16px rounded corners -->
+    <svg
+      id="sk-dock-border-svg"
+      class="absolute inset-0 w-full h-full pointer-events-none z-[1]"
+      viewBox="0 0 358 44"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path
+        id="sk-dock-border-path"
+        d="M 16,0.5 L 143,0.5 C 158.84,0.5 161.72,15 179,15 C 196.28,15 199.16,0.5 215,0.5 L 342,0.5 A 15.5,15.5 0 0 1 357.5,16 L 357.5,28 A 15.5,15.5 0 0 1 342,43.5 L 16,43.5 A 15.5,15.5 0 0 1 0.5,28 L 0.5,16 A 15.5,15.5 0 0 1 16,0.5 Z"
+        fill="none"
+        class="sk-dock-rim-stroke"
+        stroke-width="1"
+      />
+    </svg>
+
+    <a
+      href="/"
+      data-dock-tab
+      data-dock-idx="0"
+      class={`sk-dock-tab flex-1 flex flex-col items-center justify-end pb-[6.5px] gap-[2.5px] rounded-xl text-[9.5px] leading-none font-medium ${
+        isHome ? 'is-active text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+      }`}
+      aria-current={isHome ? 'page' : undefined}
+    >
+      <svg class="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isHome ? '2.2' : '1.85'}>
+        <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" />
       </svg>
-    </button>
-  </div>
+      <span class="sk-dock-tab-label">Home<span class="sk-dock-tab-bar" aria-hidden="true"></span></span>
+    </a>
 
-  <a
-    href="/recent"
-    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-      isRecent ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
-    }`}
-    aria-current={isRecent ? 'page' : undefined}
-  >
-    {isRecent && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
-    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isRecent ? '2.2' : '1.8'}>
-      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-    </svg>
-    <span>Recent</span>
-  </a>
+    <a
+      href="/tools"
+      id="sk-mobile-browse-btn"
+      data-dock-tab
+      data-dock-idx="1"
+      class={`sk-dock-tab flex-1 flex flex-col items-center justify-end pb-[6.5px] gap-[2.5px] rounded-xl text-[9.5px] leading-none font-medium ${
+        isBrowseActive ? 'is-active text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+      }`}
+      aria-current={isBrowseActive ? 'page' : undefined}
+    >
+      <svg class="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isBrowseActive ? '2.2' : '1.85'}>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+      </svg>
+      <span class="sk-dock-tab-label">Browse<span class="sk-dock-tab-bar" aria-hidden="true"></span></span>
+    </a>
 
-  <a
-    href="/favorites"
-    class={`relative flex-1 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-      isFavorites ? 'text-brand font-semibold' : 'text-slate-muted hover:text-ink'
-    }`}
-    aria-current={isFavorites ? 'page' : undefined}
-  >
-    {isFavorites && <span class="absolute top-0 w-7 h-0.5 rounded-full bg-brand"></span>}
-    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isFavorites ? '2.2' : '1.8'}>
-      <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
-    </svg>
-    <span>Favorites</span>
-  </a>
-</nav>
-
-<!-- Browse Tools Bottom Sheet (Native <dialog>, JellyKit layout + ExamStash colors) -->
-<dialog
-  id="sk-browse-sheet"
-  class="sk-sheet lg:hidden m-0 mt-auto max-h-[82vh] w-full max-w-none rounded-t-2xl border border-b-0 border-border-line bg-card text-ink p-0 shadow-2xl backdrop:bg-ink/45 backdrop:backdrop-blur-xs open:flex open:flex-col"
-  aria-label="Browse Categories"
->
-  <div class="pt-2.5 pb-3 px-4 border-b border-border-line shrink-0">
-    <div class="w-10 h-1 rounded-full bg-border-line mx-auto mb-2.5"></div>
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
-        <span class="text-sm font-bold tracking-tight text-ink">Browse Categories</span>
-        <a href="/tools" class="sk-learn-more text-xs font-semibold text-brand">
-          <span>All {tools.length}</span> <span class="sk-learn-more-arrow">&rarr;</span>
-        </a>
-      </div>
-      <button
-        type="button"
-        id="sk-browse-sheet-close"
-        class="p-1.5 rounded-lg text-slate-muted hover:text-ink hover:bg-search cursor-pointer"
-        aria-label="Close browse sheet"
+    <!-- Highlighted Center Search Pill Sitting Above Curved Dip -->
+    <a
+      href="/search"
+      data-dock-tab
+      data-dock-idx="2"
+      data-dock-search
+      class={`sk-dock-tab flex-1 flex flex-col items-center justify-end pb-[6.5px] text-[9.5px] leading-none font-semibold ${
+        isSearch ? 'is-active text-brand' : 'text-brand/90 hover:text-brand'
+      }`}
+      aria-label="Search tools"
+      aria-current={isSearch ? 'page' : undefined}
+    >
+      <span
+        class={`w-8 h-8 sm:w-9 sm:h-9 -mt-4 mb-[2px] rounded-full bg-brand text-card flex items-center justify-center shadow-md ring-2 ring-page/85 transition-transform ${
+          isSearch ? 'scale-105 bg-brand-accent' : ''
+        }`}
       >
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        <svg class="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
         </svg>
-      </button>
-    </div>
-  </div>
+      </span>
+      <span class="sk-dock-tab-label">Search<span class="sk-dock-tab-bar" aria-hidden="true"></span></span>
+    </a>
 
-  <div class="overflow-y-auto p-3.5 pb-6 grid grid-cols-2 gap-2.5">
-    {categoryItems.map((cat) => (
-      <a
-        href={cat.href}
-        class="sk-card sk-card-interactive flex flex-col gap-2 p-3 rounded-xl h-full"
-      >
-        <div class="flex items-center justify-between gap-2">
-          <span
-            class="cat-badge w-8 h-8 rounded-lg flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4"
-            style={`--cat-bg: ${cat.visual.pastel}; --cat-fg: ${cat.visual.pastelText}; --cat-dark-bg: ${cat.visual.darkPastel}; --cat-dark-fg: ${cat.visual.darkPastelText};`}
-            set:html={cat.icon}
-          />
-          <span class="text-xs font-mono font-bold text-slate-muted tabular-nums">{cat.count}</span>
-        </div>
-        <div>
-          <div class="text-[13.5px] font-bold text-ink leading-snug">{cat.name}</div>
-          <p class="text-[11px] text-slate-muted line-clamp-2 mt-0.5 leading-snug">{cat.description}</p>
-        </div>
-      </a>
-    ))}
-  </div>
-</dialog>
+    <a
+      href="/recent"
+      data-dock-tab
+      data-dock-idx="3"
+      class={`sk-dock-tab flex-1 flex flex-col items-center justify-end pb-[6.5px] gap-[2.5px] rounded-xl text-[9.5px] leading-none font-medium ${
+        isRecent ? 'is-active text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+      }`}
+      aria-current={isRecent ? 'page' : undefined}
+    >
+      <svg class="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isRecent ? '2.2' : '1.85'}>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+      </svg>
+      <span class="sk-dock-tab-label">Recent<span class="sk-dock-tab-bar" aria-hidden="true"></span></span>
+    </a>
+
+    <a
+      href="/favorites"
+      data-dock-tab
+      data-dock-idx="4"
+      class={`sk-dock-tab flex-1 flex flex-col items-center justify-end pb-[6.5px] gap-[2.5px] rounded-xl text-[9.5px] leading-none font-medium ${
+        isFavorites ? 'is-active text-brand font-semibold' : 'text-slate-muted hover:text-ink'
+      }`}
+      aria-current={isFavorites ? 'page' : undefined}
+    >
+      <svg class="w-[15px] h-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isFavorites ? '2.2' : '1.85'}>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+      </svg>
+      <span class="sk-dock-tab-label">Favorites<span class="sk-dock-tab-bar" aria-hidden="true"></span></span>
+    </a>
+  </nav>
+</div>
 
 <script>
-  const bindMobileBrowseSheet = () => {
-    const btn = document.getElementById('sk-mobile-browse-btn');
-    const sheet = document.getElementById('sk-browse-sheet') as HTMLDialogElement | null;
-    const closeBtn = document.getElementById('sk-browse-sheet-close');
-    if (!btn || !sheet) return;
+  let currentDockIdx: number | null = null;
+  let dockResizeObs: ResizeObserver | null = null;
 
-    if (!btn.dataset.bound) {
-      btn.dataset.bound = '1';
-      btn.addEventListener('click', () => {
-        if (!sheet.open) sheet.showModal();
-      });
+  const updateDockGeometry = (nav: HTMLElement) => {
+    const w = Math.round(nav.clientWidth);
+    const h = Math.round(nav.clientHeight);
+    if (!w || !h) return;
+
+    const glassBg = document.getElementById('sk-dock-glass-bg');
+    const borderSvg = document.getElementById('sk-dock-border-svg');
+    const borderPath = document.getElementById('sk-dock-border-path');
+    if (!glassBg || !borderSvg || !borderPath) return;
+
+    const r = Math.min(16, h / 2);
+    const cx = w / 2;
+    const nw = h >= 48 ? 38 : 36;
+    const depth = h >= 48 ? 16.5 : 15;
+    const px = (v: number) => v.toFixed(2);
+
+    const buildPath = (ins: number) => {
+      const ar = r - ins;
+      return `M ${px(r)},${ins} L ${px(cx - nw)},${ins} C ${px(cx - nw * 0.56)},${ins} ${px(cx - nw * 0.48)},${px(depth)} ${px(cx)},${px(depth)} C ${px(cx + nw * 0.48)},${px(depth)} ${px(cx + nw * 0.56)},${ins} ${px(cx + nw)},${ins} L ${px(w - r)},${ins} A ${px(ar)},${px(ar)} 0 0 1 ${px(w - ins)},${px(r)} L ${px(w - ins)},${px(h - r)} A ${px(ar)},${px(ar)} 0 0 1 ${px(w - r)},${px(h - ins)} L ${px(r)},${px(h - ins)} A ${px(ar)},${px(ar)} 0 0 1 ${ins},${px(h - r)} L ${ins},${px(r)} A ${px(ar)},${px(ar)} 0 0 1 ${px(r)},${ins} Z`;
+    };
+
+    // 1. Sample smooth rounded-rect + curved-dip polygon() in px so hardware backdrop-filter blurs cleanly
+    const cubic = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const mt = 1 - t;
+      return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+    };
+    const pts: string[] = [];
+    const pushPt = (x: number, y: number) => pts.push(`${x.toFixed(1)}px ${y.toFixed(1)}px`);
+    const arcPts = (acx: number, acy: number, a0: number, a1: number, steps = 10) => {
+      for (let i = 0; i <= steps; i++) {
+        const ang = a0 + ((a1 - a0) * i) / steps;
+        pushPt(acx + r * Math.cos(ang), acy + r * Math.sin(ang));
+      }
+    };
+    // Top-left corner -> left notch entry
+    arcPts(r, r, Math.PI, Math.PI * 1.5);
+    // Left half of curved dip
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      pushPt(
+        cubic(cx - nw, cx - nw * 0.56, cx - nw * 0.48, cx, t),
+        cubic(0, 0, depth, depth, t)
+      );
     }
-
-    if (closeBtn && !closeBtn.dataset.bound) {
-      closeBtn.dataset.bound = '1';
-      closeBtn.addEventListener('click', () => sheet.close());
+    // Right half of curved dip
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12;
+      pushPt(
+        cubic(cx, cx + nw * 0.48, cx + nw * 0.56, cx + nw, t),
+        cubic(depth, depth, 0, 0, t)
+      );
     }
+    // Top-right -> Bottom-right -> Bottom-left
+    arcPts(w - r, r, Math.PI * 1.5, Math.PI * 2);
+    arcPts(w - r, h - r, 0, Math.PI * 0.5);
+    arcPts(r, h - r, Math.PI * 0.5, Math.PI);
+    glassBg.style.clipPath = `polygon(${pts.join(',')})`;
 
-    if (!sheet.dataset.bound) {
-      sheet.dataset.bound = '1';
-      sheet.addEventListener('click', (e) => {
-        if (e.target === sheet) sheet.close();
-      });
+    // 2. Crisp 1px pixel-aligned curved border SVG & sibling shadow SVG
+    const strokeD = buildPath(0.5);
+    borderSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    borderPath.setAttribute('d', strokeD);
+    const shadowSvg = document.getElementById('sk-dock-shadow-svg');
+    const shadowPath = document.getElementById('sk-dock-shadow-path');
+    if (shadowSvg && shadowPath) {
+      shadowSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      shadowPath.setAttribute('d', strokeD);
     }
   };
 
-  bindMobileBrowseSheet();
-  document.addEventListener('astro:page-load', bindMobileBrowseSheet);
+  const getRouteIdx = (path: string): number => {
+    if (path === '/tools' || path.startsWith('/category/')) return 1;
+    if (path === '/search') return 2;
+    if (path === '/recent') return 3;
+    if (path === '/favorites') return 4;
+    return 0;
+  };
+
+  const syncDock = () => {
+    const nav = document.getElementById('sk-mobile-nav');
+    const dockTabs = Array.from(document.querySelectorAll<HTMLElement>('[data-dock-tab]'));
+    if (!nav || !dockTabs.length) return;
+
+    updateDockGeometry(nav);
+    if (!dockResizeObs && typeof ResizeObserver !== 'undefined') {
+      dockResizeObs = new ResizeObserver(() => {
+        const liveNav = document.getElementById('sk-mobile-nav');
+        if (liveNav) updateDockGeometry(liveNav);
+      });
+      dockResizeObs.observe(nav);
+    }
+
+    const applyTabStyles = (activeIdx: number) => {
+      dockTabs.forEach((tab, idx) => {
+        const active = idx === activeIdx;
+        const isSearchTab = tab.hasAttribute('data-dock-search');
+        tab.classList.toggle('is-active', active);
+        if (!isSearchTab) {
+          tab.classList.toggle('text-brand', active);
+          tab.classList.toggle('font-semibold', active);
+          tab.classList.toggle('text-slate-muted', !active);
+          const svg = tab.querySelector('svg');
+          if (svg) svg.setAttribute('stroke-width', active ? '2.2' : '1.85');
+        } else {
+          const pill = tab.querySelector('span:first-child');
+          if (pill) {
+            pill.classList.toggle('scale-105', active);
+            pill.classList.toggle('bg-brand-accent', active);
+          }
+        }
+        if (active) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+      });
+    };
+
+    const activateTab = (nextIdx: number) => {
+      if (currentDockIdx === nextIdx && dockTabs[nextIdx]?.classList.contains('is-active')) return;
+      applyTabStyles(nextIdx);
+      currentDockIdx = nextIdx;
+      try {
+        sessionStorage.setItem('sk-dock-active-idx', String(nextIdx));
+      } catch {}
+    };
+
+    const targetIdx = getRouteIdx(window.location.pathname);
+    if (currentDockIdx === null) {
+      try {
+        const saved = sessionStorage.getItem('sk-dock-active-idx');
+        if (saved !== null) currentDockIdx = Number(saved);
+      } catch {}
+    }
+
+    if (currentDockIdx !== null && currentDockIdx !== targetIdx) {
+      // Coming from another route (e.g. non-dock link click or back/forward): trigger fresh bottom-up emerge
+      requestAnimationFrame(() => activateTab(targetIdx));
+    } else {
+      activateTab(targetIdx);
+    }
+
+    dockTabs.forEach((tab) => {
+      if (tab.dataset.glowBound) return;
+      tab.dataset.glowBound = '1';
+      const idx = Number(tab.dataset.dockIdx || 0);
+      tab.addEventListener('pointerdown', () => activateTab(idx), { passive: true });
+      tab.addEventListener('click', () => activateTab(idx));
+    });
+  };
+
+  syncDock();
+  document.addEventListener('astro:page-load', syncDock);
 </script>

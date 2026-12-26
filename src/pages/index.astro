@@ -47,132 +47,74 @@ const categoryCards = categories.map((cat) => {
     <script type="application/ld+json" set:html={JSON.stringify(organizationSchema)}></script>
   </Fragment>
 
-  <!-- Hero -->
-  <section class="pb-7 sm:pb-8 border-b border-border-line space-y-4">
-    <!-- Concept 4: Boxed Hero Card with Kinetic Verb Highlight & Wireframe Geometry -->
-    <div class="sk-card rounded-2xl p-6 sm:p-8 border-border-line relative overflow-hidden">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div class="flex-1 min-w-0 relative z-10">
-          <h1 data-motion="text-reveal" class="text-3xl sm:text-[2.65rem] lg:text-[2.85rem] font-extrabold text-ink tracking-tight leading-[1.12] max-w-2xl">
-            <span class="sk-reveal-line-mask pb-[2px] -mb-[2px]"><span data-reveal-line class="sk-reveal-line-inner"><span class="sk-hero-verb is-active" data-hero-verb>Calculate</span>,{' '}<span class="sk-hero-verb" data-hero-verb>convert</span>,</span></span>{' '}
-            <span class="sk-reveal-line-mask pb-[2px] -mb-[2px]"><span data-reveal-line class="sk-reveal-line-inner"><span class="sk-hero-verb" data-hero-verb>edit</span>, and{' '}<span class="sk-hero-verb" data-hero-verb>format</span>{' '}<span class="whitespace-nowrap">in-browser.</span></span></span>
-          </h1>
+  <!-- Unified Version 4 Hero + Universal Smart File Matcher Drop Pad -->
+  <section class="pb-7 sm:pb-8 border-b border-border-line">
+    <div id="sk-home-drop-pad" class="sk-card rounded-2xl p-4 sm:p-7 border-border-line transition-all">
+      <!-- Centered Copper-Glow Headline -->
+      <div class="text-center max-w-2xl mx-auto pt-1 sm:pt-2 pb-4 sm:pb-5">
+        <h1 class="text-[1.58rem] sm:text-[2.4rem] lg:text-[2.75rem] font-extrabold text-ink tracking-tight leading-[1.18]">
+          <span class="block">One clean toolkit for</span>
+          <span class="block mt-0.5"><span class="sk-v4-glow-word">STEM</span>, Media &amp; <span class="sk-v4-glow-word sk-v4-delay">Files</span>.</span>
+        </h1>
 
-          <p class="text-sm sm:text-[15px] text-slate-muted max-w-xl leading-relaxed mt-3">
-            {tools.length} free utilities covering academic grades, STEM equations, documents, media, and code with no account required.
-          </p>
-        </div>
-
-        <div data-motion="tilt" data-tilt-max="7" class="hidden md:flex items-center justify-center shrink-0 select-none rounded-xl p-1" aria-hidden="true">
-          <svg class="w-[210px] h-[138px]" viewBox="0 0 210 138" fill="none">
-            <!-- Coordinate crosshairs -->
-            <line x1="12" y1="70" x2="198" y2="70" stroke="var(--sk-edge-strong)" stroke-width="1" />
-            <line x1="124" y1="10" x2="124" y2="128" stroke="var(--sk-edge-strong)" stroke-width="1" />
-
-            <!-- Fine ruler strip -->
-            <g opacity="0.65">
-              <rect x="16" y="61" width="66" height="16" rx="2" stroke="var(--sk-muted)" stroke-width="1" fill="var(--sk-surface)" />
-              <line x1="24" y1="61" x2="24" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="32" y1="61" x2="32" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="40" y1="61" x2="40" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="48" y1="61" x2="48" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="56" y1="61" x2="56" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="64" y1="61" x2="64" y2="70" stroke="var(--sk-muted)" stroke-width="1" />
-              <line x1="72" y1="61" x2="72" y2="67" stroke="var(--sk-muted)" stroke-width="1" />
-            </g>
-
-            <!-- Subtle dashed secondary wave -->
-            <path
-              d="M 18 98 C 52 128, 86 24, 124 70 C 156 108, 178 36, 198 62"
-              stroke="var(--sk-edge-strong)"
-              stroke-width="1.2"
-              stroke-linecap="round"
-            />
-
-            <!-- Flowing active wave -->
-            <path
-              class="sk-wave-flow"
-              d="M 18 92 C 52 120, 88 18, 124 64 C 156 104, 178 30, 198 56"
-              stroke="var(--sk-accent)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-
-            <!-- Isometric wireframe cube -->
-            <g class="sk-wire-float">
-              <polygon
-                points="124,28 158,47 158,89 124,108 90,89 90,47"
-                stroke="var(--sk-accent)"
-                stroke-width="1.5"
-                stroke-linejoin="round"
-                fill="var(--sk-accent-soft)"
-              />
-              <polyline
-                points="90,47 124,66 158,47"
-                stroke="var(--sk-accent)"
-                stroke-width="1.3"
-                stroke-linejoin="round"
-              />
-              <line x1="124" y1="66" x2="124" y2="108" stroke="var(--sk-accent)" stroke-width="1.3" />
-              <line x1="90" y1="89" x2="124" y2="66" stroke="var(--sk-edge-strong)" stroke-width="1" stroke-dasharray="3 3" />
-              <line x1="158" y1="89" x2="124" y2="66" stroke="var(--sk-edge-strong)" stroke-width="1" stroke-dasharray="3 3" />
-              <circle class="sk-pulse-node" cx="124" cy="28" r="2.6" fill="var(--sk-accent)" />
-              <circle class="sk-pulse-node" cx="124" cy="66" r="2.6" fill="var(--sk-accent)" />
-              <circle class="sk-pulse-node" cx="158" cy="47" r="2.2" fill="var(--sk-accent)" />
-            </g>
-          </svg>
-        </div>
+        <p class="text-[13px] sm:text-[15px] text-slate-muted max-w-xl mx-auto leading-relaxed mt-2.5">
+          Solve equations, convert files, and format code in one private browser tab.
+        </p>
       </div>
-    </div>
 
-    <!-- Spotlight Problem-Intent Search -->
-    <div class="sk-card rounded-2xl p-4 sm:p-5 border-brand/30 ring-1 ring-brand/10">
-      <p class="text-xs sm:text-[13.5px] font-medium text-ink leading-relaxed mb-3.5 max-w-3xl">
-        Search by the problem you need to solve in plain words, even without knowing the tool name, and the right tool shows up right away without having to go through all {tools.length} utilities.
-      </p>
-
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <div class="flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl border border-brand/35 bg-page/65 focus-within:bg-card focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-all min-w-0">
-          <span class="w-8 h-8 rounded-lg bg-brand text-card flex items-center justify-center shrink-0" aria-hidden="true">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-            </svg>
-          </span>
-          <input
-            type="text"
-            id="sk-home-search"
-            aria-label="Describe what you need or search tools"
-            placeholder="e.g. calculate interest on my house, shrink PDF under 2MB..."
-            autocomplete="off"
-            spellcheck="false"
-            class="flex-1 bg-transparent border-none text-sm text-ink placeholder-slate-muted focus:outline-hidden min-w-0"
-          />
-          <button
-            type="button"
-            id="sk-home-search-clear"
-            class="hidden px-2 py-1 rounded-md text-xs font-medium text-slate-muted hover:text-brand transition-colors cursor-pointer shrink-0"
+      <!-- Integrated Universal File Matcher Drop Zone -->
+      <div class="pt-5 sm:pt-6 border-t border-border-line/75">
+        <div class="flex flex-col md:flex-row md:items-center gap-3.5 md:gap-3">
+          <label
+            id="sk-drop-label"
+            for="sk-home-drop-input"
+            class="flex-1 rounded-xl border-2 border-dashed border-brand/35 bg-page/55 hover:border-brand hover:bg-brand/5 px-4 py-4 sm:py-4.5 flex flex-col md:flex-row items-center md:justify-start justify-center gap-2.5 md:gap-3.5 text-center md:text-left cursor-pointer transition-colors"
           >
-            Clear
-          </button>
-        </div>
+            <span class="w-9 h-9 rounded-xl bg-brand/10 border border-brand/25 text-brand flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+              </svg>
+            </span>
+            <div class="min-w-0">
+              <div class="text-[13px] sm:text-sm font-bold text-ink leading-snug">
+                Drop any file to get its exact tools
+              </div>
+              <div class="text-[11px] sm:text-xs text-slate-muted mt-0.5">
+                Instant detection · runs 100% locally in your browser
+              </div>
+            </div>
+            <input type="file" id="sk-home-drop-input" multiple class="hidden" />
+          </label>
 
-        <a
-          href="/tools"
-          class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-3 text-sm shrink-0"
-        >
-          Browse All Tools
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-          </svg>
-        </a>
+        <div class="grid grid-cols-3 md:flex md:flex-col gap-1.5 sm:gap-2 shrink-0 md:w-44">
+          <a
+            href="/batch"
+            class="sk-btn-compact px-2.5 py-1.5 rounded-xl border border-border-line bg-page/70 hover:border-brand hover:text-brand text-[11px] sm:text-xs font-semibold text-ink inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <span>Batch ZIP</span>
+          </a>
+          <a
+            href="/tools/pdf-merge"
+            class="sk-btn-compact px-2.5 py-1.5 rounded-xl border border-border-line bg-page/70 hover:border-brand hover:text-brand text-[11px] sm:text-xs font-semibold text-ink inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <span>Merge PDF</span>
+          </a>
+          <a
+            href="/tools/image-compress"
+            class="sk-btn-compact px-2.5 py-1.5 rounded-xl border border-border-line bg-page/70 hover:border-brand hover:text-brand text-[11px] sm:text-xs font-semibold text-ink inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <span>Compress Img</span>
+          </a>
+        </div>
+        </div>
       </div>
 
-      <div id="sk-home-search-results" data-motion="dropdown" class="hidden mt-4 pt-3.5 border-t border-border-line">
+      <div id="sk-home-file-results" class="hidden mt-3.5 pt-3 border-t border-border-line">
         <div class="flex items-center justify-between px-1 mb-2">
-          <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-muted">Suggested Tools</span>
-          <span id="sk-home-search-count" class="text-[11px] text-slate-muted"></span>
+          <span id="sk-home-file-summary" class="text-[11px] font-bold text-brand truncate"></span>
+          <button type="button" id="sk-home-file-clear" class="sk-btn-compact text-[11px] font-medium text-slate-muted hover:text-ink cursor-pointer">Dismiss</button>
         </div>
-        <div id="sk-home-search-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        <div id="sk-home-file-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
       </div>
     </div>
   </section>
@@ -185,7 +127,7 @@ const categoryCards = categories.map((cat) => {
         <p class="text-xs sm:text-sm text-slate-muted mt-0.5">{categories.length} categories &middot; {tools.length} tools</p>
       </div>
       <a href="/tools" class="sk-learn-more text-xs sm:text-sm font-semibold text-brand shrink-0">
-        <span>All {tools.length} tools</span> <span class="sk-learn-more-arrow">&rarr;</span>
+        <span>All {tools.length} tools</span>
       </a>
     </div>
 
@@ -225,14 +167,13 @@ const categoryCards = categories.map((cat) => {
                     class="flex items-center justify-between text-xs text-ink/85 hover:text-brand py-0.5 transition-colors"
                   >
                     <span class="truncate pr-2">{t.title}</span>
-                    <span class="text-slate-muted/60 shrink-0">&rarr;</span>
                   </a>
                 ))}
                 <a
                   href={`/category/${cat.slug}`}
                   class="sk-learn-more inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-brand"
                 >
-                  <span>View all {cat.count}</span> <span class="sk-learn-more-arrow">&rarr;</span>
+                  <span>View all {cat.count}</span>
                 </a>
               </>
             ) : (
@@ -240,7 +181,7 @@ const categoryCards = categories.map((cat) => {
                 href={`/category/${cat.slug}`}
                 class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-muted hover:text-brand"
               >
-                Category ready for tools &rarr;
+                Category ready for tools
               </a>
             )}
           </div>
@@ -324,12 +265,9 @@ const categoryCards = categories.map((cat) => {
           class="sk-btn sk-btn-primary sk-organic-shimmer px-5 py-2.5 text-xs sm:text-sm shrink-0"
         >
           Sponsor This Site
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-          </svg>
         </a>
         <a href="/contact" class="sk-learn-more text-[11px] font-medium text-slate-muted hover:text-brand">
-          <span>Or reach out via Contact</span> <span class="sk-learn-more-arrow">&rarr;</span>
+          <span>Or reach out via Contact</span>
         </a>
       </div>
     </div>
@@ -339,150 +277,87 @@ const categoryCards = categories.map((cat) => {
 </Layout>
 
 <script>
-  import { LocalProblemSearch, escapeHtml, type SearchableTool } from '../lib/problemSearch';
-  import {
-    dissolveClearInput,
-    openPopoverMorph,
-    closePopoverMorph,
-    shakeError,
-    popNumber
-  } from '../lib/motion';
+  import { escapeHtml } from '../lib/problemSearch';
+  import { suggestDestinationsForFiles, handoffFilesAndNavigate } from '../lib/workbenchBus';
+  import { openPopoverMorph, closePopoverMorph } from '../lib/motion';
 
-  const setupHomeSpotlight = () => {
-    const input = document.getElementById('sk-home-search') as HTMLInputElement | null;
-    const clearBtn = document.getElementById('sk-home-search-clear');
-    const panel = document.getElementById('sk-home-search-results');
-    const listEl = document.getElementById('sk-home-search-list');
-    const countEl = document.getElementById('sk-home-search-count');
-    const rawData = document.getElementById('sk-cmd-data');
+  const setupHomeDropPad = () => {
+    const dropPad = document.getElementById('sk-home-drop-pad');
+    const fileInput = document.getElementById('sk-home-drop-input') as HTMLInputElement | null;
+    const filePanel = document.getElementById('sk-home-file-results');
+    const fileSummary = document.getElementById('sk-home-file-summary');
+    const fileList = document.getElementById('sk-home-file-list');
+    const fileClear = document.getElementById('sk-home-file-clear');
 
-    if (!input || !panel || !listEl || !rawData) return;
+    if (!dropPad) return;
+    let stagedFiles: File[] = [];
 
-    let items: SearchableTool[] = [];
-    try {
-      items = JSON.parse(rawData.textContent || '[]');
-    } catch {
-      items = [];
-    }
-    const engine = new LocalProblemSearch(items);
-    let topHref = '';
-
-    const run = (query: string) => {
-      const q = query.trim();
-      clearBtn?.classList.toggle('hidden', q.length === 0);
-
-      if (!q) {
-        closePopoverMorph(panel, () => {
-          listEl.innerHTML = '';
-        });
-        topHref = '';
-        return;
-      }
-
-      const wasHidden = panel.classList.contains('hidden');
-      const hits = engine.search(q, 8);
-      if (wasHidden) {
-        openPopoverMorph(panel, 'top center');
-      }
-      if (countEl) {
-        countEl.textContent = `${hits.length} match${hits.length === 1 ? '' : 'es'}`;
-        if (wasHidden) popNumber(countEl);
-      }
-
-      if (hits.length === 0) {
-        topHref = '';
-        listEl.innerHTML = `
-          <div class="sm:col-span-2 py-5 text-center text-xs text-slate-muted">
-            No matching tools found. Try describing your goal in simple words.
-          </div>
-        `;
-        return;
-      }
-
-      topHref = `/tools/${hits[0].tool.s}`;
-      listEl.innerHTML = hits
+    const handleFiles = (files: FileList | File[]) => {
+      const arr = Array.from(files);
+      if (!arr.length || !filePanel || !fileList || !fileSummary) return;
+      stagedFiles = arr;
+      const { summary, actions } = suggestDestinationsForFiles(arr);
+      fileSummary.textContent = `Dropped: ${summary} — choose a tool to launch pre-loaded:`;
+      fileList.innerHTML = actions
         .map(
-          (h, i) => `
-          <a
-            href="/tools/${h.tool.s}"
-            class="group block px-3.5 py-2.5 rounded-xl border transition-all ${
-              i === 0
-                ? 'bg-brand-light border-brand/30 text-brand-accent font-semibold shadow-xs'
-                : 'bg-page/60 border-border-line/70 text-ink hover:border-brand/40 hover:bg-card'
-            }"
-          >
+          (act) => `
+          <button type="button" data-handoff-href="${escapeHtml(act.href)}" class="text-left group block px-3.5 py-2.5 rounded-xl border bg-page/70 border-border-line hover:border-brand hover:bg-card transition-all cursor-pointer">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[13.5px] truncate">${escapeHtml(h.tool.t)}</span>
-              <span class="text-xs text-slate-muted/70 group-hover:text-brand group-hover:translate-x-1 transition-transform duration-200 shrink-0">&rarr;</span>
+              <span class="text-[13.5px] font-semibold text-ink group-hover:text-brand truncate">${escapeHtml(act.title)}</span>
             </div>
-            ${h.tool.d ? `<p class="text-[11.5px] text-slate-muted font-normal line-clamp-1 mt-0.5">${escapeHtml(h.tool.d)}</p>` : ''}
-          </a>
+            <p class="text-[11.5px] text-slate-muted truncate mt-0.5">${escapeHtml(act.note)}</p>
+          </button>
         `
         )
         .join('');
+      openPopoverMorph(filePanel, 'top center');
     };
 
-    if (!input.dataset.homeSearchBound) {
-      input.dataset.homeSearchBound = '1';
-      input.addEventListener('input', () => run(input.value));
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          if (topHref) {
-            e.preventDefault();
-            window.location.href = topHref;
-          } else if (input.value.trim()) {
-            e.preventDefault();
-            shakeError(input.parentElement);
-          }
-        } else if (e.key === 'Escape' && input.value.trim()) {
-          dissolveClearInput(input, clearBtn, () => run(''));
+    if (fileInput && !fileInput.dataset.bound) {
+      fileInput.dataset.bound = '1';
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files?.length) handleFiles(fileInput.files);
+      });
+    }
+
+    if (!dropPad.dataset.dropBound) {
+      dropPad.dataset.dropBound = '1';
+      dropPad.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropPad.classList.add('ring-2', 'ring-brand', 'border-brand');
+      });
+      dropPad.addEventListener('dragleave', () => {
+        dropPad.classList.remove('ring-2', 'ring-brand', 'border-brand');
+      });
+      dropPad.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropPad.classList.remove('ring-2', 'ring-brand', 'border-brand');
+        if (e.dataTransfer?.files?.length) {
+          handleFiles(e.dataTransfer.files);
         }
       });
     }
 
-    if (clearBtn && !clearBtn.dataset.homeClearBound) {
-      clearBtn.dataset.homeClearBound = '1';
-      clearBtn.addEventListener('click', () => {
-        dissolveClearInput(input, clearBtn, () => run(''));
+    if (fileList && !fileList.dataset.bound) {
+      fileList.dataset.bound = '1';
+      fileList.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement)?.closest<HTMLElement>('[data-handoff-href]');
+        const href = btn?.dataset.handoffHref;
+        if (!href || !stagedFiles.length) return;
+        handoffFilesAndNavigate(stagedFiles, href);
+      });
+    }
+
+    if (fileClear && !fileClear.dataset.bound) {
+      fileClear.dataset.bound = '1';
+      fileClear.addEventListener('click', () => {
+        stagedFiles = [];
+        if (fileInput) fileInput.value = '';
+        closePopoverMorph(filePanel);
       });
     }
   };
 
-  const setupHeroVerbCycle = () => {
-    const win = window as unknown as {
-      __skHeroVerbTimer?: number;
-      __skHeroVerbTimeout?: number;
-    };
-    if (win.__skHeroVerbTimer) {
-      window.clearInterval(win.__skHeroVerbTimer);
-      win.__skHeroVerbTimer = undefined;
-    }
-    if (win.__skHeroVerbTimeout) {
-      window.clearTimeout(win.__skHeroVerbTimeout);
-      win.__skHeroVerbTimeout = undefined;
-    }
-
-    const verbs = Array.from(document.querySelectorAll<HTMLElement>('[data-hero-verb]'));
-    if (verbs.length === 0) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    let idx = verbs.findIndex((el) => el.classList.contains('is-active'));
-    if (idx < 0) idx = 0;
-
-    win.__skHeroVerbTimer = window.setInterval(() => {
-      verbs.forEach((el) => el.classList.remove('is-active'));
-      idx = (idx + 1) % verbs.length;
-      const target = verbs[idx];
-      win.__skHeroVerbTimeout = window.setTimeout(() => {
-        target?.classList.add('is-active');
-      }, 240);
-    }, 3000);
-  };
-
-  setupHomeSpotlight();
-  setupHeroVerbCycle();
-  document.addEventListener('astro:page-load', () => {
-    setupHomeSpotlight();
-    setupHeroVerbCycle();
-  });
+  setupHomeDropPad();
+  document.addEventListener('astro:page-load', setupHomeDropPad);
 </script>

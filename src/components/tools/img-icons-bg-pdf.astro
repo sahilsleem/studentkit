@@ -36,9 +36,9 @@ const slug = tool.slug;
   }
 
   function card(label: string, value: string, accent = false): string {
-    return `<div class="rounded-xl border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} p-3">
-      <div class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">${esc(label)}</div>
-      <div class="mt-1 text-base font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all">${esc(value)}</div>
+    return `<div class="rounded-lg border ${accent ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface-raised/60'} px-2.5 py-1.5 text-center">
+      <div class="text-[9.5px] font-medium text-ink-muted uppercase tracking-wider leading-tight">${esc(label)}</div>
+      <div class="mt-0.5 text-xs sm:text-sm font-bold ${accent ? 'text-accent' : 'text-ink'} font-mono break-all leading-tight">${esc(value)}</div>
     </div>`;
   }
 
@@ -94,7 +94,7 @@ const slug = tool.slug;
       if (slug === 'image-metadata' || slug === 'remove-metadata') {
         const isStrip = slug === 'remove-metadata';
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload JPEG / PNG / WebP<input type="file" accept="image/*" data-md-file class="hidden" /></label>
             <button type="button" data-md-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample EXIF + GPS Photo</button>
             ${isStrip ? `<a data-md-dl download="cleaned-image.jpg" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto hidden">Download Clean Image</a>` : ''}
@@ -142,7 +142,7 @@ const slug = tool.slug;
         const defColor = slug === 'green-screen-remover' ? '#00B140' : '#FFFFFF';
 
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Photo<input type="file" accept="image/*" data-bg-file class="hidden" /></label>
             <button type="button" data-bg-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Reset Sample</button>
             <button type="button" data-bg-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Transparent PNG</button>
@@ -215,7 +215,7 @@ const slug = tool.slug;
             : [16, 32, 48, 180, 192, 512];
 
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             ${slug !== 'text-favicon' ? `<label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Logo Image<input type="file" accept="image/*" data-ic-file class="hidden" /></label>` : ''}
             <button type="button" data-ic-ico class="sk-btn px-4 py-2 text-xs rounded-lg font-semibold">Download favicon.ico</button>
             <button type="button" data-ic-zip class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold ml-auto">Download Complete ZIP Pack</button>
@@ -322,7 +322,7 @@ const slug = tool.slug;
           { name: 'mail', canvas: drawIconMark('@', '#78350F', '#FFFDF9', 'square', 64) }
         ];
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Sprite Icons<input type="file" accept="image/*" multiple data-sp-files class="hidden" /></label>
             <label class="text-xs font-medium text-ink">Columns:<input type="number" min="1" max="12" value="4" data-sp-cols class="w-16 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
             <button type="button" data-sp-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download Sprite PNG</button>
@@ -415,7 +415,7 @@ const slug = tool.slug;
       if (slug === 'svg-to-png') {
         const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="40" fill="#B45309"/><circle cx="120" cy="120" r="64" fill="#FFFDF9"/><path d="M96 120l18 18 34-38" stroke="#1E1710" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload .svg<input type="file" accept=".svg,image/svg+xml" data-sv-file class="hidden" /></label>
             <label class="text-xs font-medium text-ink">Output Size (px):<input type="number" min="32" max="2048" value="512" data-sv-sz class="w-24 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
             <button type="button" data-sv-dl class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download PNG</button>
@@ -586,7 +586,7 @@ const slug = tool.slug;
 
         if (slug === 'gif-maker') {
           container.innerHTML = `
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="sk-tool-toolbar">
               <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Frames<input type="file" accept="image/*" multiple data-gf-in class="hidden" /></label>
               <label class="text-xs font-medium text-ink">Delay (ms):<input type="number" min="40" max="1500" value="280" data-gf-d class="w-20 ml-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-mono" /></label>
               <a data-gf-dl download="animated.gif" class="sk-btn-primary px-4 py-2 text-xs rounded-lg ml-auto font-semibold">Download GIF</a>
@@ -623,7 +623,7 @@ const slug = tool.slug;
           render();
         } else {
           container.innerHTML = `
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="sk-tool-toolbar">
               <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Animated GIF<input type="file" accept="image/gif" data-gx-in class="hidden" /></label>
               <button type="button" data-gx-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Extract Sample GIF</button>
               <span data-gx-stat class="text-xs font-mono text-ink-muted ml-auto"></span>
@@ -679,7 +679,7 @@ const slug = tool.slug;
       if (slug === 'webcam-photo') {
         let stream: MediaStream | null = null;
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <button type="button" data-wc-on class="sk-btn-primary px-4 py-2 text-xs rounded-lg font-semibold">Start Camera</button>
             <button type="button" data-wc-snap class="sk-btn px-4 py-2 text-xs rounded-lg font-semibold" disabled>Take Photo</button>
             <span data-wc-msg class="text-xs font-mono text-ink-muted">Camera idle</span>
@@ -718,7 +718,7 @@ const slug = tool.slug;
       if (slug === 'images-to-pdf') {
         let imgFiles: File[] = [];
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload Images<input type="file" accept="image/*" multiple data-ip-files class="hidden" /></label>
             <select data-ip-page class="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink">
               <option value="fit" selected>Fit Page to Each Image</option>
@@ -772,7 +772,7 @@ const slug = tool.slug;
       // 10. PDF TO IMAGES & EXTRACT PDF IMAGES
       if (slug === 'pdf-to-images' || slug === 'pdf-images') {
         container.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="sk-tool-toolbar">
             <label class="sk-btn-primary px-4 py-2 text-xs rounded-lg cursor-pointer">Upload PDF<input type="file" accept="application/pdf" data-pi-file class="hidden" /></label>
             <button type="button" data-pi-sample class="sk-btn px-3.5 py-2 text-xs rounded-lg">Load Sample PDF</button>
             <span data-pi-stat class="text-xs font-mono text-ink-muted ml-auto">Loading sample PDF...</span>

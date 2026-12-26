@@ -61,13 +61,16 @@ const topContext = contextTitle ?? '';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-    <!-- Prevent theme flicker before paint -->
+    <!-- Prevent theme flicker before paint + embed split mode -->
     <script is:inline>
       (() => {
         try {
           const saved = localStorage.getItem('sk-theme');
           if (saved === 'dark') {
             document.documentElement.setAttribute('data-theme', 'dark');
+          }
+          if (window.location.search.includes('embed=1')) {
+            document.documentElement.classList.add('sk-embed');
           }
         } catch {}
       })();
@@ -104,7 +107,7 @@ const topContext = contextTitle ?? '';
   <body class="text-ink font-sans min-h-screen flex flex-col antialiased overflow-x-hidden">
     <Sidebar />
 
-    <div id="sk-main-shell" class={`relative z-10 flex-1 flex flex-col lg:pl-[252px] transition-[padding] duration-200 ease-out min-w-0 ${isToolPage ? '' : 'pb-16 lg:pb-0'}`}>
+    <div id="sk-main-shell" class={`relative z-10 flex-1 flex flex-col lg:pl-[252px] transition-[padding] duration-200 ease-out min-w-0 ${isToolPage ? '' : 'pb-24 lg:pb-0'}`}>
       <TopBar contextTitle={topContext} isToolPage={isToolPage} backHref={backHref} backLabel={backLabel} />
 
       <main class="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
@@ -121,6 +124,7 @@ const topContext = contextTitle ?? '';
 
     <script>
       import { initMotionSystem, registerGlobalMotion } from '../lib/motion';
+      import { applyPendingHandoffToWorkspace } from '../lib/workbenchBus';
 
       const restoreThemeOnSwap = () => {
         try {
@@ -132,12 +136,14 @@ const topContext = contextTitle ?? '';
           if (localStorage.getItem('sk-sidebar-collapsed') === '1') {
             document.body.classList.add('sidebar-collapsed');
           }
+          document.documentElement.classList.toggle('sk-embed', window.location.search.includes('embed=1'));
         } catch {}
       };
 
       const bootMotion = () => {
         registerGlobalMotion();
         initMotionSystem();
+        applyPendingHandoffToWorkspace();
       };
 
       document.addEventListener('astro:after-swap', restoreThemeOnSwap);
